@@ -6,6 +6,8 @@ import path from 'node:path';
 import express from 'express';
 import type { ViteDevServer } from 'vite';
 
+import { CourseStore } from './courses/store.js';
+import { ProgressStore } from './courses/progress.js';
 import { EngineManager } from './engine/manager.js';
 import { OpeningService } from './openings/service.js';
 import { ReviewService } from './review/service.js';
@@ -24,6 +26,8 @@ interface CliOptions {
   engineDepth: number;
   /** Allow automatic Stockfish and runtime theme downloads when possible. */
   engineDownload: boolean;
+  /** Serve the separate course-authoring MCP endpoint and course storage. */
+  courses: boolean;
   help: boolean;
 }
 
@@ -33,19 +37,21 @@ function usage(): string {
     '',
     'Options:',
     '  --port <number>  Port to listen on (default: 3000, env: PORT)',
-    '  --data-dir <dir> Directory for saved games (env: CHESS_MCP_DATA_DIR)',
+    '  --data-dir <dir> Directory for saved games, courses, and assets (env: CHESS_MCP_DATA_DIR)',
     '  --engine <path>  Use a local Stockfish binary (env: CHESS_MCP_ENGINE)',
     '  --engine-depth <n>  Analysis depth per position (default: 14)',
     '  --no-engine-download  Never download Stockfish, piece themes, or opening data automatically',
+    '  --no-courses     Disable the course-authoring endpoint and course storage',
     '  --dev            Serve the React app with Vite middleware (no build needed)',
     '  -h, --help       Show this help',
     '',
-    'By default games are saved to "Saved Games/chess-mcp" on Windows,',
+    'By default games and courses are saved to "Saved Games/chess-mcp" on Windows,',
     '"~/Library/Application Support/chess-mcp" on macOS, and',
     '"$XDG_DATA_HOME/chess-mcp" (or "~/.local/share/chess-mcp") on Linux.',
     '',
     'The server always binds to 127.0.0.1. Open the printed URL in a browser.',
-    'MCP clients connect to http://127.0.0.1:<port>/mcp using Streamable HTTP.',
+    'MCP clients connect to http://127.0.0.1:<port>/mcp (games) and',
+    'http://127.0.0.1:<port>/mcp/courses (course authoring).',
     '',
     'When downloads are enabled, Stockfish, the local-only piece themes, and the',
     'Lichess opening names are fetched into the data directory. Use',
@@ -62,6 +68,7 @@ function parseArgs(argv: string[]): CliOptions {
     enginePath: process.env.CHESS_MCP_ENGINE?.trim() || null,
     engineDepth: Number.isInteger(envDepth) ? envDepth : 14,
     engineDownload: process.env.CHESS_MCP_NO_ENGINE_DOWNLOAD !== '1',
+    courses: process.env.CHESS_MCP_NO_COURSES !== '1',
     help: false
   };
 
@@ -106,6 +113,8 @@ function parseArgs(argv: string[]): CliOptions {
       options.engineDepth = Number(arg.slice('--engine-depth='.length));
     } else if (arg === '--no-engine-download') {
       options.engineDownload = false;
+    } else if (arg === '--no-courses') {
+      options.courses = false;
     } else {
       throw new Error(`Unknown option: ${arg}`);
     }
@@ -133,6 +142,8 @@ async function main(): Promise<void> {
   }
 
   const store = new GameStore({ dataDir: options.dataDir });
+  const courses = options.courses ? new CourseStore({ dataDir: options.dataDir }) : null;
+  const courseProgress = courses ? new ProgressStore({ dataDir: options.dataDir }) : null;
   const themes = new ThemeAssetService({
     dataDir: options.dataDir,
     enabled: options.engineDownload,
@@ -161,9 +172,20 @@ async function main(): Promise<void> {
     openings,
     log: (message) => console.log(message)
   });
-  const { app, mcpHandler } = createApp(store, { review, themes, openings });
+  const { app, mcpHandler, courseMcpHandler } = createApp(store, {
+    review,
+    themes,
+    openings,
+    courses,
+    courseProgress
+  });
   const server = createHttpServer(app);
-  const wss = attachWebSocket(server, store, { allowViteHmr: options.dev, review });
+  const wss = attachWebSocket(server, store, {
+    allowViteHmr: options.dev,
+    review,
+    courses,
+    courseProgress
+  });
 
   let vite: ViteDevServer | null = null;
 
@@ -211,7 +233,14 @@ async function main(): Promise<void> {
     const port = typeof address === 'object' && address ? address.port : options.port;
     console.log(`Chess MCP is running at http://127.0.0.1:${port}`);
     console.log(`MCP endpoint: http://127.0.0.1:${port}/mcp (Streamable HTTP)`);
-    console.log(`Saved games: ${options.dataDir}`);
+    if (courseMcpHandler) {
+      console.log(
+        `Course authoring MCP: http://127.0.0.1:${port}/mcp/courses (separate tool list)`
+      );
+    } else {
+      console.log('Course authoring is disabled (--no-courses).');
+    }
+    console.log(`Saved games and courses: ${options.dataDir}`);
     if (options.dev) console.log('Vite dev middleware is active (HMR enabled).');
   });
 
@@ -225,6 +254,7 @@ async function main(): Promise<void> {
       if (vite) await vite.close();
       await closeWebSocketServer(wss);
       await mcpHandler.close();
+      if (courseMcpHandler) await courseMcpHandler.close();
       review.dispose();
       await engine.dispose();
       store.dispose();

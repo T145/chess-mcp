@@ -161,7 +161,7 @@ export function Lobby({ onNewGame }: { onNewGame: () => void }) {
 
   return (
     <div className="mx-auto max-w-6xl px-4 pb-14 sm:px-6">
-      <section className="flex flex-col gap-6 py-10 sm:py-14 lg:flex-row lg:items-end lg:justify-between">
+      <section className="flex flex-col gap-6 py-10 sm:py-14 lg:flex-row lg:items-center lg:justify-between">
         <div className="max-w-2xl">
           <h1 className="text-4xl font-semibold leading-tight tracking-tight sm:text-5xl">
             Play chess with <span className="text-accent-strong">any LLM</span>.
@@ -172,11 +172,15 @@ export function Lobby({ onNewGame }: { onNewGame: () => void }) {
           </p>
         </div>
 
-        <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center">
-          <div className="rounded-xl border border-line bg-panel px-4 py-2.5 text-sm">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex h-10 items-center rounded-xl border border-line bg-panel px-4 text-sm">
             <span className="font-semibold text-ink">{active}</span>{' '}
             <span className="text-muted">live {active === 1 ? 'game' : 'games'}</span>
           </div>
+          <button type="button" className="btn btn-primary h-10 px-4" onClick={onNewGame}>
+            <PlusIcon className="h-4 w-4" />
+            New game
+          </button>
         </div>
       </section>
 

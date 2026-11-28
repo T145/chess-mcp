@@ -1,0 +1,483 @@
+import { Chess, DEFAULT_POSITION } from 'chess.js';
+
+import { UserError } from '../errors.js';
+import type {
+  ChoiceQuiz,
+  ChoiceQuizOption,
+  Course,
+  CourseOpening,
+  CourseSnapshot,
+  CourseStatus,
+  Lesson,
+  LessonStep,
+  LessonVariation,
+  MoveQuiz,
+  QuizItem
+} from '../shared/course.js';
+import { isStandardStart } from '../shared/openings.js';
+import type { Color, SeatKind } from '../shared/protocol.js';
+
+/** Hard caps: agent-authored content is untrusted, so every collection is bounded. */
+const MAX_LESSONS = 50;
+const MAX_QUIZZES = 200;
+const MAX_STEPS = 100;
+const MAX_VARIATIONS = 20;
+const MAX_MOVES = 60;
+const MAX_EXPECTED = 10;
+const MAX_ACCEPTED = 10;
+const MAX_OPTIONS = 8;
+const MIN_OPTIONS = 2;
+
+const MAX_TITLE = 120;
+const MAX_DESCRIPTION = 4_000;
+const MAX_TEXT = 2_000;
+const MAX_HINT = 500;
+const MAX_COMMENT = 1_000;
+const MAX_OPTION_TEXT = 500;
+const MAX_SAN = 16;
+const MAX_ECO = 8;
+const MAX_NAME = 160;
+
+const ID_PATTERN = /^[\w-]{1,64}$/;
+
+/** Strip control characters (keeping newlines and tabs) so text renders predictably. */
+function stripControlChars(value: string): string {
+  let output = '';
+  for (const char of value) {
+    const code = char.codePointAt(0) ?? 0;
+    if (code === 0x09 || code === 0x0a || code === 0x0d || (code >= 0x20 && code !== 0x7f)) {
+      output += char;
+    }
+  }
+  return output;
+}
+
+function cleanText(value: unknown, label: string, max: number, required = false): string {
+  if (typeof value !== 'string') {
+    throw new UserError(`${label} must be a string.`);
+  }
+  const cleaned = stripControlChars(value).replace(/\r\n?/g, '\n').trim().slice(0, max);
+  if (required && cleaned.length === 0) {
+    throw new UserError(`${label} must not be empty.`);
+  }
+  return cleaned;
+}
+
+function optionalText(value: unknown, label: string, max: number): string | undefined {
+  if (value === undefined || value === null) return undefined;
+  const cleaned = cleanText(value, label, max);
+  return cleaned.length > 0 ? cleaned : undefined;
+}
+
+function readIdentifier(value: unknown, label: string): string {
+  if (typeof value !== 'string' || !ID_PATTERN.test(value)) {
+    throw new UserError(`${label} must match ${ID_PATTERN}.`);
+  }
+  return value;
+}
+
+function readArray(value: unknown, label: string, max: number, min = 0): unknown[] {
+  if (!Array.isArray(value)) throw new UserError(`${label} must be an array.`);
+  if (value.length < min || value.length > max) {
+    throw new UserError(`${label} must contain between ${min} and ${max} entries.`);
+  }
+  return value;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function readFen(value: unknown, label: string): string {
+  const fen = cleanText(value, label, 120, true);
+  try {
+    return new Chess(fen).fen();
+  } catch {
+    throw new UserError(`${label} is not a valid FEN.`);
+  }
+}
+
+interface ReplayedLine {
+  moves: string[];
+  /** fens[i] is the position after i moves; fens[0] is the start position. */
+  fens: string[];
+}
+
+function replayLine(startFen: string, input: unknown, label: string): ReplayedLine {
+  const raw = readArray(input, `${label} moves`, MAX_MOVES);
+  if (raw.length === 0) throw new UserError(`${label} must contain at least one move.`);
+
+  const chess = new Chess(startFen);
+  const moves: string[] = [];
+  const fens = [chess.fen()];
+
+  raw.forEach((entry, index) => {
+    const san = cleanText(entry, `${label} move ${index + 1}`, MAX_SAN, true);
+    try {
+      const played = chess.move(san.replace(/0/g, 'O'));
+      moves.push(played.san);
+      fens.push(chess.fen());
+    } catch {
+      throw new UserError(`${label} move ${index + 1} ("${san}") is not legal in that position.`);
+    }
+  });
+
+  return { moves, fens };
+}
+
+/** Validate one candidate move without disturbing the caller's position. */
+function normalizeSan(fen: string, input: unknown, label: string): string {
+  const san = cleanText(input, label, MAX_SAN, true);
+  try {
+    return new Chess(fen).move(san.replace(/0/g, 'O')).san;
+  } catch {
+    throw new UserError(`${label} ("${san}") is not legal in that position.`);
+  }
+}
+
+function normalizeOpening(input: unknown): CourseOpening | null {
+  if (input === undefined || input === null) return null;
+  if (!isRecord(input)) throw new UserError('opening must be an object or null.');
+
+  const eco = cleanText(input.eco, 'opening.eco', MAX_ECO, true);
+  const name = cleanText(input.name, 'opening.name', MAX_NAME, true);
+  const line = replayLine(DEFAULT_POSITION, input.moves, 'opening');
+  if (!isStandardStart(line.fens[0] ?? DEFAULT_POSITION)) {
+    throw new UserError('opening.moves must start from the standard position.');
+  }
+  return { eco, name, moves: line.moves };
+}
+
+function normalizeStep(
+  input: unknown,
+  index: number,
+  line: ReplayedLine,
+  seenPlies: Set<number>
+): LessonStep {
+  if (!isRecord(input)) throw new UserError(`lesson.steps[${index}] must be an object.`);
+
+  const ply = input.ply;
+  if (typeof ply !== 'number' || !Number.isInteger(ply) || ply < 1 || ply > line.moves.length) {
+    throw new UserError(
+      `lesson.steps[${index}].ply must be an integer from 1 to ${line.moves.length}.`
+    );
+  }
+  if (seenPlies.has(ply)) {
+    throw new UserError(`lesson.steps has more than one entry for ply ${ply}.`);
+  }
+  seenPlies.add(ply);
+
+  const fen = line.fens[ply - 1];
+  const mainline = line.moves[ply - 1];
+  if (!fen || !mainline) throw new UserError(`lesson.steps[${index}] points at an empty ply.`);
+
+  const expectedInput = input.expected;
+  const expectedRaw =
+    expectedInput === undefined || expectedInput === null
+      ? [mainline]
+      : readArray(expectedInput, `lesson.steps[${index}].expected`, MAX_EXPECTED, 1);
+  const expected = expectedRaw.map((move, moveIndex) =>
+    normalizeSan(fen, move, `lesson.steps[${index}].expected[${moveIndex}]`)
+  );
+
+  const hint = optionalText(input.hint, `lesson.steps[${index}].hint`, MAX_HINT);
+  const explanation = optionalText(input.explanation, `lesson.steps[${index}].explanation`, MAX_TEXT);
+
+  return {
+    ply,
+    prompt: cleanText(input.prompt, `lesson.steps[${index}].prompt`, MAX_TEXT, true),
+    expected,
+    ...(hint !== undefined ? { hint } : {}),
+    ...(explanation !== undefined ? { explanation } : {})
+  };
+}
+
+function normalizeVariation(input: unknown, index: number, line: ReplayedLine): LessonVariation {
+  if (!isRecord(input)) throw new UserError(`lesson.variations[${index}] must be an object.`);
+
+  const fromPly = input.fromPly;
+  if (
+    typeof fromPly !== 'number' ||
+    !Number.isInteger(fromPly) ||
+    fromPly < 0 ||
+    fromPly > line.moves.length
+  ) {
+    throw new UserError(
+      `lesson.variations[${index}].fromPly must be an integer from 0 to ${line.moves.length}.`
+    );
+  }
+
+  const fen = line.fens[fromPly];
+  if (!fen) throw new UserError(`lesson.variations[${index}].fromPly points at an empty ply.`);
+
+  const branch = replayLine(fen, input.moves, `lesson.variations[${index}]`);
+  const comment = optionalText(input.comment, `lesson.variations[${index}].comment`, MAX_COMMENT);
+  const side =
+    input.side === undefined || input.side === null
+      ? undefined
+      : readColor(input.side);
+
+  return {
+    id: readIdentifier(input.id, `lesson.variations[${index}].id`),
+    title: cleanText(input.title, `lesson.variations[${index}].title`, MAX_TITLE, true),
+    fromPly,
+    moves: branch.moves,
+    ...(comment !== undefined ? { comment } : {}),
+    ...(side !== undefined ? { side } : {})
+  };
+}
+
+export function normalizeLesson(input: unknown): Lesson {
+  if (!isRecord(input)) throw new UserError('lesson must be an object.');
+
+  const startFen = readFen(input.startFen, 'lesson.startFen');
+  const line = replayLine(startFen, input.moves, 'lesson');
+
+  const seenPlies = new Set<number>();
+  const steps = readArray(input.steps, 'lesson.steps', MAX_STEPS).map((step, index) =>
+    normalizeStep(step, index, line, seenPlies)
+  );
+
+  const variations =
+    input.variations === undefined || input.variations === null
+      ? []
+      : readArray(input.variations, 'lesson.variations', MAX_VARIATIONS).map(
+          (variation, index) => normalizeVariation(variation, index, line)
+        );
+
+  const ids = new Set<string>();
+  for (const variation of variations) {
+    if (ids.has(variation.id)) {
+      throw new UserError(`lesson.variations has a duplicate id "${variation.id}".`);
+    }
+    ids.add(variation.id);
+  }
+
+  const intro = optionalText(input.intro, 'lesson.intro', MAX_DESCRIPTION);
+  const history = optionalText(input.history, 'lesson.history', MAX_DESCRIPTION);
+  const side =
+    input.side === undefined || input.side === null ? undefined : readColor(input.side);
+
+  return {
+    id: readIdentifier(input.id, 'lesson.id'),
+    title: cleanText(input.title, 'lesson.title', MAX_TITLE, true),
+    startFen,
+    moves: line.moves,
+    steps,
+    ...(variations.length > 0 ? { variations } : {}),
+    ...(intro !== undefined ? { intro } : {}),
+    ...(history !== undefined ? { history } : {}),
+    ...(side !== undefined ? { side } : {})
+  };
+}
+
+interface QuizBaseFields {
+  id: string;
+  prompt: string;
+  lessonId?: string;
+  explanation?: string;
+}
+
+function quizBase(input: Record<string, unknown>): QuizBaseFields {
+  const lessonId =
+    input.lessonId !== undefined && input.lessonId !== null
+      ? readIdentifier(input.lessonId, 'quiz.lessonId')
+      : undefined;
+  const explanation = optionalText(input.explanation, 'quiz.explanation', MAX_TEXT);
+
+  return {
+    id: readIdentifier(input.id, 'quiz.id'),
+    prompt: cleanText(input.prompt, 'quiz.prompt', MAX_TEXT, true),
+    ...(lessonId !== undefined ? { lessonId } : {}),
+    ...(explanation !== undefined ? { explanation } : {})
+  };
+}
+
+function normalizeMoveQuiz(input: Record<string, unknown>, base: QuizBaseFields): MoveQuiz {
+  const fen = readFen(input.fen, 'quiz.fen');
+  const acceptedRaw = readArray(input.accepted, 'quiz.accepted', MAX_ACCEPTED, 1);
+  const accepted = acceptedRaw.map((move, index) =>
+    normalizeSan(fen, move, `quiz.accepted[${index}]`)
+  );
+  return { ...base, kind: 'move', fen, accepted };
+}
+
+function normalizeChoiceQuiz(input: Record<string, unknown>, base: QuizBaseFields): ChoiceQuiz {
+  const optionsRaw = readArray(input.options, 'quiz.options', MAX_OPTIONS, MIN_OPTIONS);
+  const ids = new Set<string>();
+  const options = optionsRaw.map((option, index): ChoiceQuizOption => {
+    if (!isRecord(option)) throw new UserError(`quiz.options[${index}] must be an object.`);
+    const id = readIdentifier(option.id, `quiz.options[${index}].id`);
+    if (ids.has(id)) throw new UserError(`quiz.options has a duplicate id "${id}".`);
+    ids.add(id);
+    return {
+      id,
+      text: cleanText(option.text, `quiz.options[${index}].text`, MAX_OPTION_TEXT, true)
+    };
+  });
+
+  const answerId = readIdentifier(input.answerId, 'quiz.answerId');
+  if (!ids.has(answerId)) throw new UserError(`quiz.answerId "${answerId}" is not an option.`);
+
+  return { ...base, kind: 'choice', options, answerId };
+}
+
+export function normalizeQuiz(input: unknown): QuizItem {
+  if (!isRecord(input)) throw new UserError('quiz must be an object.');
+
+  const base = quizBase(input);
+  if (input.kind === 'move') return normalizeMoveQuiz(input, base);
+  if (input.kind === 'choice') return normalizeChoiceQuiz(input, base);
+  throw new UserError('quiz.kind must be "move" or "choice".');
+}
+
+function readColor(value: unknown): Color {
+  if (value !== 'white' && value !== 'black') {
+    throw new UserError('course.side must be "white" or "black".');
+  }
+  return value;
+}
+
+function readSeatKind(value: unknown): SeatKind {
+  if (value !== 'human' && value !== 'llm' && value !== 'open') {
+    throw new UserError('course.author.kind must be "human", "llm", or "open".');
+  }
+  return value;
+}
+
+function readStatus(value: unknown): CourseStatus {
+  if (value !== 'draft' && value !== 'ready') {
+    throw new UserError('course.status must be "draft" or "ready".');
+  }
+  return value;
+}
+
+function readTimestamp(value: unknown, label: string): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
+    throw new UserError(`${label} must be a positive timestamp.`);
+  }
+  return value;
+}
+
+/** Validate and normalize a complete course object (used for disk and API input). */
+export function normalizeCourse(input: unknown): Course {
+  if (!isRecord(input)) throw new UserError('course must be an object.');
+  if (!isRecord(input.author)) throw new UserError('course.author must be an object.');
+
+  const lessonIds = new Set<string>();
+  const lessons = readArray(input.lessons, 'course.lessons', MAX_LESSONS).map((lessonInput) => {
+    const lesson = normalizeLesson(lessonInput);
+    if (lessonIds.has(lesson.id)) {
+      throw new UserError(`course.lessons has a duplicate id "${lesson.id}".`);
+    }
+    lessonIds.add(lesson.id);
+    return lesson;
+  });
+
+  const quizIds = new Set<string>();
+  const quizzes = readArray(input.quizzes, 'course.quizzes', MAX_QUIZZES).map((quizInput) => {
+    const quiz = normalizeQuiz(quizInput);
+    if (quizIds.has(quiz.id)) {
+      throw new UserError(`course.quizzes has a duplicate id "${quiz.id}".`);
+    }
+    quizIds.add(quiz.id);
+    return quiz;
+  });
+
+  for (const quiz of quizzes) {
+    if (quiz.lessonId && !lessonIds.has(quiz.lessonId)) {
+      throw new UserError(`Quiz "${quiz.id}" refers to unknown lesson "${quiz.lessonId}".`);
+    }
+  }
+
+  const description = optionalText(input.description, 'course.description', MAX_DESCRIPTION);
+  const history = optionalText(input.history, 'course.history', MAX_DESCRIPTION);
+
+  return {
+    id: readIdentifier(input.id, 'course.id'),
+    title: cleanText(input.title, 'course.title', MAX_TITLE, true),
+    side: readColor(input.side),
+    status: readStatus(input.status),
+    author: {
+      kind: readSeatKind(input.author.kind),
+      name: cleanText(input.author.name, 'course.author.name', 40, true)
+    },
+    opening: normalizeOpening(input.opening),
+    lessons,
+    quizzes,
+    createdAt: readTimestamp(input.createdAt, 'course.createdAt'),
+    updatedAt: readTimestamp(input.updatedAt, 'course.updatedAt'),
+    ...(description !== undefined ? { description } : {}),
+    ...(history !== undefined ? { history } : {})
+  };
+}
+
+/** Validate a course snapshot read from disk; null means "skip this file". */
+export function parseCourseSnapshot(value: unknown): CourseSnapshot | null {
+  if (!isRecord(value) || value.version !== 1) return null;
+  if (typeof value.authorTokenHash !== 'string' || value.authorTokenHash.length === 0) return null;
+  try {
+    return {
+      version: 1,
+      course: normalizeCourse(value.course),
+      authorTokenHash: value.authorTokenHash
+    };
+  } catch {
+    return null;
+  }
+}
+
+function moverAt(fen: string): Color {
+  return new Chess(fen).turn() === 'w' ? 'white' : 'black';
+}
+
+/**
+ * Non-fatal checks surfaced by the course MCP tool. Anything fatal (illegal SAN,
+ * bad FEN, duplicate ids) is rejected when the content is added instead.
+ */
+export function courseWarnings(course: Course): string[] {
+  const warnings: string[] = [];
+  if (course.lessons.length === 0) warnings.push('The course has no lessons yet.');
+  if (course.quizzes.length === 0) warnings.push('The course has no quiz questions yet.');
+
+  const lessonIds = new Set(course.lessons.map((lesson) => lesson.id));
+
+  for (const lesson of course.lessons) {
+    if (lesson.steps.length === 0) {
+      warnings.push(`Lesson "${lesson.title}" has no steps, so nothing prompts the learner.`);
+    }
+    if (!isStandardStart(lesson.startFen)) {
+      warnings.push(`Lesson "${lesson.title}" starts from a custom position.`);
+    }
+
+    const chess = new Chess(lesson.startFen);
+    const positions = [chess.fen()];
+    for (const move of lesson.moves) {
+      chess.move(move);
+      positions.push(chess.fen());
+    }
+
+    const learnerSide = lesson.side ?? course.side;
+    for (const step of lesson.steps) {
+      const fen = positions[step.ply - 1];
+      if (fen && moverAt(fen) !== learnerSide) {
+        warnings.push(
+          `Lesson "${lesson.title}" step at ply ${step.ply} asks about ${moverAt(fen)}'s move, ` +
+            `but this lesson is learned from ${learnerSide}'s side.`
+        );
+      }
+    }
+  }
+
+  for (const quiz of course.quizzes) {
+    if (quiz.lessonId && !lessonIds.has(quiz.lessonId)) {
+      warnings.push(`Quiz "${quiz.id}" refers to a missing lesson.`);
+    }
+    if (!quiz.explanation) {
+      warnings.push(`Quiz "${quiz.id}" has no explanation.`);
+    }
+  }
+
+  return warnings;
+}
+

@@ -1,0 +1,263 @@
+import { UserError } from '../errors.js';
+import { generateGameId } from '../ids.js';
+import type {
+  Course,
+  CourseOpening,
+  CourseSnapshot,
+  Lesson,
+  PublicCourse,
+  QuizItem
+} from '../shared/course.js';
+import type { Color, SeatKind } from '../shared/protocol.js';
+import { hashToken, newToken } from '../tokens.js';
+import { CourseStorage } from './storage.js';
+import { normalizeCourse, normalizeLesson, normalizeQuiz } from './validate.js';
+
+export interface CreateCourseOptions {
+  title: string;
+  side: Color;
+  opening?: CourseOpening | null;
+  authorKind: SeatKind;
+  authorName: string;
+  description?: string;
+  history?: string;
+}
+
+export interface CourseStoreOptions {
+  /** Directory for saved courses. Omit or pass null to keep them in memory only. */
+  dataDir?: string | null;
+}
+
+export interface CreatedCourse {
+  course: PublicCourse;
+  token: string;
+}
+
+export interface AddedLesson {
+  course: PublicCourse;
+  lesson: Lesson;
+}
+
+export interface AddedQuiz {
+  course: PublicCourse;
+  quiz: QuizItem;
+}
+
+export type CourseEvent =
+  | { type: 'course'; course: PublicCourse }
+  | { type: 'deleted'; id: string };
+
+type Listener = (event: CourseEvent) => void;
+
+const MAX_COURSES = 100;
+
+function cleanName(name: string): string {
+  const trimmed = name.trim().slice(0, 40);
+  return trimmed || 'Author';
+}
+
+/** Deep copy so a reader can never mutate the store's course. */
+function publicCourse(course: Course): PublicCourse {
+  return structuredClone(course);
+}
+
+/**
+ * In-memory course aggregate with optional JSON persistence. It mirrors
+ * {@link GameStore} (ids, author tokens, events, eviction) but deliberately
+ * shares no game state: a course has no seats, clock, or result.
+ */
+export class CourseStore {
+  private readonly courses = new Map<string, CourseSnapshot>();
+  private readonly listeners = new Set<Listener>();
+  readonly storage: CourseStorage | null;
+
+  constructor(options: CourseStoreOptions = {}) {
+    this.storage = options.dataDir ? new CourseStorage(options.dataDir) : null;
+    this.restore();
+  }
+
+  subscribe(listener: Listener): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  list(): PublicCourse[] {
+    return [...this.courses.values()]
+      .map((snapshot) => publicCourse(snapshot.course))
+      .toSorted((a, b) => b.updatedAt - a.updatedAt);
+  }
+
+  get(id: string): PublicCourse {
+    return publicCourse(this.entry(id).course);
+  }
+
+  /** The opening line a course was seeded from, if any. */
+  opening(id: string): CourseOpening | null {
+    const opening = this.entry(id).course.opening;
+    return opening ? structuredClone(opening) : null;
+  }
+
+  create(options: CreateCourseOptions): CreatedCourse {
+    this.evictIfNeeded();
+
+    const id = generateGameId((candidate) => this.courses.has(candidate));
+    const now = Date.now();
+    const course = normalizeCourse({
+      id,
+      title: options.title,
+      side: options.side,
+      opening: options.opening ?? null,
+      author: { kind: options.authorKind, name: cleanName(options.authorName) },
+      status: 'draft',
+      lessons: [],
+      quizzes: [],
+      createdAt: now,
+      updatedAt: now,
+      ...(options.description ? { description: options.description } : {}),
+      ...(options.history ? { history: options.history } : {})
+    });
+
+    const token = newToken();
+    const snapshot: CourseSnapshot = {
+      version: 1,
+      course,
+      authorTokenHash: hashToken(token)
+    };
+    this.courses.set(id, snapshot);
+    this.persist(snapshot);
+    return { course: publicCourse(course), token };
+  }
+
+  addLesson(id: string, token: string, input: unknown): AddedLesson {
+    const snapshot = this.authorized(id, token);
+    const lesson = normalizeLesson(input);
+    if (snapshot.course.lessons.some((existing) => existing.id === lesson.id)) {
+      throw new UserError(`Lesson id "${lesson.id}" already exists in this course.`);
+    }
+
+    const course: Course = {
+      ...snapshot.course,
+      lessons: [...snapshot.course.lessons, lesson],
+      updatedAt: Date.now()
+    };
+    const next = this.replace(snapshot, course);
+    return { course: publicCourse(next.course), lesson: structuredClone(lesson) };
+  }
+
+  addQuiz(id: string, token: string, input: unknown): AddedQuiz {
+    const snapshot = this.authorized(id, token);
+    const quiz = normalizeQuiz(input);
+    if (snapshot.course.quizzes.some((existing) => existing.id === quiz.id)) {
+      throw new UserError(`Quiz id "${quiz.id}" already exists in this course.`);
+    }
+    const lessonId = quiz.lessonId;
+    if (lessonId && !snapshot.course.lessons.some((lesson) => lesson.id === lessonId)) {
+      throw new UserError(`Quiz "${quiz.id}" refers to unknown lesson "${lessonId}".`);
+    }
+
+    const course: Course = {
+      ...snapshot.course,
+      quizzes: [...snapshot.course.quizzes, quiz],
+      updatedAt: Date.now()
+    };
+    const next = this.replace(snapshot, course);
+    return { course: publicCourse(next.course), quiz: structuredClone(quiz) };
+  }
+
+  publish(id: string, token: string): PublicCourse {
+    const snapshot = this.authorized(id, token);
+    if (snapshot.course.lessons.length === 0) {
+      throw new UserError('Add at least one lesson before publishing the course.');
+    }
+    const course: Course = { ...snapshot.course, status: 'ready', updatedAt: Date.now() };
+    return publicCourse(this.replace(snapshot, course).course);
+  }
+
+  /** Replace the course-level historical context shown in the History tab. */
+  setHistory(id: string, token: string, history: string): PublicCourse {
+    const snapshot = this.authorized(id, token);
+    const course = normalizeCourse({
+      ...snapshot.course,
+      history,
+      updatedAt: Date.now()
+    });
+    return publicCourse(this.replace(snapshot, course).course);
+  }
+
+  delete(id: string): void {
+    const snapshot = this.entry(id);
+    this.courses.delete(snapshot.course.id);
+    this.storage?.remove(snapshot.course.id);
+    this.emit({ type: 'deleted', id: snapshot.course.id });
+  }
+
+  private entry(id: string): CourseSnapshot {
+    const key = id.trim().toLowerCase();
+    const snapshot = this.courses.get(key);
+    if (!snapshot) {
+      throw new UserError(`Course not found: ${id}. Use list_courses to see available courses.`);
+    }
+    return snapshot;
+  }
+
+  private authorized(id: string, token: string): CourseSnapshot {
+    const snapshot = this.entry(id);
+    if (snapshot.authorTokenHash !== hashToken(token)) {
+      throw new UserError('Invalid author token for this course.');
+    }
+    return snapshot;
+  }
+
+  /** Store a validated course and broadcast it. */
+  private replace(previous: CourseSnapshot, course: Course): CourseSnapshot {
+    const snapshot: CourseSnapshot = {
+      version: 1,
+      course,
+      authorTokenHash: previous.authorTokenHash
+    };
+    this.courses.set(course.id, snapshot);
+    this.persist(snapshot);
+    return snapshot;
+  }
+
+  private persist(snapshot: CourseSnapshot): void {
+    this.storage?.save(snapshot);
+    this.emit({ type: 'course', course: publicCourse(snapshot.course) });
+  }
+
+  private restore(): void {
+    if (!this.storage) return;
+    for (const snapshot of this.storage.load()) {
+      if (this.courses.has(snapshot.course.id)) continue;
+      this.courses.set(snapshot.course.id, snapshot);
+    }
+    this.evictIfNeeded();
+  }
+
+  private emit(event: CourseEvent): void {
+    for (const listener of this.listeners) {
+      try {
+        listener(event);
+      } catch (error) {
+        console.error('CourseStore listener failed:', error);
+      }
+    }
+  }
+
+  private evictIfNeeded(): void {
+    if (this.courses.size < MAX_COURSES) return;
+
+    const all = [...this.courses.values()];
+    const victim =
+      all
+        .filter((snapshot) => snapshot.course.status === 'ready')
+        .toSorted((a, b) => a.course.createdAt - b.course.createdAt)[0] ??
+      all.toSorted((a, b) => a.course.createdAt - b.course.createdAt)[0];
+
+    if (victim) {
+      this.courses.delete(victim.course.id);
+      this.storage?.remove(victim.course.id);
+      this.emit({ type: 'deleted', id: victim.course.id });
+    }
+  }
+}

@@ -6,9 +6,21 @@ import { createMcpHandler } from '@modelcontextprotocol/server';
 import type { Express, NextFunction, Request, Response } from 'express';
 import * as z from 'zod/v4';
 
+import { createCourseMcpServer } from '../courseMcp.js';
+import type { ProgressStore } from '../courses/progress.js';
+import { evaluateQuiz, evaluateStep } from '../courses/session.js';
+import type { CourseStore } from '../courses/store.js';
 import { UserError } from '../errors.js';
 import { createMcpServer } from '../mcp.js';
 import type { ReviewService } from '../review/service.js';
+import type {
+  CourseMoveInput,
+  CreateCourseRequest,
+  PublishCourseRequest,
+  QuizAnswerRequest,
+  StepAttemptRequest
+} from '../shared/course.js';
+import type { OpeningLine } from '../shared/openings.js';
 import { baseThemeCatalog } from '../shared/themes.js';
 import type { ThemeAssetService } from '../themes/service.js';
 import type {
@@ -75,6 +87,45 @@ const swapSeatsSchema = z.object({
   token: z.string().min(1)
 }) satisfies z.ZodType<SwapSeatsRequest>;
 
+const courseMoveSchema = z.union([
+  z.string().min(1),
+  z.object({
+    from: z.string().min(2).max(2),
+    to: z.string().min(2).max(2),
+    promotion: z.enum(['q', 'r', 'b', 'n']).optional()
+  })
+]) satisfies z.ZodType<CourseMoveInput>;
+
+const courseOpeningSchema = z.object({
+  eco: z.string().min(1).max(8),
+  name: z.string().min(1).max(160),
+  moves: z.array(z.string().min(1)).min(1).max(60)
+});
+
+const createCourseSchema = z.object({
+  name: z.string().min(1).max(40),
+  side: z.enum(['white', 'black']),
+  title: z.string().min(1).max(120).optional(),
+  description: z.string().max(4_000).optional(),
+  history: z.string().max(4_000).optional(),
+  opening: courseOpeningSchema.nullish()
+}) satisfies z.ZodType<CreateCourseRequest>;
+
+const publishCourseSchema = z.object({
+  token: z.string().min(1)
+}) satisfies z.ZodType<PublishCourseRequest>;
+
+const stepAttemptSchema = z.object({
+  learnerId: z.string().min(1).max(64),
+  ply: z.number().int().min(1),
+  move: courseMoveSchema
+}) satisfies z.ZodType<StepAttemptRequest>;
+
+const quizAnswerSchema = z.object({
+  learnerId: z.string().min(1).max(64),
+  answer: courseMoveSchema
+}) satisfies z.ZodType<QuizAnswerRequest>;
+
 function parseBody<T>(schema: z.ZodType<T>, body: unknown): T {
   const result = schema.safeParse(body ?? {});
   if (!result.success) {
@@ -88,13 +139,22 @@ function parseBody<T>(schema: z.ZodType<T>, body: unknown): T {
 
 export interface AppBundle {
   app: Express;
+  /** Game-playing MCP tools only (mounted at /mcp). */
   mcpHandler: ReturnType<typeof createMcpHandler>;
+  /**
+   * Course-authoring MCP tools only (mounted at /mcp/courses), or null when no
+   * course store is configured. Kept separate so a playing agent cannot consult
+   * local lesson material through its tool list.
+   */
+  courseMcpHandler: ReturnType<typeof createMcpHandler> | null;
 }
 
 export interface AppOptions {
   review?: ReviewService | null;
   themes?: ThemeAssetService | null;
   openings?: OpeningsRoutes | null;
+  courses?: CourseStore | null;
+  courseProgress?: ProgressStore | null;
 }
 
 /** The subset of OpeningService the HTTP API needs (easy to fake in tests). */
@@ -103,6 +163,10 @@ export interface OpeningsRoutes {
   bookText(): string | null;
   etag(): string | null;
   retry(): void;
+  /** Named opening lines for course authoring; optional for older fakes. */
+  catalogText?(): string | null;
+  catalogEtag?(): string | null;
+  catalog?(): OpeningLine[] | null;
 }
 
 function unavailableOpeningsStatus(): OpeningStatus {
@@ -143,6 +207,30 @@ export function createApp(store: GameStore, options: AppOptions = {}): AppBundle
 
   const mcpHandler = createMcpHandler(() => createMcpServer(store, options.review ?? null));
   const nodeHandler = toNodeHandler(mcpHandler);
+
+  // Courses live on their own MCP endpoint. Keeping the tool lists disjoint is
+  // deliberate: a client playing a game at /mcp must not be able to discover
+  // local lesson material and consult it mid-game.
+  const courses = options.courses ?? null;
+  const courseProgress = options.courseProgress ?? null;
+  const catalogSource = options.openings?.catalog
+    ? { catalog: () => options.openings?.catalog?.() ?? null }
+    : null;
+  const courseMcpHandler = courses
+    ? createMcpHandler(() => createCourseMcpServer(courses, catalogSource))
+    : null;
+  const courseNodeHandler = courseMcpHandler ? toNodeHandler(courseMcpHandler) : null;
+
+  if (courseNodeHandler) {
+    app.all('/mcp/courses', (req, res) => {
+      void courseNodeHandler(req, res, req.body);
+    });
+  } else {
+    app.all('/mcp/courses', (_req, res) => {
+      res.status(503).json({ error: 'Course authoring is not enabled on this server.' });
+    });
+  }
+
   app.all('/mcp', (req, res) => {
     void nodeHandler(req, res, req.body);
   });
@@ -197,6 +285,117 @@ export function createApp(store: GameStore, options: AppOptions = {}): AppBundle
     res.json({ game });
   });
 
+  app.get('/api/courses', (req, res) => {
+    if (!courses) {
+      res.status(503).json({ error: 'Course authoring is not enabled on this server.' });
+      return;
+    }
+    const all = courses.list();
+    const learnerId = typeof req.query.learnerId === 'string' ? req.query.learnerId : '';
+    if (!learnerId || !courseProgress) {
+      res.json({ courses: all });
+      return;
+    }
+
+    const progress: Record<string, ReturnType<ProgressStore['get']>> = {};
+    for (const course of all) {
+      const entry = courseProgress.get(course.id, learnerId);
+      if (entry.updatedAt > 0 || entry.completed.length > 0 || Object.keys(entry.quiz).length > 0) {
+        progress[course.id] = entry;
+      }
+    }
+    res.json({ courses: all, progress });
+  });
+
+  app.get('/api/courses/:id', (req, res) => {
+    if (!courses) {
+      res.status(503).json({ error: 'Course authoring is not enabled on this server.' });
+      return;
+    }
+    res.json({ course: courses.get(req.params.id) });
+  });
+
+  app.post('/api/courses', (req, res) => {
+    if (!courses) {
+      res.status(503).json({ error: 'Course authoring is not enabled on this server.' });
+      return;
+    }
+    const body = parseBody(createCourseSchema, req.body);
+    const opening = body.opening ?? null;
+    const created = courses.create({
+      title: body.title?.trim() || opening?.name || 'Untitled',
+      side: body.side,
+      opening,
+      authorKind: 'human',
+      authorName: body.name,
+      ...(body.description ? { description: body.description } : {}),
+      ...(body.history ? { history: body.history } : {})
+    });
+    res.status(201).json(created);
+  });
+
+  app.post('/api/courses/:id/publish', (req, res) => {
+    if (!courses) {
+      res.status(503).json({ error: 'Course authoring is not enabled on this server.' });
+      return;
+    }
+    const body = parseBody(publishCourseSchema, req.body);
+    res.json({ course: courses.publish(req.params.id, body.token) });
+  });
+
+  app.delete('/api/courses/:id', (req, res) => {
+    if (!courses) {
+      res.status(503).json({ error: 'Course authoring is not enabled on this server.' });
+      return;
+    }
+    courses.delete(req.params.id);
+    courseProgress?.remove(req.params.id);
+    res.json({ ok: true });
+  });
+
+  app.get('/api/courses/:id/progress', (req, res) => {
+    if (!courses || !courseProgress) {
+      res.status(503).json({ error: 'Course playback is not enabled on this server.' });
+      return;
+    }
+    const course = courses.get(req.params.id);
+    const learnerId = typeof req.query.learnerId === 'string' ? req.query.learnerId : '';
+    res.json({ progress: courseProgress.get(course.id, learnerId) });
+  });
+
+  app.post('/api/courses/:id/lessons/:lessonId/attempt', (req, res) => {
+    if (!courses || !courseProgress) {
+      res.status(503).json({ error: 'Course playback is not enabled on this server.' });
+      return;
+    }
+    const body = parseBody(stepAttemptSchema, req.body);
+    const course = courses.get(req.params.id);
+    const outcome = evaluateStep(course, req.params.lessonId, body.ply, body.move);
+    const progress = outcome.accepted
+      ? courseProgress.recordStep(course.id, body.learnerId, req.params.lessonId, body.ply)
+      : courseProgress.get(course.id, body.learnerId);
+    res.json({ ...outcome, progress });
+  });
+
+  app.post('/api/courses/:id/quizzes/:quizId/answer', (req, res) => {
+    if (!courses || !courseProgress) {
+      res.status(503).json({ error: 'Course playback is not enabled on this server.' });
+      return;
+    }
+    const body = parseBody(quizAnswerSchema, req.body);
+    const course = courses.get(req.params.id);
+    const quiz = course.quizzes.find((candidate) => candidate.id === req.params.quizId);
+    if (!quiz) throw new UserError(`Quiz not found: ${req.params.quizId}.`);
+    const outcome = evaluateQuiz(quiz, body.answer);
+    const progress = courseProgress.recordQuiz(
+      course.id,
+      body.learnerId,
+      quiz.id,
+      outcome.correct
+    );
+    res.json({ ...outcome, progress });
+  });
+
   app.get('/api/engine', (_req, res) => {
     res.json({ engine: options.review?.engineStatus() ?? unavailableEngineStatus() });
   });
@@ -240,6 +439,30 @@ export function createApp(store: GameStore, options: AppOptions = {}): AppBundle
     }
     options.openings.retry();
     res.status(202).json({ openings: options.openings.statusInfo() });
+  });
+
+  app.get('/api/openings/catalog', (req, res) => {
+    const text = options.openings?.catalogText?.() ?? null;
+    if (!text) {
+      res.status(503).json({ error: 'The opening catalog is not ready yet.' });
+      return;
+    }
+
+    const etag = options.openings?.catalogEtag?.() ?? null;
+    if (etag) {
+      res.setHeader('ETag', etag);
+      res.setHeader('Cache-Control', 'private, max-age=0, must-revalidate');
+      const ifNoneMatch = req.headers['if-none-match'];
+      const candidates =
+        typeof ifNoneMatch === 'string' ? ifNoneMatch.split(',').map((value) => value.trim()) : [];
+      if (candidates.includes(etag)) {
+        res.status(304).end();
+        return;
+      }
+    }
+
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.send(text);
   });
 
   app.get('/theme-assets/:themeId/:file', (req, res) => {
@@ -295,5 +518,5 @@ export function createApp(store: GameStore, options: AppOptions = {}): AppBundle
     res.status(500).json({ error: 'Internal server error' });
   });
 
-  return { app, mcpHandler };
+  return { app, mcpHandler, courseMcpHandler };
 }

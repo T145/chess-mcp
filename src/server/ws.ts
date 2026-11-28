@@ -4,6 +4,8 @@ import { WebSocket, WebSocketServer } from 'ws';
 
 import type { WsServerMessage } from '../shared/protocol.js';
 import type { ReviewService } from '../review/service.js';
+import type { ProgressStore } from '../courses/progress.js';
+import type { CourseStore } from '../courses/store.js';
 import type { GameStore, StoreEvent } from '../store.js';
 
 const ALLOWED_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
@@ -42,6 +44,8 @@ function broadcast(clients: Iterable<WebSocket>, message: WsServerMessage): void
 export interface WebSocketOptions {
   allowViteHmr?: boolean;
   review?: ReviewService | null;
+  courses?: CourseStore | null;
+  courseProgress?: ProgressStore | null;
 }
 
 export function attachWebSocket(
@@ -82,6 +86,7 @@ export function attachWebSocket(
     send(socket, { type: 'hello', serverTime: Date.now() });
     send(socket, { type: 'snapshot', games: store.list() });
     if (options.review) send(socket, { type: 'engine', engine: options.review.engineStatus() });
+    if (options.courses) send(socket, { type: 'courses', courses: options.courses.list() });
   });
 
   const unsubscribe = store.subscribe((event: StoreEvent) => {
@@ -95,6 +100,21 @@ export function attachWebSocket(
   const unsubscribeReview =
     options.review?.subscribe((id, review) => {
       broadcast(wss.clients, { type: 'review', id, review });
+    }) ?? (() => undefined);
+
+  const unsubscribeCourses =
+    options.courses?.subscribe((event) => {
+      broadcast(
+        wss.clients,
+        event.type === 'course'
+          ? { type: 'course', course: event.course }
+          : { type: 'course-deleted', id: event.id }
+      );
+    }) ?? (() => undefined);
+
+  const unsubscribeProgress =
+    options.courseProgress?.subscribe((event) => {
+      broadcast(wss.clients, { type: 'course-progress', progress: event.progress });
     }) ?? (() => undefined);
 
   const unsubscribeEngine =
@@ -113,6 +133,8 @@ export function attachWebSocket(
     clearInterval(heartbeat);
     unsubscribe();
     unsubscribeReview();
+    unsubscribeCourses();
+    unsubscribeProgress();
     unsubscribeEngine();
   });
 

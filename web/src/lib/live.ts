@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 
+import type { CourseProgress, PublicCourse } from '../../../src/shared/course';
 import type {
   EngineStatus,
   PublicGame,
@@ -7,13 +8,17 @@ import type {
   WsServerMessage
 } from '../../../src/shared/protocol';
 import { api } from './api';
+import { getLearnerId } from './learner';
 
 export interface LiveState {
   games: Record<string, PublicGame>;
   reviews: Record<string, ReviewState>;
+  courses: Record<string, PublicCourse>;
+  progress: Record<string, CourseProgress>;
   engine: EngineStatus | null;
   connected: boolean;
   loaded: boolean;
+  coursesLoaded: boolean;
 }
 
 type Listener = () => void;
@@ -21,9 +26,12 @@ type Listener = () => void;
 let state: LiveState = {
   games: {},
   reviews: {},
+  courses: {},
+  progress: {},
   engine: null,
   connected: false,
-  loaded: false
+  loaded: false,
+  coursesLoaded: false
 };
 const listeners = new Set<Listener>();
 
@@ -44,6 +52,12 @@ function setState(next: LiveState): void {
 function toMap(games: PublicGame[]): Record<string, PublicGame> {
   const map: Record<string, PublicGame> = {};
   for (const game of games) map[game.id] = game;
+  return map;
+}
+
+function courseMap(courses: PublicCourse[]): Record<string, PublicCourse> {
+  const map: Record<string, PublicCourse> = {};
+  for (const course of courses) map[course.id] = course;
   return map;
 }
 
@@ -74,6 +88,17 @@ function isWsServerMessage(value: unknown): value is WsServerMessage {
       );
     case 'engine':
       return isRecord(value.engine) && typeof value.engine.phase === 'string';
+    case 'courses':
+      return (
+        Array.isArray(value.courses) &&
+        value.courses.every((course) => isRecord(course) && typeof course.id === 'string')
+      );
+    case 'course':
+      return isRecord(value.course) && typeof value.course.id === 'string';
+    case 'course-deleted':
+      return typeof value.id === 'string';
+    case 'course-progress':
+      return isRecord(value.progress) && typeof value.progress.courseId === 'string';
     default:
       return false;
   }
@@ -110,6 +135,27 @@ function handleMessage(raw: string): void {
     });
   } else if (message.type === 'engine') {
     setState({ ...state, engine: message.engine });
+  } else if (message.type === 'courses') {
+    setState({ ...state, courses: courseMap(message.courses), coursesLoaded: true });
+  } else if (message.type === 'course') {
+    setState({
+      ...state,
+      courses: { ...state.courses, [message.course.id]: message.course },
+      coursesLoaded: true
+    });
+  } else if (message.type === 'course-deleted') {
+    const courses = { ...state.courses };
+    delete courses[message.id];
+    const progress = { ...state.progress };
+    delete progress[message.id];
+    setState({ ...state, courses, progress });
+  } else if (message.type === 'course-progress') {
+    // Progress is per learner; ignore another browser's attempts.
+    if (message.progress.learnerId !== getLearnerId()) return;
+    setState({
+      ...state,
+      progress: { ...state.progress, [message.progress.courseId]: message.progress }
+    });
   }
 }
 
@@ -170,6 +216,29 @@ export function startLive(): void {
     });
 
   void api
+    .listCourses(getLearnerId())
+    .then(({ courses, progress }) => {
+      const nextProgress = { ...state.progress };
+      for (const entry of Object.values(progress ?? {})) {
+        if (entry.learnerId !== getLearnerId()) continue;
+        const current = nextProgress[entry.courseId];
+        if (!current || current.updatedAt <= entry.updatedAt) {
+          nextProgress[entry.courseId] = entry;
+        }
+      }
+      setState({
+        ...state,
+        courses: state.coursesLoaded ? state.courses : courseMap(courses),
+        coursesLoaded: true,
+        progress: nextProgress
+      });
+      return undefined;
+    })
+    .catch(() => {
+      if (!state.coursesLoaded) setState({ ...state, coursesLoaded: true });
+    });
+
+  void api
     .getEngine()
     .then(({ engine }) => {
       setState({ ...state, engine });
@@ -184,6 +253,33 @@ export function mergeGame(game: PublicGame): void {
 
 export function mergeReview(review: ReviewState): void {
   setState({ ...state, reviews: { ...state.reviews, [review.gameId]: review } });
+}
+
+export function mergeCourse(course: PublicCourse): void {
+  setState({
+    ...state,
+    courses: { ...state.courses, [course.id]: course },
+    coursesLoaded: true
+  });
+}
+
+export function mergeCourseProgress(progress: CourseProgress): void {
+  if (progress.learnerId !== getLearnerId()) return;
+  const current = state.progress[progress.courseId];
+  // A slow GET must not overwrite a newer WebSocket/attempt result.
+  if (current && current.updatedAt > progress.updatedAt) return;
+  setState({
+    ...state,
+    progress: { ...state.progress, [progress.courseId]: progress }
+  });
+}
+
+export function removeCourse(id: string): void {
+  const courses = { ...state.courses };
+  const progress = { ...state.progress };
+  delete courses[id];
+  delete progress[id];
+  setState({ ...state, courses, progress });
 }
 
 export function mergeEngine(engine: EngineStatus): void {

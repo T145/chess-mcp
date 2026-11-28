@@ -1,5 +1,16 @@
 import type { ThemeCatalogResponse } from '../../../src/shared/themes';
 import type {
+  CourseProgressResponse,
+  CourseResponse,
+  CreateCourseRequest,
+  CreateCourseResponse,
+  CourseListResponse,
+  QuizAnswerRequest,
+  QuizAnswerResult,
+  StepAttemptRequest,
+  StepAttemptResult
+} from '../../../src/shared/course';
+import type {
   Color,
   CreateGameColor,
   CreateGameResponse,
@@ -140,5 +151,60 @@ export const api = {
 
   startReview(id: string): Promise<{ review: ReviewState }> {
     return request(`/api/games/${encodeURIComponent(id)}/review`, { method: 'POST' });
+  },
+
+  /** Raw opening catalog text; null while the server is still building it. */
+  async getOpeningsCatalog(): Promise<string | null> {
+    const response = await fetch('/api/openings/catalog', { cache: 'no-cache' });
+    if (response.status === 503) return null;
+    if (!response.ok) throw new Error(`Request failed (${response.status})`);
+    return response.text();
+  },
+
+  listCourses(learnerId?: string): Promise<CourseListResponse> {
+    const query = learnerId ? `?${new URLSearchParams({ learnerId }).toString()}` : '';
+    return request(`/api/courses${query}`);
+  },
+
+  getCourse(id: string): Promise<CourseResponse> {
+    return request(`/api/courses/${encodeURIComponent(id)}`);
+  },
+
+  createCourse(body: CreateCourseRequest): Promise<CreateCourseResponse> {
+    return request('/api/courses', { method: 'POST', body: JSON.stringify(body) });
+  },
+
+  publishCourse(id: string, token: string): Promise<CourseResponse> {
+    return request(`/api/courses/${encodeURIComponent(id)}/publish`, {
+      method: 'POST',
+      body: JSON.stringify({ token })
+    });
+  },
+
+  deleteCourse(id: string): Promise<{ ok: true }> {
+    return request(`/api/courses/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  },
+
+  getCourseProgress(id: string, learnerId: string): Promise<CourseProgressResponse> {
+    const query = new URLSearchParams({ learnerId }).toString();
+    return request(`/api/courses/${encodeURIComponent(id)}/progress?${query}`);
+  },
+
+  attemptStep(
+    id: string,
+    lessonId: string,
+    body: StepAttemptRequest
+  ): Promise<StepAttemptResult> {
+    return request(
+      `/api/courses/${encodeURIComponent(id)}/lessons/${encodeURIComponent(lessonId)}/attempt`,
+      { method: 'POST', body: JSON.stringify(body) }
+    );
+  },
+
+  answerQuiz(id: string, quizId: string, body: QuizAnswerRequest): Promise<QuizAnswerResult> {
+    return request(
+      `/api/courses/${encodeURIComponent(id)}/quizzes/${encodeURIComponent(quizId)}/answer`,
+      { method: 'POST', body: JSON.stringify(body) }
+    );
   }
 };

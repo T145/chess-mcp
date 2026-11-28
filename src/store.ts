@@ -1,9 +1,8 @@
-import { createHash, randomBytes } from 'node:crypto';
-
 import { UserError } from './errors.js';
 import { Game, type SeatState } from './game.js';
 import { generateGameId } from './ids.js';
 import { GameStorage } from './storage.js';
+import { hashToken, newToken } from './tokens.js';
 import type {
   ClockConfig,
   Color,
@@ -53,14 +52,6 @@ export type StoreEvent =
 type Listener = (event: StoreEvent) => void;
 
 const MAX_GAMES = 200;
-
-function hashToken(token: string): string {
-  return createHash('sha256').update(token).digest('hex');
-}
-
-function newToken(): string {
-  return randomBytes(18).toString('hex');
-}
 
 function cleanName(name: string): string {
   const trimmed = name.trim().slice(0, 40);

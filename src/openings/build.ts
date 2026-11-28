@@ -1,6 +1,6 @@
 import { Chess } from 'chess.js';
 
-import { normalizeFen, type OpeningBook } from '../shared/openings.js';
+import { normalizeFen, type OpeningBook, type OpeningLine } from '../shared/openings.js';
 import type { OpeningInfo } from '../shared/protocol.js';
 
 export interface OpeningSourceText {
@@ -61,3 +61,48 @@ export function buildOpeningBook(sources: readonly OpeningSourceText[]): Opening
 
   return book;
 }
+
+/** Opening lines never need more than this many plies to identify a course. */
+const MAX_CATALOG_MOVES = 30;
+
+/**
+ * Turn the same ECO TSVs into a line catalog: one `eco \t name \t moves` record
+ * per named opening. The first line to claim a name wins, matching how
+ * {@link buildOpeningBook} resolves shared positions, and SAN is re-emitted in
+ * chess.js's canonical form so consumers can replay it directly.
+ */
+export function buildOpeningCatalog(sources: readonly OpeningSourceText[]): OpeningLine[] {
+  const byName = new Map<string, OpeningLine>();
+
+  for (const source of sources) {
+    for (const rawLine of source.text.split('\n')) {
+      const line = rawLine.trimEnd();
+      if (line.length === 0 || line.startsWith('eco\t')) continue;
+
+      const [eco, name, pgn] = line.split('\t');
+      if (!eco || !name || !pgn || byName.has(name)) continue;
+
+      const chess = new Chess();
+      const moves: string[] = [];
+      let valid = true;
+
+      for (const token of pgn.replace(MOVE_NUMBER, ' ').split(/\s+/)) {
+        if (token.length === 0) continue;
+        try {
+          moves.push(chess.move(token).san);
+        } catch {
+          valid = false;
+          break;
+        }
+      }
+
+      if (!valid || moves.length === 0) continue;
+      byName.set(name, { eco, name, moves: moves.slice(0, MAX_CATALOG_MOVES) });
+    }
+  }
+
+  return [...byName.values()].toSorted(
+    (a, b) => a.eco.localeCompare(b.eco) || a.name.localeCompare(b.name)
+  );
+}
+

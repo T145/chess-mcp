@@ -1,0 +1,258 @@
+import { once } from 'node:events';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+
+import { WebSocket } from 'ws';
+import { describe, expect, it } from 'vitest';
+
+import { ProgressStore } from '../src/courses/progress.js';
+import { CourseStore } from '../src/courses/store.js';
+import { createApp } from '../src/server/app.js';
+import { attachWebSocket, closeWebSocketServer } from '../src/server/ws.js';
+import type {
+  CourseListResponse,
+  CourseProgressResponse,
+  CreateCourseResponse,
+  QuizAnswerResult,
+  StepAttemptResult
+} from '../src/shared/course.js';
+import { GameStore } from '../src/store.js';
+
+const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+const OPENING = {
+  eco: 'C60',
+  name: 'Ruy Lopez',
+  moves: ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5']
+};
+
+function lesson() {
+  return {
+    id: 'intro',
+    title: 'The Ruy Lopez',
+    startFen: START,
+    moves: ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5'],
+    steps: [
+      { ply: 1, prompt: 'Claim the centre.', explanation: 'e4 opens lines.' },
+      { ply: 3, prompt: 'Attack e5.', expected: ['Nf3'], explanation: 'Nf3 attacks e5.' }
+    ]
+  };
+}
+
+function quiz() {
+  return {
+    kind: 'choice',
+    id: 'bishop-square',
+    prompt: 'Where does the bishop go?',
+    options: [
+      { id: 'b5', text: 'b5' },
+      { id: 'c4', text: 'c4' }
+    ],
+    answerId: 'b5',
+    explanation: 'Bb5 pins the knight.',
+    lessonId: 'intro'
+  };
+}
+
+interface TestServer {
+  base: string;
+  wsUrl: string;
+  courses: CourseStore;
+  progress: ProgressStore;
+  close: () => Promise<void>;
+}
+
+async function startServer(): Promise<TestServer> {
+  const gameStore = new GameStore();
+  const courses = new CourseStore();
+  const progress = new ProgressStore();
+  const { app, mcpHandler, courseMcpHandler } = createApp(gameStore, {
+    courses,
+    courseProgress: progress
+  });
+  const server = createServer(app);
+  const wss = attachWebSocket(server, gameStore, { courses, courseProgress: progress });
+
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const port = (server.address() as AddressInfo).port;
+
+  return {
+    base: `http://127.0.0.1:${port}`,
+    wsUrl: `ws://127.0.0.1:${port}/ws`,
+    courses,
+    progress,
+    close: async () => {
+      await closeWebSocketServer(wss);
+      await mcpHandler.close();
+      if (courseMcpHandler) await courseMcpHandler.close();
+      server.closeAllConnections();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  };
+}
+
+async function post<T>(
+  base: string,
+  path: string,
+  body: unknown
+): Promise<{ status: number; body: T }> {
+  const response = await fetch(`${base}${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  });
+  return { status: response.status, body: (await response.json()) as T };
+}
+
+function nextMessage(
+  socket: WebSocket,
+  predicate: (message: Record<string, unknown>) => boolean,
+  timeoutMs = 4_000
+): Promise<Record<string, unknown>> {
+  return new Promise((resolve, reject) => {
+    const cleanup = (): void => {
+      clearTimeout(timer);
+      socket.off('message', onMessage);
+      socket.off('close', onClose);
+    };
+    const timer = setTimeout(() => {
+      cleanup();
+      reject(new Error('Timed out waiting for WebSocket message'));
+    }, timeoutMs);
+    const onMessage = (data: unknown): void => {
+      try {
+        const message = JSON.parse(String(data)) as Record<string, unknown>;
+        if (predicate(message)) {
+          cleanup();
+          resolve(message);
+        }
+      } catch {
+        // Ignore non-JSON frames.
+      }
+    };
+    const onClose = (): void => {
+      cleanup();
+      reject(new Error('WebSocket closed'));
+    };
+
+    socket.on('message', onMessage);
+    socket.on('close', onClose);
+  });
+}
+
+async function openSocket(url: string): Promise<WebSocket> {
+  const socket = new WebSocket(url);
+  const snapshot = nextMessage(socket, (message) => message.type === 'snapshot');
+  const courses = nextMessage(socket, (message) => message.type === 'courses');
+  await once(socket, 'open');
+  await Promise.all([snapshot, courses]);
+  return socket;
+}
+
+describe('course HTTP API and WebSocket', () => {
+  it('creates, plays, grades, publishes, and deletes a course', async () => {
+    const server = await startServer();
+    const socket = await openSocket(server.wsUrl);
+    try {
+      const created = await post<CreateCourseResponse>(server.base, '/api/courses', {
+        name: 'Alice',
+        side: 'white',
+        opening: OPENING
+      });
+      expect(created.status).toBe(201);
+      const courseId = created.body.course.id;
+      expect(created.body.course.opening?.name).toBe('Ruy Lopez');
+      expect(created.body.token).toMatch(/^[a-f0-9]+$/);
+
+      server.courses.addLesson(courseId, created.body.token, lesson());
+      server.courses.addQuiz(courseId, created.body.token, quiz());
+
+      const progressUpdate = nextMessage(socket, (message) => message.type === 'course-progress');
+
+      const accepted = await post<StepAttemptResult>(
+        server.base,
+        `/api/courses/${courseId}/lessons/intro/attempt`,
+        { learnerId: 'learner-1', ply: 1, move: 'e4' }
+      );
+      expect(accepted.status).toBe(200);
+      expect(accepted.body.accepted).toBe(true);
+      expect(accepted.body.playedSan).toBe('e4');
+      expect(accepted.body.progress.completed).toEqual(['intro:1']);
+
+      const message = await progressUpdate;
+      expect(message.type).toBe('course-progress');
+
+      const rejected = await post<StepAttemptResult>(
+        server.base,
+        `/api/courses/${courseId}/lessons/intro/attempt`,
+        { learnerId: 'learner-1', ply: 3, move: 'd4' }
+      );
+      expect(rejected.body.accepted).toBe(false);
+      expect(rejected.body.expected).toEqual(['Nf3']);
+      expect(rejected.body.progress.completed).toEqual(['intro:1']);
+
+      const wrongQuiz = await post<QuizAnswerResult>(
+        server.base,
+        `/api/courses/${courseId}/quizzes/bishop-square/answer`,
+        { learnerId: 'learner-1', answer: 'c4' }
+      );
+      expect(wrongQuiz.body.correct).toBe(false);
+      expect(wrongQuiz.body.correctAnswer).toBe('b5');
+
+      const rightQuiz = await post<QuizAnswerResult>(
+        server.base,
+        `/api/courses/${courseId}/quizzes/bishop-square/answer`,
+        { learnerId: 'learner-1', answer: 'b5' }
+      );
+      expect(rightQuiz.body.correct).toBe(true);
+      expect(rightQuiz.body.progress.quiz['bishop-square']).toEqual({ attempts: 2, correct: 1 });
+
+      const progress = await fetch(
+        `${server.base}/api/courses/${courseId}/progress?learnerId=learner-1`
+      );
+      const progressBody = (await progress.json()) as CourseProgressResponse;
+      expect(progressBody.progress.completed).toEqual(['intro:1']);
+
+      const withProgress = await fetch(`${server.base}/api/courses?learnerId=learner-1`);
+      const withProgressBody = (await withProgress.json()) as CourseListResponse;
+      expect(withProgressBody.progress?.[courseId]?.quiz['bishop-square']).toEqual({
+        attempts: 2,
+        correct: 1
+      });
+
+      const published = await post<{ course: { status: string } }>(
+        server.base,
+        `/api/courses/${courseId}/publish`,
+        { token: created.body.token }
+      );
+      expect(published.body.course.status).toBe('ready');
+
+      const list = await fetch(`${server.base}/api/courses`);
+      const listBody = (await list.json()) as CourseListResponse;
+      expect(listBody.courses.map((course) => course.id)).toContain(courseId);
+
+      const deleted = await fetch(`${server.base}/api/courses/${courseId}`, { method: 'DELETE' });
+      expect(deleted.status).toBe(200);
+      expect(server.courses.list()).toHaveLength(0);
+      expect(server.progress.get(courseId, 'learner-1').completed).toEqual([]);
+    } finally {
+      socket.close();
+      await server.close();
+    }
+  });
+
+  it('validates course creation requests', async () => {
+    const server = await startServer();
+    try {
+      const bad = await post<{ error: string }>(server.base, '/api/courses', {
+        name: '',
+        side: 'white'
+      });
+      expect(bad.status).toBe(400);
+
+      const missing = await fetch(`${server.base}/api/courses/deadbeef`);
+      expect(missing.status).toBe(400);
+    } finally {
+      await server.close();
+    }
+  });
+});

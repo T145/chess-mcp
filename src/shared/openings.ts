@@ -22,6 +22,67 @@ export interface BookPly {
 export const BOOK_FORMAT_VERSION = 1;
 export const BOOK_HEADER = `# chess-mcp openings v${BOOK_FORMAT_VERSION}`;
 
+/**
+ * The catalog is the line-oriented companion to the position book: it keeps the
+ * dataset's move order so a course can be seeded from an opening name. The book
+ * alone cannot answer "what is the Najdorf line?", only "is this position in
+ * theory?".
+ */
+export const CATALOG_FORMAT_VERSION = 1;
+export const CATALOG_HEADER = `# chess-mcp opening-catalog v${CATALOG_FORMAT_VERSION}`;
+
+export interface OpeningLine {
+  eco: string;
+  name: string;
+  /** SAN moves from the standard initial position. */
+  moves: string[];
+}
+
+/** Parse the text produced by {@link serializeOpeningCatalog}. */
+export function parseOpeningCatalog(text: string): OpeningLine[] {
+  const lines: OpeningLine[] = [];
+  for (const rawLine of text.split('\n')) {
+    const line = rawLine.trimEnd();
+    if (line.length === 0 || line.startsWith('#')) continue;
+    const [eco, name, san] = line.split('\t');
+    if (!eco || !name || !san) continue;
+    const moves = san.split(/\s+/).filter((move) => move.length > 0);
+    if (moves.length === 0) continue;
+    lines.push({ eco, name, moves });
+  }
+  return lines;
+}
+
+/** Stable text form: one `<eco>\t<name>\t<san san …>` record per line. */
+export function serializeOpeningCatalog(lines: readonly OpeningLine[]): string {
+  const output = [CATALOG_HEADER];
+  for (const entry of lines) {
+    output.push(`${entry.eco}\t${entry.name}\t${entry.moves.join(' ')}`);
+  }
+  return `${output.join('\n')}\n`;
+}
+
+function moveNumberPrefix(index: number, firstTurn: 'white' | 'black'): string {
+  if (firstTurn === 'white') {
+    return index % 2 === 0 ? `${Math.floor(index / 2) + 1}.` : '';
+  }
+  if (index === 0) return '1...';
+  return index % 2 === 1 ? `${Math.floor(index / 2) + 1}.` : '';
+}
+
+/** Render SAN moves as numbered PGN-style movetext, e.g. `1. e4 e5 2. Nf3`. */
+export function formatSanLine(
+  moves: readonly string[],
+  firstTurn: 'white' | 'black' = 'white'
+): string {
+  const tokens: string[] = [];
+  moves.forEach((move, index) => {
+    const prefix = moveNumberPrefix(index, firstTurn);
+    tokens.push(prefix.length > 0 ? `${prefix} ${move}` : move);
+  });
+  return tokens.join(' ');
+}
+
 const FEN_PLACEMENT = /^[1-8pnbrqkPNBRQK/]+$/i;
 const STANDARD_START = normalizeFen(DEFAULT_POSITION);
 

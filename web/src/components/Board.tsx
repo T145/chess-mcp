@@ -14,13 +14,14 @@ import { QUALITY_STYLES } from '../lib/review';
 import { MoveBadge } from './MoveBadge';
 
 interface BoardProps {
-  game: PublicGame;
+  /** Live game position; omit when `position` is supplied (course/lesson mode). */
+  game?: PublicGame;
   orientation: 'white' | 'black';
   canMove: boolean;
   onMove: (move: MoveInput) => void;
-  /** Review mode: show this FEN instead of the live game position. */
+  /** Explicit FEN, used by course lessons and quizzes. */
   position?: string;
-  /** Review mode: highlight this move instead of the game's last move. */
+  /** Review/course mode: highlight this move instead of the game's last move. */
   lastMove?: MoveRecord | null;
   /** Review mode: draw a green arrow to the engine's recommended move. */
   bestMove?: { from: string; to: string } | null;
@@ -206,8 +207,8 @@ export function Board({
   moveQuality = null,
   bookMove = null
 }: BoardProps) {
-  const fen = position ?? game.fen;
-  const lastMove = lastMoveOverride === undefined ? game.lastMove : lastMoveOverride;
+  const fen = position ?? game?.fen ?? '8/8/8/8/8/8/8/8 w - - 0 1';
+  const lastMove = lastMoveOverride === undefined ? (game?.lastMove ?? null) : lastMoveOverride;
   const chess = useMemo(() => new Chess(fen), [fen]);
   const [selected, setSelected] = useState<string | null>(null);
   const [pendingPromotion, setPendingPromotion] = useState<PendingPromotion | null>(null);

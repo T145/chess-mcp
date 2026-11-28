@@ -1,3 +1,5 @@
+import type { CourseProgress, PublicCourse } from './course.js';
+
 export type Color = 'white' | 'black';
 export type SeatKind = 'human' | 'llm' | 'open';
 export type GamePhase =
@@ -225,7 +227,11 @@ export type WsServerMessage =
   | { type: 'game'; game: PublicGame }
   | { type: 'deleted'; id: string }
   | { type: 'review'; id: string; review: ReviewState }
-  | { type: 'engine'; engine: EngineStatus };
+  | { type: 'engine'; engine: EngineStatus }
+  | { type: 'courses'; courses: PublicCourse[] }
+  | { type: 'course'; course: PublicCourse }
+  | { type: 'course-deleted'; id: string }
+  | { type: 'course-progress'; progress: CourseProgress };
 
 export interface CreateGameRequest {
   name: string;

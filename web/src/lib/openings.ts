@@ -1,6 +1,11 @@
 import { useSyncExternalStore } from 'react';
 
-import { parseBookText, type OpeningBook } from '../../../src/shared/openings';
+import {
+  parseBookText,
+  parseOpeningCatalog,
+  type OpeningBook,
+  type OpeningLine
+} from '../../../src/shared/openings';
 import { api } from './api';
 
 const RETRY_MS = 2_000;
@@ -72,4 +77,59 @@ export function loadOpeningsBook(): Promise<void> {
 
 export function useOpeningBook(): OpeningBook | null {
   return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+}
+
+let catalog: OpeningLine[] | null = null;
+let catalogPending: Promise<void> | null = null;
+const catalogListeners = new Set<() => void>();
+
+function emitCatalog(): void {
+  for (const listener of catalogListeners) listener();
+}
+
+function subscribeCatalog(listener: () => void): () => void {
+  catalogListeners.add(listener);
+  return () => {
+    catalogListeners.delete(listener);
+  };
+}
+
+function getCatalogSnapshot(): OpeningLine[] | null {
+  return catalog;
+}
+
+async function fetchCatalog(attempt: number): Promise<void> {
+  if (catalog || attempt > MAX_ATTEMPTS) return;
+
+  try {
+    const text = await api.getOpeningsCatalog();
+    if (text) {
+      const parsed = parseOpeningCatalog(text);
+      if (parsed.length > 0) {
+        catalog = parsed;
+        emitCatalog();
+        return;
+      }
+    }
+  } catch {
+    // The server may still be starting; fall through to the retry.
+  }
+
+  await sleep(RETRY_MS);
+  return fetchCatalog(attempt + 1);
+}
+
+/** Fetch the named opening lines once the server has built them. */
+export function loadOpeningCatalog(): Promise<void> {
+  if (typeof window === 'undefined' || catalog) return Promise.resolve();
+  if (catalogPending) return catalogPending;
+
+  catalogPending = fetchCatalog(1).finally(() => {
+    catalogPending = null;
+  });
+  return catalogPending;
+}
+
+export function useOpeningCatalog(): OpeningLine[] | null {
+  return useSyncExternalStore(subscribeCatalog, getCatalogSnapshot, getServerSnapshot);
 }

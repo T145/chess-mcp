@@ -39,10 +39,11 @@ endpoint from one process.
 chess-mcp [options]
 
 --port <number>   Port to listen on (default: 3000, env: PORT)
---data-dir <dir>  Directory for saved games, the engine, and runtime assets (env: CHESS_MCP_DATA_DIR)
+--data-dir <dir>  Directory for saved games, courses, the engine, and runtime assets (env: CHESS_MCP_DATA_DIR)
 --engine <path>   Use a local Stockfish binary (env: CHESS_MCP_ENGINE)
 --engine-depth <n>  Analysis depth per position (default: 14)
 --no-engine-download  Never download Stockfish, piece themes, or opening data automatically
+--no-courses      Disable the course-authoring MCP endpoint and course storage
 --dev             Serve the React app with Vite middleware (HMR, no build)
 -h, --help        Show help
 ```
@@ -54,8 +55,10 @@ The server always binds to `127.0.0.1`. Open the printed URL in a browser.
 Games are written to disk after every change (create, join, move, draw, resign),
 so the lobby is restored the next time the server starts. Each game is a small
 JSON file under `<data-dir>/games/<game-id>.json`; completed reviews are stored
-next to them under `<data-dir>/reviews/<game-id>.json`. Downloaded assets live
-beside them: `engine/`, `themes/`, and `openings/`.
+next to them under `<data-dir>/reviews/<game-id>.json`, and authored courses
+under `<data-dir>/courses/<course-id>.json` with learner progress under
+`<data-dir>/course-progress/<course-id>.json`. Downloaded assets live beside them:
+`engine/`, `themes/`, and `openings/`.
 
 Default locations:
 
@@ -72,14 +75,14 @@ game removes its saved file.
 
 ### Piece themes
 
-The header **Theme** button switches the piece set on every board and remembers the
+The sidebar **Themes** page switches the piece set on every board and remembers the
 choice in `localStorage`. **Default** uses react-chessboard's built-in Cburnett pieces
 (CC BY-SA 3.0, via Wikimedia Commons).
 
 Theme management is centralized in `src/shared/themes.ts`, which defines the
 built-in theme plus 51 runtime sets: 10 permissively licensed Lichess sets, 40
 Chess.com sets, and Neo Angle. The picker loads `/api/themes` and polls while
-open, so server-managed sets appear as they become available.
+the page is open, so server-managed sets appear as they become available.
 
 All non-default sets are downloaded at runtime into
 `<data-dir>/themes/<theme-id>/` and served from `/theme-assets/...`. The download
@@ -134,10 +137,25 @@ the saved banks after a restart (downtime is not charged).
     "chess": {
       "type": "streamableHttp",
       "url": "http://127.0.0.1:3000/mcp"
+    },
+    "chess-courses": {
+      "type": "streamableHttp",
+      "url": "http://127.0.0.1:3000/mcp/courses"
     }
   }
 }
 ```
+
+The two servers share the same in-process state but expose **disjoint tool
+lists**. `/mcp` contains only game tools; `/mcp/courses` contains only course
+authoring/discovery tools. An agent that should play on its own merit can be
+configured with `/mcp` alone, so it cannot discover or consult local lesson
+material during a game. Only enable `chess-courses` for the agent that writes
+courses.
+
+For a strict game-only server, start with `--no-courses` (or
+`CHESS_MCP_NO_COURSES=1`): `/mcp/courses` then returns `503`, no course files are
+read or written, and the process cannot serve lesson material at all.
 
 The endpoint uses **MCP Streamable HTTP** (the current transport). MCP's old
 standalone HTTP+SSE transport is not used. The browser's live updates use a
@@ -186,6 +204,92 @@ wrong. Agents should send a note on every move, even a short one.
 Seat tokens are returned once by `create_game`/`join_game`. Keep them in the
 conversation and pass them on every mutating tool call. In a hotseat game
 (both seats open) tokens are not required.
+
+## Opening courses (authoring)
+
+Courses live beside games but are a separate aggregate: no seats, clock, or
+result. The opening dataset is now exposed in two shapes: the existing
+position-keyed **book** (for live/review book labels) and a **catalog** of named
+lines (ECO, name, SAN moves) used to seed a course from real theory. Both come
+from the same pinned download; the catalog is cached as
+`<data-dir>/openings/<tag>/catalog.tsv`.
+
+Courses are authored over the **separate** `/mcp/courses` endpoint:
+
+| Tool | Purpose |
+| --- | --- |
+| `list_openings` | Search the catalog by ECO code or name. |
+| `get_opening_line` | Resolve an ECO/name to its SAN line. |
+| `create_course` | Create a draft (optional opening, learner colour, title). Returns a course id and author token. |
+| `add_lesson` | Append a lesson: `startFen`, mainline `moves`, prompts per ply (`steps`), optional `variations`, optional `side`, and `history`. Every move is validated with chess.js. |
+| `add_quiz` | Append a `move` quiz (accepted SAN in a FEN) or `choice` quiz (2–8 options, one answer). |
+| `publish_course` | Mark the course ready; requires at least one lesson. |
+| `set_course_history` | Replace the course-level historical context shown in the History tab. |
+| `get_course` / `list_courses` | Read the summary and full JSON. |
+| `validate_course` | Non-fatal gaps: no lessons/quizzes, missing explanations, steps asking about the opponent’s move, custom start positions. |
+
+Authoring loop for an agent:
+
+```text
+Use the chess course MCP server at http://127.0.0.1:3000/mcp/courses.
+list_openings(query="Najdorf"), then create_course(opening="...", side="white").
+Add 1–3 lessons with add_lesson, each with a mainline, a few prompted steps,
+optional variations, lesson.history, and an optional per-lesson side. Add move
+and choice quizzes with add_quiz. Set course history with set_course_history,
+call validate_course, then publish_course with the author token.
+```
+
+Courses are saved as `<data-dir>/courses/<course-id>.json` (atomic writes, like
+games) and reloaded at startup. Only the SHA-256 hash of the author token is
+stored. Agent-authored content is bounded and validated: illegal SAN, bad FENs,
+duplicate ids, unknown lesson references, and oversized collections are
+rejected; text is sanitised and capped.
+
+The course-authoring endpoint intentionally has **no** game tools (`make_move`,
+`wait_for_move`, `get_game`, etc.), and the game endpoint has no course tools.
+A playing agent therefore cannot read local lesson material mid-game.
+
+### Learning a course in the browser
+
+1. Open **Classroom** in the retractable sidebar and click **New course** (or use
+   the sidebar's **New** menu).
+2. Enter your name, choose **White** or **Black**, and search the opening catalog
+   by name or ECO code. Leaving the opening empty creates a free-form course.
+3. **Create course** opens `/course/<id>`. While the course is a draft, the page
+   shows a copyable **author prompt** and stores the author token in this browser.
+4. Give the prompt to an agent configured with `chess-courses`. Its `add_lesson`
+   and `add_quiz` calls appear live on the page through the WebSocket; no reload.
+5. When the course is ready, the agent calls `publish_course` (or the creator can
+   press **Publish** in the draft banner, which uses the stored token).
+
+On the course page:
+
+- The board shows the current lesson position. When a step is prompted, play the
+  move on the board. Accepted moves advance the mainline and the coach replies
+  automatically; rejected moves snap back with feedback (and an optional hint
+  arrow). The hint button sits under the side panel with previous/next lesson
+  controls; its tooltip explains that it shows the move on the board.
+- Lessons and variations may set their own `side`, so a Black course can default
+  to Black's perspective and switch to White for an aggressive side line. Without
+  an override the board uses the course's learner colour; **Flip** is still there.
+- **Steps** lists every prompt with a checkmark when completed; click one to
+  replay from that ply. **Variations** open a side branch with previous/next
+  controls and a return to the mainline.
+- **Quiz** items appear inline as review at the end of a lesson mainline; quizzes
+  without a `lessonId` appear after the final lesson as a course review. Move
+  quizzes are answered on the board, multiple-choice answers are graded in the
+  panel, and the server returns the explanation. The correct option/answer is
+  highlighted.
+- **History** shows per-lesson historical context and the course-level history.
+  The author provides lesson history in `add_lesson` and course history with
+  `set_course_history`.
+
+Progress is stored per learner at `<data-dir>/course-progress/<course-id>.json`.
+A stable learner id lives in `localStorage`, so the same browser resumes where it
+left off. Attempts are idempotent for steps and counted for quizzes. Classroom
+cards show **Start course**, then **Continue** once the course has any completed
+step or quiz attempt. Deleting a course (the trash icon on the course page)
+removes its progress as well.
 
 ## Game review
 
@@ -284,6 +388,9 @@ Apache-2.0 license, and is bundled for local use only.
 
 ## MCP tools
 
+The game endpoint is `/mcp`; course authoring tools live separately on
+`/mcp/courses` (see [Opening courses](#opening-courses-authoring)).
+
 | Tool | Purpose |
 | --- | --- |
 | `create_game` | Create a game and claim white, black, or no seat (`none`), with an optional `time_control` preset. Returns a game id and seat token. |
@@ -334,11 +441,20 @@ Legal moves (20): a6, a5, ...
 | `POST /api/engine/install` | Retry the automatic Stockfish install |
 | `GET /api/openings` | Opening-book status: phase, position count, data provenance |
 | `GET /api/openings/book` | Position index as text (`ETag`/`304` aware); `503` until downloaded |
+| `GET /api/openings/catalog` | Named opening lines as text (`ETag`/`304` aware); `503` until built |
 | `POST /api/openings/install` | Retry the opening-book download |
 | `GET /api/games/:id/review` | Review state, loading a saved review if present |
 | `POST /api/games/:id/review` | Start (or reuse) a review; `400` while the game is running |
 | `DELETE /api/games/:id` | Delete a game |
-| `GET /ws` | WebSocket: `snapshot`, `game`, `deleted`, `review`, `engine`, `hello` messages |
+| `GET /api/courses` | List courses; add `?learnerId=…` to include non-empty progress |
+| `POST /api/courses` | Create a human-authored course (`name`, `side`, optional `title`/`description`/`opening`) |
+| `GET /api/courses/:id` | Full course state |
+| `POST /api/courses/:id/publish` | Publish with the author token `{ token }` |
+| `DELETE /api/courses/:id` | Delete a course and its progress |
+| `GET /api/courses/:id/progress?learnerId=…` | Per-learner completed steps and quiz counts |
+| `POST /api/courses/:id/lessons/:lessonId/attempt` | Grade a step move `{ learnerId, ply, move }` |
+| `POST /api/courses/:id/quizzes/:quizId/answer` | Grade a quiz answer `{ learnerId, answer }` |
+| `GET /ws` | WebSocket: `snapshot`, `game`, `deleted`, `review`, `engine`, `courses`, `course`, `course-deleted`, `course-progress`, `hello` |
 
 ## Architecture
 
@@ -348,11 +464,13 @@ Browser (React 19 + Vite + Tailwind + react-chessboard + chess.js)
   ▼
 Express 5 process (127.0.0.1:3000)
   ├─ /mcp        MCP Streamable HTTP (official TypeScript SDK v2)
+  ├─ /mcp/courses  Course-authoring MCP, disjoint tool list
   ├─ /api/*      REST for the human UI
   ├─ /ws         WebSocket live updates (server → client)
   └─ /           built React SPA
         │
         ├─ shared in-memory GameStore (chess.js rules, seats, tokens)
+        ├─ CourseStore + ProgressStore (lessons, quizzes, learner progress)
         └─ ReviewService → Stockfish (UCI child process, auto-downloaded)
 ```
 
@@ -361,6 +479,10 @@ Key points:
 - **One source of truth.** The website and every MCP agent mutate the same
   `GameStore`. An agent spawning a separate stdio server would not see the
   website's games, which is why HTTP MCP is the product's transport.
+- **Courses are a parallel aggregate.** `CourseStore` and `ProgressStore` keep
+  lessons, quizzes, and learner progress apart from live games. They are exposed
+  to the browser over REST/WebSocket and to the authoring agent only through
+  `/mcp/courses`; `/mcp` (game play) never sees those tools.
 - **Official MCP SDK v2** (`@modelcontextprotocol/server`), Streamable HTTP,
   loopback-only with Host/Origin validation from `@modelcontextprotocol/express`.
 - **Seat tokens** prevent one agent from moving for the other player.
@@ -383,16 +505,18 @@ src/
   game.ts             chess.js wrapper: moves, status, draw/resign, PGN, ASCII board
   storage.ts          Game + review JSON persistence, directory resolution
   store.ts            GameStore: ids, seats, token hashes, events, limits, restore
+  courseMcp.ts        Course-authoring MCP server (mounted at /mcp/courses)
+  courses/            Course validation, JSON storage, in-memory CourseStore
   format.ts           Text formatting for MCP tool results and reviews
   server/app.ts       Express REST routes + MCP mount + error handling
-  server/ws.ts        WebSocket server, Origin check, review/engine broadcast
+  server/ws.ts        WebSocket server, Origin check, game/course/review broadcast
   engine/             Stockfish locate/download/verify, UCI client, lifecycle
   openings/           Opening dataset download/verify, book build, service
   review/             Move classification, accuracy, review queue/persistence
   shared/protocol.ts  Types shared by server and web
   shared/openings.ts  Position-keyed book lookup, shared by server and web
   shared/eval.ts      Win-probability/accuracy maths and eval formatting
-web/src/              React app: lobby, game view, board, review panel, live store
+web/src/              React app: lobby, game and course views, board, live store
 scripts/              Maintenance checks (e.g. `pnpm openings:check`)
 test/                 Rules, store, review, engine, MCP, REST/WebSocket tests
 .oxlintrc.json        Strict Oxlint policy
@@ -450,7 +574,7 @@ applies safe fixes on request. Changes are checked by
 
 The repository ships with:
 
-- Oxlint with type-aware rules: **0 warnings, 0 errors** across 54 files and
+- Oxlint with type-aware rules: **0 warnings, 0 errors** across 99 files and
   287 rules.
 - TypeScript: server, web, and test configs all clean.
 - Rules tests: Fool's mate, castling, en passant, promotion, draws,
@@ -466,7 +590,11 @@ The repository ships with:
   on the opponent's move, errors are `isError`.
 - API tests: real HTTP server + WebSocket broadcast + validation errors, engine
   and review routes when no engine is configured.
-- **119/119 Vitest tests pass.**
+- Course tests: catalog build/round-trip, lesson and quiz validation, store
+  persistence/tokens, step/quiz grading, progress persistence, REST attempts and
+  quiz answers with live `course-progress` broadcasts, and disjoint `tools/list`
+  results for `/mcp` vs `/mcp/courses`.
+- **175/175 Vitest tests pass.**
 
 The server was also smoke-tested over the wire with the official MCP client
 (`tools/list`, `create_game`, `join_game`, UCI moves, `get_game`) and the UI was

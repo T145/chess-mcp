@@ -4,13 +4,17 @@ import path from 'node:path';
 
 import {
   BOOK_HEADER,
+  CATALOG_HEADER,
   parseBookText,
+  parseOpeningCatalog,
   serializeBook,
+  serializeOpeningCatalog,
   type LoadedBook,
-  type OpeningBook
+  type OpeningBook,
+  type OpeningLine
 } from '../shared/openings.js';
 import type { OpeningSource, OpeningStatus } from '../shared/protocol.js';
-import { buildOpeningBook } from './build.js';
+import { buildOpeningBook, buildOpeningCatalog } from './build.js';
 import { OpeningsInstaller } from './install.js';
 
 export interface OpeningServiceOptions {
@@ -36,6 +40,9 @@ export class OpeningService {
   private bookData: OpeningBook | null = null;
   private text: string | null = null;
   private tag: string | null = null;
+  private catalogData: OpeningLine[] | null = null;
+  private catalogTextValue: string | null = null;
+  private catalogTag: string | null = null;
   private inFlight: Promise<void> | null = null;
 
   constructor(options: OpeningServiceOptions) {
@@ -104,12 +111,29 @@ export class OpeningService {
     return this.tag;
   }
 
+  /** Named opening lines (name -> moves), or null when the catalog is unavailable. */
+  catalog(): OpeningLine[] | null {
+    return this.catalogData;
+  }
+
+  /** Serialized catalog for the web app, or null before it is ready. */
+  catalogText(): string | null {
+    return this.catalogTextValue;
+  }
+
+  catalogEtag(): string | null {
+    return this.catalogTag;
+  }
+
   /** Retry after a failed download (used by the API's install endpoint). */
   retry(): void {
     if (!this.enabled || this.inFlight) return;
     this.bookData = null;
     this.text = null;
     this.tag = null;
+    this.catalogData = null;
+    this.catalogTextValue = null;
+    this.catalogTag = null;
     this.status = { phase: 'idle', positions: 0, source: this.source, error: null };
     void this.ensure();
   }
@@ -132,6 +156,19 @@ export class OpeningService {
       this.tag = `"${createHash('sha256').update(text).digest('hex').slice(0, 32)}"`;
       this.status = { phase: 'ready', positions: book.size, source: this.source, error: null };
       this.log(`Openings: ${book.size} positions ready`);
+
+      try {
+        const catalogText = this.readOrBuildCatalog();
+        const catalog = parseOpeningCatalog(catalogText);
+        this.catalogData = catalog;
+        this.catalogTextValue = catalogText;
+        this.catalogTag = `"${createHash('sha256').update(catalogText).digest('hex').slice(0, 32)}"`;
+        this.log(`Openings: ${catalog.length} named lines ready`);
+      } catch (error) {
+        // The catalog only powers course authoring; keep the game book usable.
+        const message = error instanceof Error ? error.message : String(error);
+        this.log(`Openings: could not build the line catalog (${message})`);
+      }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       this.status = { phase: 'failed', positions: 0, source: this.source, error: message };
@@ -157,6 +194,33 @@ export class OpeningService {
       rmSync(temporary, { force: true });
       const message = error instanceof Error ? error.message : String(error);
       this.log(`Openings: could not cache the derived book (${message})`);
+    }
+    return text;
+  }
+
+  /**
+   * Use the cached line catalog when it is intact, else derive it from the TSVs.
+   * It lives beside `book.tsv` and is versioned by its own header, so an older
+   * cache is rebuilt rather than trusted.
+   */
+  private readOrBuildCatalog(): string {
+    const cachePath = path.join(this.installer.directory, 'catalog.tsv');
+    if (existsSync(cachePath)) {
+      const cached = readFileSync(cachePath, 'utf8');
+      if (cached.startsWith(`${CATALOG_HEADER}\n`)) return cached;
+    }
+
+    const text = serializeOpeningCatalog(buildOpeningCatalog(this.installer.sourceTexts()));
+    const temporary = `${cachePath}.tmp`;
+    try {
+      mkdirSync(path.dirname(cachePath), { recursive: true });
+      writeFileSync(temporary, text, 'utf8');
+      rmSync(cachePath, { force: true });
+      renameSync(temporary, cachePath);
+    } catch (error) {
+      rmSync(temporary, { force: true });
+      const message = error instanceof Error ? error.message : String(error);
+      this.log(`Openings: could not cache the line catalog (${message})`);
     }
     return text;
   }

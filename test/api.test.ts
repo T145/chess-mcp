@@ -356,6 +356,8 @@ describe('HTTP API and WebSocket', () => {
     try {
       const response = await fetch(`${notReady.base}/api/openings/book`);
       expect(response.status).toBe(503);
+      const catalog = await fetch(`${notReady.base}/api/openings/catalog`);
+      expect(catalog.status).toBe(503);
       const status = await fetch(`${notReady.base}/api/openings`);
       const statusBody = (await status.json()) as { openings: { phase: string } };
       expect(statusBody.openings.phase).toBe('disabled');
@@ -364,6 +366,7 @@ describe('HTTP API and WebSocket', () => {
     }
 
     const text = '# chess-mcp openings v1\nrnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -\tB00\tTest\n';
+    const catalogText = '# chess-mcp opening-catalog v1\nB00\tTest Opening\te4 e5 Nf3\n';
     let retries = 0;
     const openings: OpeningsRoutes = {
       statusInfo: () => ({
@@ -374,6 +377,8 @@ describe('HTTP API and WebSocket', () => {
       }),
       bookText: () => text,
       etag: () => '"deadbeef"',
+      catalogText: () => catalogText,
+      catalogEtag: () => '"cafebabe"',
       retry: () => {
         retries += 1;
       }
@@ -391,6 +396,16 @@ describe('HTTP API and WebSocket', () => {
         headers: { 'If-None-Match': '"deadbeef"' }
       });
       expect(cached.status).toBe(304);
+
+      const catalog = await fetch(`${server.base}/api/openings/catalog`);
+      expect(catalog.status).toBe(200);
+      expect(catalog.headers.get('etag')).toBe('"cafebabe"');
+      expect(await catalog.text()).toBe(catalogText);
+
+      const cachedCatalog = await fetch(`${server.base}/api/openings/catalog`, {
+        headers: { 'If-None-Match': '"cafebabe"' }
+      });
+      expect(cachedCatalog.status).toBe(304);
 
       const install = await fetch(`${server.base}/api/openings/install`, { method: 'POST' });
       expect(install.status).toBe(202);

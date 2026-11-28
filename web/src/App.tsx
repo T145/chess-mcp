@@ -1,19 +1,32 @@
 import { useEffect, useState } from 'react';
 
+import { Classroom } from './components/Classroom';
+import { CourseView } from './components/CourseView';
 import { GameView } from './components/GameView';
-import { PaletteIcon, PlusIcon, WifiIcon, WifiOffIcon } from './components/Icons';
+import { MenuIcon } from './components/Icons';
 import { Lobby } from './components/Lobby';
+import { NewCourseDialog } from './components/NewCourseDialog';
 import { NewGameDialog } from './components/NewGameDialog';
-import { ThemeDialog } from './components/ThemeDialog';
-import { BRAND_MARK } from './lib/brand';
+import { Sidebar } from './components/Sidebar';
+import { ThemesPage } from './components/ThemesPage';
 import { startLive, useLive } from './lib/live';
 import { Link, usePathname } from './lib/router';
+
+const COLLAPSE_KEY = 'chess-mcp:sidebar-collapsed';
 
 export function App() {
   const pathname = usePathname();
   const { connected } = useLive();
   const [newGameOpen, setNewGameOpen] = useState(false);
-  const [themeOpen, setThemeOpen] = useState(false);
+  const [newCourseOpen, setNewCourseOpen] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => {
+    try {
+      return window.localStorage.getItem(COLLAPSE_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
 
   useEffect(() => {
     startLive();
@@ -21,85 +34,90 @@ export function App() {
 
   const gameMatch = /^\/game\/([a-f0-9]{8})$/i.exec(pathname);
   const gameId = gameMatch?.[1] ?? null;
+  const courseMatch = /^\/course\/([a-f0-9]{8})$/i.exec(pathname);
+  const courseId = courseMatch?.[1] ?? null;
+  const classroom = pathname === '/classroom';
+  const themesPage = pathname === '/themes';
 
-  // On a game page the whole app is pinned to the viewport on desktop so the
-  // board and sidebar never push each other below the fold. The lobby keeps
-  // its normal scrolling page.
+  const toggleCollapsed = (): void => {
+    setCollapsed((current) => {
+      const next = !current;
+      try {
+        window.localStorage.setItem(COLLAPSE_KEY, next ? '1' : '0');
+      } catch {
+        // The in-memory state still works for this tab.
+      }
+      return next;
+    });
+  };
+
   return (
     <div
-      className={`flex min-h-screen flex-col ${
+      className={`flex min-h-screen ${
         gameId ? 'lg:h-dvh lg:min-h-0 lg:overflow-hidden' : ''
       }`}
     >
-      <header className="sticky top-0 z-20 shrink-0 border-b border-line/80 bg-surface/85 backdrop-blur-md">
-        <div className="mx-auto flex h-14 max-w-7xl items-center gap-3 px-4 sm:px-6">
-          <Link to="/" className="flex items-center gap-2.5">
-            <img
-              src={BRAND_MARK.src}
-              alt=""
-              width={32}
-              height={32}
-              className="h-8 w-8 rounded-lg"
-            />
-            <span className="text-sm font-semibold tracking-tight sm:text-base">Chess MCP</span>
+      <Sidebar
+        pathname={pathname}
+        collapsed={collapsed}
+        mobileOpen={mobileOpen}
+        connected={connected}
+        onToggleCollapsed={toggleCollapsed}
+        onCloseMobile={() => setMobileOpen(false)}
+        onNewGame={() => setNewGameOpen(true)}
+        onNewCourse={() => setNewCourseOpen(true)}
+      />
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-3 border-b border-line/80 bg-surface/90 px-4 backdrop-blur-md lg:hidden">
+          <button
+            type="button"
+            className="rounded-lg p-1.5 text-muted hover:bg-white/10 hover:text-ink"
+            onClick={() => setMobileOpen(true)}
+            aria-label="Open menu"
+          >
+            <MenuIcon className="h-5 w-5" />
+          </button>
+          <Link to="/" className="flex min-w-0 items-center gap-2">
+            <span className="text-sm font-semibold tracking-tight">Chess MCP</span>
           </Link>
-
-          <span className="ml-2 hidden items-center gap-1.5 text-[11px] text-muted sm:flex">
-            {connected ? (
-              <WifiIcon className="h-3.5 w-3.5 text-accent" />
-            ) : (
-              <WifiOffIcon className="h-3.5 w-3.5 text-amber-400" />
-            )}
-            {connected ? 'live' : 'offline'}
-          </span>
-
-          <div className="ml-auto flex items-center gap-2">
-            <button
-              type="button"
-              className="btn btn-ghost px-2.5 py-1.5 text-xs sm:px-3"
-              onClick={() => setThemeOpen(true)}
-              title="Piece theme"
-              aria-label="Piece theme"
-            >
-              <PaletteIcon className="h-4 w-4" />
-              <span className="hidden sm:inline">Theme</span>
-            </button>
-            <Link to="/" className="btn btn-ghost hidden px-3 py-1.5 text-xs sm:inline-flex">
-              Lobby
-            </Link>
-            <button
-              type="button"
-              className="btn btn-primary px-3 py-1.5 text-xs"
-              onClick={() => setNewGameOpen(true)}
-            >
-              <PlusIcon className="h-3.5 w-3.5" />
-              New game
-            </button>
-          </div>
         </div>
-      </header>
 
-      <main className={gameId ? 'flex-1 lg:flex lg:min-h-0 lg:flex-col lg:overflow-hidden' : 'flex-1'}>
-        {gameId ? (
-          <GameView key={gameId.toLowerCase()} gameId={gameId.toLowerCase()} />
-        ) : (
-          <Lobby onNewGame={() => setNewGameOpen(true)} />
+        <main
+          className={
+            gameId
+              ? 'flex-1 lg:flex lg:min-h-0 lg:flex-col lg:overflow-hidden'
+              : 'flex-1'
+          }
+        >
+          {gameId ? (
+            <GameView key={gameId.toLowerCase()} gameId={gameId.toLowerCase()} />
+          ) : courseId ? (
+            <CourseView key={courseId.toLowerCase()} courseId={courseId.toLowerCase()} />
+          ) : classroom ? (
+            <Classroom onNewCourse={() => setNewCourseOpen(true)} />
+          ) : themesPage ? (
+            <ThemesPage />
+          ) : (
+            <Lobby onNewGame={() => setNewGameOpen(true)} />
+          )}
+        </main>
+
+        {!gameId && !courseId && (
+          <footer className="border-t border-line/70 py-4">
+            <div className="mx-auto flex max-w-7xl flex-col gap-1 px-4 text-[11px] text-muted sm:flex-row sm:items-center sm:justify-between sm:px-6">
+              <span>
+                MCP: <code className="text-ink/80">{window.location.origin}/mcp</code> (games) ·{' '}
+                <code className="text-ink/80">{window.location.origin}/mcp/courses</code> (courses)
+              </span>
+              <span>Local only · games and courses live on this machine</span>
+            </div>
+          </footer>
         )}
-      </main>
-
-      {!gameId && (
-        <footer className="border-t border-line/70 py-4">
-          <div className="mx-auto flex max-w-7xl flex-col gap-1 px-4 text-[11px] text-muted sm:flex-row sm:items-center sm:justify-between sm:px-6">
-            <span>
-              MCP endpoint: <code className="text-ink/80">{window.location.origin}/mcp</code> (Streamable HTTP)
-            </span>
-            <span>Local only · games live in memory</span>
-          </div>
-        </footer>
-      )}
+      </div>
 
       {newGameOpen && <NewGameDialog open onClose={() => setNewGameOpen(false)} />}
-      {themeOpen && <ThemeDialog open onClose={() => setThemeOpen(false)} />}
+      {newCourseOpen && <NewCourseDialog open onClose={() => setNewCourseOpen(false)} />}
     </div>
   );
 }

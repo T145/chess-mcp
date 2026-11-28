@@ -4,6 +4,8 @@ import { buildOpeningCatalog } from '../src/openings/build.js';
 import {
   CATALOG_HEADER,
   formatSanLine,
+  isMainOpening,
+  openingSide,
   parseOpeningCatalog,
   serializeOpeningCatalog
 } from '../src/shared/openings.js';
@@ -43,5 +45,47 @@ describe('opening catalog', () => {
   it('formats numbered movetext for either side to move first', () => {
     expect(formatSanLine(['e4', 'e5', 'Nf3'])).toBe('1. e4 e5 2. Nf3');
     expect(formatSanLine(['c5'], 'black')).toBe('1... c5');
+  });
+
+  it('separates family-level names from named variations', () => {
+    expect(isMainOpening("Queen's Gambit")).toBe(true);
+    expect(isMainOpening('Caro-Kann Defense')).toBe(true);
+    expect(isMainOpening('Sicilian Defense: Najdorf Variation')).toBe(false);
+    expect(isMainOpening("Queen's Indian Defense, with e3")).toBe(false);
+    expect(isMainOpening({ name: 'Ruy Lopez' })).toBe(true);
+  });
+
+  it('infers the perspective an opening is normally learned from', () => {
+    const catalog = buildOpeningCatalog([SOURCE]);
+    const najdorf = catalog.find((entry) => entry.eco === 'B90');
+    const ruy = catalog.find((entry) => entry.eco === 'C60');
+
+    expect(najdorf && openingSide(najdorf.name, najdorf.moves)).toBe('black');
+    expect(ruy && openingSide(ruy.name, ruy.moves)).toBe('white');
+
+    // Black defenses and gambits are Black's, even when the line's last move
+    // is White's...
+    expect(openingSide('Caro-Kann Defense', ['e4', 'c6'])).toBe('black');
+    expect(openingSide('Sicilian Defense: Najdorf Variation', ['e4', 'c5', 'Nf3'])).toBe('black');
+    expect(openingSide('Benko Gambit Accepted', ['d4', 'Nf6', 'c4', 'c5', 'd5', 'b5'])).toBe(
+      'black'
+    );
+
+    // ...and White's openings stay White's when a variation is named after
+    // Black's reply.
+    expect(openingSide('Ruy Lopez: Morphy Defense', ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5', 'a6'])).toBe(
+      'white'
+    );
+    expect(openingSide('Italian Game: Giuoco Piano', ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Bc5'])).toBe(
+      'white'
+    );
+    expect(openingSide("King's Indian Attack: Sicilian Variation", ['Nf3', 'd5', 'g3'])).toBe(
+      'white'
+    );
+
+    // Unnamed lines fall back to the side that made the last move.
+    expect(openingSide('Mystery Line', ['e4'])).toBe('white');
+    expect(openingSide('Mystery Line', ['e4', 'c5'])).toBe('black');
+    expect(openingSide('Mystery Line', [])).toBe('white');
   });
 });

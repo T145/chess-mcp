@@ -6,7 +6,7 @@ import { resolveOpening, searchOpenings } from './courses/catalog.js';
 import { courseWarnings } from './courses/validate.js';
 import { UserError } from './errors.js';
 import type { Course, PublicCourse } from './shared/course.js';
-import { formatSanLine, type OpeningLine } from './shared/openings.js';
+import { formatSanLine, openingSide, type OpeningLine } from './shared/openings.js';
 
 /** The sub-set of OpeningService this server needs (easy to fake in tests). */
 export interface OpeningCatalogSource {
@@ -82,7 +82,8 @@ const quizSchema = z.discriminatedUnion('kind', [
 ]);
 
 function describeOpening(line: OpeningLine): string {
-  return `${line.name} (${line.eco}) — ${formatSanLine(line.moves)}`;
+  const side = openingSide(line.name, line.moves);
+  return `${line.name} (${line.eco}) — ${formatSanLine(line.moves)} · learn as ${side}`;
 }
 
 function lessonLine(lesson: Course['lessons'][number]): string {
@@ -201,7 +202,8 @@ export function createCourseMcpServer(
               `${line.name} (${line.eco})`,
               formatSanLine(line.moves),
               '',
-              `Moves (${line.moves.length} plies): ${line.moves.join(' ')}`
+              `Moves (${line.moves.length} plies): ${line.moves.join(' ')}`,
+              `Main perspective: ${openingSide(line.name, line.moves)}`
             ].join('\n')
           }
         ]
@@ -224,8 +226,11 @@ export function createCourseMcpServer(
           .describe('ECO code or opening name. Omit for a free-form course.'),
         side: z
           .enum(['white', 'black'])
-          .default('white')
-          .describe('The colour the learner plays by default.'),
+          .optional()
+          .describe(
+            "The colour the learner plays by default. Defaults to the opening's main " +
+              'perspective (e.g. Black for the Caro-Kann), or White for a free-form course.'
+          ),
         title: z.string().min(1).max(120).optional(),
         description: z.string().max(4_000).optional(),
         history: z
@@ -239,9 +244,10 @@ export function createCourseMcpServer(
     },
     async ({ opening, side, title, description, history, name }) => {
       const line = opening ? resolveOpening(requireCatalog(openings), opening) : null;
+      const resolvedSide = side ?? (line ? openingSide(line.name, line.moves) : 'white');
       const created = courses.create({
         title: title?.trim() || line?.name || 'Untitled',
-        side,
+        side: resolvedSide,
         opening: line ? { eco: line.eco, name: line.name, moves: line.moves } : null,
         authorKind: 'llm',
         authorName: name,
@@ -256,7 +262,7 @@ export function createCourseMcpServer(
             text: [
               `Created course ${created.course.id}.`,
               line ? `Opening: ${line.name} (${line.eco})` : 'Opening: none',
-              `Learner plays ${side}.`,
+              `Learner plays ${created.course.side}.`,
               '',
               `Author token: ${created.token}`,
               'Keep this token: add_lesson, add_quiz, and publish_course require it.',

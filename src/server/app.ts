@@ -21,6 +21,7 @@ import type {
   StepAttemptRequest
 } from '../shared/course.js';
 import type { OpeningLine } from '../shared/openings.js';
+import { openingSide } from '../shared/openings.js';
 import { baseThemeCatalog } from '../shared/themes.js';
 import type { ThemeAssetService } from '../themes/service.js';
 import type {
@@ -104,7 +105,7 @@ const courseOpeningSchema = z.object({
 
 const createCourseSchema = z.object({
   name: z.string().min(1).max(40),
-  side: z.enum(['white', 'black']),
+  side: z.enum(['white', 'black']).optional(),
   title: z.string().min(1).max(120).optional(),
   description: z.string().max(4_000).optional(),
   history: z.string().max(4_000).optional(),
@@ -324,7 +325,7 @@ export function createApp(store: GameStore, options: AppOptions = {}): AppBundle
     const opening = body.opening ?? null;
     const created = courses.create({
       title: body.title?.trim() || opening?.name || 'Untitled',
-      side: body.side,
+      side: body.side ?? (opening ? openingSide(opening.name, opening.moves) : 'white'),
       opening,
       authorKind: 'human',
       authorName: body.name,

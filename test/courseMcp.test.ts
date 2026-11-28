@@ -15,7 +15,8 @@ const OPENINGS: OpeningsRoutes = {
   etag: () => null,
   retry: () => undefined,
   catalog: () => [
-    { eco: 'C60', name: 'Ruy Lopez', moves: ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5'] }
+    { eco: 'C60', name: 'Ruy Lopez', moves: ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5'] },
+    { eco: 'B10', name: 'Caro-Kann Defense', moves: ['e4', 'c6'] }
   ]
 };
 
@@ -216,6 +217,39 @@ describe('course MCP endpoint', () => {
       expect(textOf(fetched)).toContain('Named after the Spanish priest');
       expect(textOf(fetched)).toContain('Course history from the authoring agent.');
       expect(textOf(fetched)).toContain('JSON:');
+    } finally {
+      await harness.close();
+    }
+  });
+
+  it('defaults the learner colour to the opening perspective', async () => {
+    const harness = await setup();
+    try {
+      const listing = await harness.course.callTool({
+        name: 'list_openings',
+        arguments: { query: 'Caro' }
+      });
+      expect(textOf(listing)).toContain('learn as black');
+
+      const line = await harness.course.callTool({
+        name: 'get_opening_line',
+        arguments: { opening: 'Caro-Kann Defense' }
+      });
+      expect(textOf(line)).toContain('Main perspective: black');
+
+      const created = await harness.course.callTool({
+        name: 'create_course',
+        arguments: { opening: 'Caro-Kann Defense', name: 'Coach' }
+      });
+      const courseId = courseIdFrom(textOf(created));
+      expect(textOf(created)).toContain('Learner plays black.');
+      expect(harness.courses.get(courseId).side).toBe('black');
+
+      const explicit = await harness.course.callTool({
+        name: 'create_course',
+        arguments: { opening: 'Caro-Kann Defense', side: 'white', name: 'Coach' }
+      });
+      expect(textOf(explicit)).toContain('Learner plays white.');
     } finally {
       await harness.close();
     }

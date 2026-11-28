@@ -1,5 +1,6 @@
 import { Chess, DEFAULT_POSITION } from 'chess.js';
 
+import type { CourseColor } from './course.js';
 import type { MoveRecord, OpeningInfo } from './protocol.js';
 
 /**
@@ -60,6 +61,83 @@ export function serializeOpeningCatalog(lines: readonly OpeningLine[]): string {
     output.push(`${entry.eco}\t${entry.name}\t${entry.moves.join(' ')}`);
   }
   return `${output.join('\n')}\n`;
+}
+
+/**
+ * True for a family-level opening name such as "Queen's Gambit", as opposed to
+ * a named sideline ("Sicilian Defense: Najdorf Variation") or comma variant
+ * ("Queen's Indian Defense, with e3"). The course picker uses this for its
+ * beginner-friendly "Main openings" mode.
+ */
+export function isMainOpening(line: Pick<OpeningLine, 'name'> | string): boolean {
+  const name = typeof line === 'string' ? line : line.name;
+  return !name.includes(':') && !name.includes(',');
+}
+
+/**
+ * Gambit families that are Black's repertoire even though "gambit" usually
+ * points at White. Everything else that is Black's is caught by the
+ * defense/indian/countergambit keywords below.
+ */
+const BLACK_GAMBIT_FAMILIES: ReadonlySet<string> = new Set([
+  'benko gambit',
+  'benko gambit accepted',
+  'benko gambit declined',
+  'budapest gambit',
+  'duras gambit',
+  'elephant gambit',
+  'englund gambit',
+  'englund gambit declined',
+  'latvian gambit',
+  'latvian gambit accepted'
+]);
+
+/** White families whose names contain none of the keywords below. */
+const WHITE_FAMILIES: ReadonlySet<string> = new Set([
+  'ruy lopez',
+  'english orangutan',
+  'lasker simul special'
+]);
+
+function openingFamily(name: string): string {
+  return (
+    name
+      .split(':')[0]
+      ?.trim()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase() ?? ''
+  );
+}
+
+/**
+ * The colour an opening is conventionally studied from.
+ *
+ * The dataset only names lines, so the side is inferred from the family name
+ * (the text before the first colon). Looking at the family rather than the
+ * whole line matters: "Ruy Lopez: Morphy Defense" is a White opening even
+ * though its last move is Black's. Lines with no telling name fall back to the
+ * side that made the last move, which is how ECO names most defenses.
+ */
+export function openingSide(name: string, moves: readonly string[]): CourseColor {
+  const family = openingFamily(name);
+
+  // These families contain a keyword below that would otherwise mark them as
+  // Black's: the King's Indian Attack is White's, and the Vienna Gambit is
+  // White's even in lines named after Black's defense.
+  if (family.startsWith("king's indian attack") || family.startsWith('vienna gambit')) {
+    return 'white';
+  }
+  if (WHITE_FAMILIES.has(family)) return 'white';
+  if (BLACK_GAMBIT_FAMILIES.has(family)) return 'black';
+  if (/(^|[^a-z])(defen[cs]e|countergambit|counter-gambit|indian)([^a-z]|$)/.test(family)) {
+    return 'black';
+  }
+  if (/(^|[^a-z])(opening|attack|gambit|game|system|formation)([^a-z]|$)/.test(family)) {
+    return 'white';
+  }
+  if (moves.length === 0) return 'white';
+  return moves.length % 2 === 1 ? 'white' : 'black';
 }
 
 function moveNumberPrefix(index: number, firstTurn: 'white' | 'black'): string {

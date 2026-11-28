@@ -25,6 +25,12 @@ const OPENING = {
   moves: ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5']
 };
 
+const CARO_KANN = {
+  eco: 'B10',
+  name: 'Caro-Kann Defense',
+  moves: ['e4', 'c6']
+};
+
 function lesson() {
   return {
     id: 'intro',
@@ -251,6 +257,32 @@ describe('course HTTP API and WebSocket', () => {
 
       const missing = await fetch(`${server.base}/api/courses/deadbeef`);
       expect(missing.status).toBe(400);
+    } finally {
+      await server.close();
+    }
+  });
+
+  it('defaults the learner colour to the opening perspective', async () => {
+    const server = await startServer();
+    try {
+      const inferred = await post<CreateCourseResponse>(server.base, '/api/courses', {
+        name: 'Alice',
+        opening: CARO_KANN
+      });
+      expect(inferred.status).toBe(201);
+      expect(inferred.body.course.side).toBe('black');
+
+      const explicit = await post<CreateCourseResponse>(server.base, '/api/courses', {
+        name: 'Alice',
+        side: 'white',
+        opening: CARO_KANN
+      });
+      expect(explicit.body.course.side).toBe('white');
+
+      const freeForm = await post<CreateCourseResponse>(server.base, '/api/courses', {
+        name: 'Alice'
+      });
+      expect(freeForm.body.course.side).toBe('white');
     } finally {
       await server.close();
     }

@@ -146,7 +146,11 @@ export type CourseMoveInput =
 
 export interface CreateCourseRequest {
   name: string;
-  side: CourseColor;
+  /**
+   * The colour the learner plays. Omitted means the opening's main perspective
+   * (or White for a free-form course).
+   */
+  side?: CourseColor;
   title?: string;
   description?: string;
   history?: string;

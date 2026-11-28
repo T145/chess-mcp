@@ -218,9 +218,9 @@ Courses are authored over the **separate** `/mcp/courses` endpoint:
 
 | Tool | Purpose |
 | --- | --- |
-| `list_openings` | Search the catalog by ECO code or name. |
-| `get_opening_line` | Resolve an ECO/name to its SAN line. |
-| `create_course` | Create a draft (optional opening, learner colour, title). Returns a course id and author token. |
+| `list_openings` | Search the catalog by ECO code or name; each result shows the colour the opening is normally learned as. |
+| `get_opening_line` | Resolve an ECO/name to its SAN line and main perspective. |
+| `create_course` | Create a draft (optional opening, learner colour, title). The learner colour defaults to the opening's perspective (Black for the Caro-Kann) and can be overridden. Returns a course id and author token. |
 | `add_lesson` | Append a lesson: `startFen`, mainline `moves`, prompts per ply (`steps`), optional `variations`, optional `side`, and `history`. Every move is validated with chess.js. |
 | `add_quiz` | Append a `move` quiz (accepted SAN in a FEN) or `choice` quiz (2–8 options, one answer). |
 | `publish_course` | Mark the course ready; requires at least one lesson. |
@@ -232,12 +232,26 @@ Authoring loop for an agent:
 
 ```text
 Use the chess course MCP server at http://127.0.0.1:3000/mcp/courses.
-list_openings(query="Najdorf"), then create_course(opening="...", side="white").
+list_openings(query="Najdorf"), then create_course(opening="...").
 Add 1–3 lessons with add_lesson, each with a mainline, a few prompted steps,
 optional variations, lesson.history, and an optional per-lesson side. Add move
 and choice quizzes with add_quiz. Set course history with set_course_history,
 call validate_course, then publish_course with the author token.
 ```
+
+The web picker and `create_course` both default `side` to the opening's main
+perspective: named defenses and Black gambits (Caro-Kann, Sicilian, Benko) are
+learned as Black, while openings such as the Ruy Lopez or Italian Game are
+learned as White. That inference looks at the family name before any variation
+colon, so "Ruy Lopez: Morphy Defense" stays a White course. Pass `side`
+explicitly to learn the other colour.
+
+The picker opens in **Main openings** mode, which searches only family-level
+names such as "Queen's Gambit" or "Caro-Kann Defense" and hides named sidelines.
+Switching to **All variations** restores the advanced ECO/name search over the
+complete catalog. When the opening field is left empty, the dialog shows its
+"Learn as" selector so a free-form course can still be authored for either
+colour; selecting a catalog opening hides the selector and infers the side.
 
 Courses are saved as `<data-dir>/courses/<course-id>.json` (atomic writes, like
 games) and reloaded at startup. Only the SHA-256 hash of the author token is

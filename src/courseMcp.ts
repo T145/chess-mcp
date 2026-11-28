@@ -64,7 +64,11 @@ const quizSchema = z.discriminatedUnion('kind', [
     prompt: z.string().min(1),
     fen: z.string().min(1),
     accepted: z.array(z.string()).min(1).describe('Accepted SAN moves in that position.'),
-    explanation: z.string().optional(),
+    explanation: z.string().optional().describe('Shown after a correct answer.'),
+    wrongFeedback: z
+      .string()
+      .optional()
+      .describe('Shown after an incorrect move, for example why it fails.'),
     lessonId: z.string().optional()
   }),
   z.object({
@@ -72,11 +76,24 @@ const quizSchema = z.discriminatedUnion('kind', [
     id: z.string().min(1),
     prompt: z.string().min(1),
     options: z
-      .array(z.object({ id: z.string().min(1), text: z.string().min(1) }))
+      .array(
+        z.object({
+          id: z.string().min(1),
+          text: z.string().min(1),
+          feedback: z
+            .string()
+            .optional()
+            .describe('Shown when the learner picks this option (usually a wrong one).')
+        })
+      )
       .min(2)
       .max(8),
     answerId: z.string().min(1),
-    explanation: z.string().optional(),
+    explanation: z.string().optional().describe('Shown after a correct answer.'),
+    wrongFeedback: z
+      .string()
+      .optional()
+      .describe('Fallback feedback for a wrong option that has no feedback of its own.'),
     lessonId: z.string().optional()
   })
 ]);
@@ -365,8 +382,9 @@ export function createCourseMcpServer(
       title: 'Add a quiz question',
       description:
         'Course authoring only. Append a quiz item. `move` quizzes are graded against accepted ' +
-        'SAN moves in a FEN; `choice` quizzes have 2–8 options and one answerId. Requires the ' +
-        'author token.',
+        'SAN moves in a FEN; `choice` quizzes have 2–8 options and one answerId. Set ' +
+        '`wrongFeedback` (and each wrong option\'s `feedback`) to explain incorrect answers. ' +
+        'Requires the author token.',
       inputSchema: z.object({
         course_id: COURSE_ID,
         author_token: AUTHOR_TOKEN,

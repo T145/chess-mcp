@@ -65,7 +65,13 @@ export interface Lesson {
 interface QuizBase {
   id: string;
   prompt: string;
+  /** Explanation shown after a correct answer. */
   explanation?: string;
+  /**
+   * Feedback shown after an incorrect answer. Choice options can override it
+   * with their own `feedback`.
+   */
+  wrongFeedback?: string;
   /** Links a quiz item back to the lesson it tests, when applicable. */
   lessonId?: string;
 }
@@ -80,6 +86,8 @@ export interface MoveQuiz extends QuizBase {
 export interface ChoiceQuizOption {
   id: string;
   text: string;
+  /** Feedback shown when the learner picks this option (usually a wrong one). */
+  feedback?: string;
 }
 
 /** A multiple-choice question; `answerId` must be one of the option ids. */
@@ -203,7 +211,10 @@ export interface QuizAnswerRequest {
 export interface QuizAnswerResult {
   correct: boolean;
   correctAnswer: string;
+  /** Explanation for a correct answer. */
   explanation?: string;
+  /** Custom feedback for an incorrect answer, when the author provided it. */
+  feedback?: string;
   progress: CourseProgress;
 }
 

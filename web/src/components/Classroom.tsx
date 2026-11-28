@@ -25,6 +25,12 @@ function CourseCard({
   const started = Boolean(
     entry && (entry.completed.length > 0 || Object.keys(entry.quiz).length > 0)
   );
+  const doneQuestions = entry
+    ? course.quizzes.filter((quiz) => (entry.quiz[quiz.id]?.correct ?? 0) > 0).length
+    : 0;
+  const totalItems = totalSteps + course.quizzes.length;
+  const doneItems = doneSteps + doneQuestions;
+  const percent = totalItems === 0 ? 0 : Math.min(100, Math.round((doneItems / totalItems) * 100));
   const label = ready ? (started ? 'Continue' : 'Start course') : 'Open draft';
   return (
     <article className="panel fade-up flex flex-col gap-3 p-4">
@@ -46,24 +52,28 @@ function CourseCard({
 
       <div className="flex flex-wrap gap-1.5">
         <span className="chip">Learns {course.side}</span>
-        <span className="chip">
-          {course.lessons.length} lesson{course.lessons.length === 1 ? '' : 's'}
-        </span>
-        <span className="chip">
-          {course.quizzes.length} quiz{course.quizzes.length === 1 ? '' : 'zes'}
-        </span>
-        {doneSteps > 0 && (
-          <span className="chip">
-            {doneSteps}/{totalSteps} steps
-          </span>
-        )}
       </div>
 
-      <div className="flex items-center justify-between border-t border-line pt-2 text-[11px] text-muted">
-        <span className="truncate">{course.author.name}</span>
-        <span>
-          {new Date(course.updatedAt).toLocaleTimeString([], {
-            hour: '2-digit',
+      <div className="relative">
+        <progress
+          className="course-progress block w-full"
+          value={percent}
+          max={100}
+          aria-label={`Course progress: ${percent}%`}
+        />
+        <span className="pointer-events-none absolute inset-0 flex items-center justify-center text-[11px] font-semibold text-ink">
+          {percent}%
+        </span>
+      </div>
+
+      <div className="flex items-center justify-between gap-3 border-t border-line pt-2 text-[11px] text-muted">
+        <span className="min-w-0 truncate">{course.author.name}</span>
+        <span className="shrink-0 text-right">
+          {new Date(course.updatedAt).toLocaleString([], {
+            month: 'short',
+            day: 'numeric',
+            year: 'numeric',
+            hour: 'numeric',
             minute: '2-digit'
           })}
         </span>

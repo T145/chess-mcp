@@ -7,7 +7,6 @@ import type {
   CourseProgress,
   Lesson,
   LessonStep,
-  LessonVariation,
   QuizAttemptSummary,
   QuizItem
 } from '../../../src/shared/course';
@@ -81,6 +80,52 @@ function emptyProgress(courseId: string, learnerId: string): CourseProgress {
   return { courseId, learnerId, completed: [], quiz: {}, updatedAt: 0 };
 }
 
+const RESUME_PREFIX = 'chess-mcp:course-position:';
+
+interface ResumePoint {
+  lessonId: string;
+  ply: number;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** Remember the learner's place so reopening a course resumes the same lesson. */
+function loadResume(courseId: string): ResumePoint | null {
+  try {
+    const raw = window.localStorage.getItem(`${RESUME_PREFIX}${courseId}`);
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    if (!isRecord(parsed)) return null;
+    const { lessonId, ply } = parsed;
+    if (typeof lessonId !== 'string' || lessonId.length === 0) return null;
+    if (typeof ply !== 'number' || !Number.isInteger(ply) || ply < 0) return null;
+    return { lessonId, ply };
+  } catch {
+    return null;
+  }
+}
+
+function saveResume(courseId: string, lessonId: string, ply: number): void {
+  try {
+    window.localStorage.setItem(
+      `${RESUME_PREFIX}${courseId}`,
+      JSON.stringify({ lessonId, ply })
+    );
+  } catch {
+    // Without storage the course still works; it just starts from the top.
+  }
+}
+
+function clearResume(courseId: string): void {
+  try {
+    window.localStorage.removeItem(`${RESUME_PREFIX}${courseId}`);
+  } catch {
+    // Nothing to clean up when storage is unavailable.
+  }
+}
+
 interface Feedback {
   kind: 'ok' | 'bad' | 'info';
   title: string;
@@ -92,6 +137,8 @@ interface QuizResult {
   correct: boolean;
   correctAnswer: string;
   chosen: string | null;
+  explanation?: string;
+  feedback?: string;
 }
 
 function feedbackClass(kind: Feedback['kind']): string {
@@ -101,7 +148,7 @@ function feedbackClass(kind: Feedback['kind']): string {
 }
 
 function tabClass(active: boolean): string {
-  return `relative shrink-0 px-4 py-2.5 text-xs font-semibold transition-colors ${
+  return `relative shrink-0 px-4 py-2.5 text-sm font-semibold transition-colors ${
     active
       ? 'text-ink after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:bg-accent'
       : 'text-muted hover:text-ink'
@@ -127,46 +174,41 @@ function QuizCard({
   onStartMove,
   onAnswer
 }: QuizCardProps) {
+  const correctOption =
+    quiz.kind === 'choice' && result
+      ? quiz.options.find((option) => option.id === result.correctAnswer)
+      : null;
+  const answerText = correctOption?.text ?? result?.correctAnswer ?? '';
+
   return (
-    <div className="rounded-lg border border-line bg-panel-2 p-2.5">
+    <div className="rounded-xl border border-line bg-panel-2 p-3.5">
       <div className="flex items-center gap-2">
         <span className={`chip ${quiz.kind === 'move' ? 'chip-open' : 'chip-llm'}`}>
           {quiz.kind}
         </span>
-        <span className="ml-auto text-[10px] text-muted">
-          {summary ? `${summary.correct}/${summary.attempts}` : 'new'}
+        <span className="ml-auto text-xs text-muted">
+          {summary ? `${summary.correct}/${summary.attempts} correct` : 'Not answered'}
         </span>
       </div>
-      <p className="mt-1 text-xs leading-5 text-ink">{quiz.prompt}</p>
+      <p className="mt-2 text-sm leading-6 text-ink">{quiz.prompt}</p>
 
       {quiz.kind === 'move' ? (
-        <>
-          {active ? (
-            <p className="mt-1.5 text-[11px] text-accent-strong">
-              Play your answer on the board.
-            </p>
-          ) : (
-            <button
-              type="button"
-              className="btn btn-secondary mt-2 w-full py-1 text-[11px]"
-              disabled={busy}
-              onClick={onStartMove}
-            >
-              Answer on the board
-            </button>
-          )}
-          {result && (
-            <p
-              className={`mt-1.5 text-[11px] ${
-                result.correct ? 'text-emerald-200' : 'text-rose-200'
-              }`}
-            >
-              {result.correct ? 'Correct.' : `Answer: ${result.correctAnswer}`}
-            </p>
-          )}
-        </>
+        active ? (
+          <p className="mt-2 text-sm font-medium text-accent-strong">
+            Play your answer on the board.
+          </p>
+        ) : (
+          <button
+            type="button"
+            className="btn btn-secondary mt-3 w-full py-1.5 text-sm"
+            disabled={busy}
+            onClick={onStartMove}
+          >
+            Answer on the board
+          </button>
+        )
       ) : (
-        <div className="mt-2 grid gap-1.5">
+        <div className="mt-3 grid gap-2">
           {quiz.options.map((option) => {
             const state =
               result && option.id === result.correctAnswer
@@ -184,7 +226,7 @@ function QuizCard({
               <button
                 key={option.id}
                 type="button"
-                className={`rounded-lg border px-2.5 py-1.5 text-left text-[11px] transition-colors ${tone}`}
+                className={`rounded-lg border px-3 py-2 text-left text-sm transition-colors ${tone}`}
                 disabled={busy}
                 onClick={() => onAnswer(quiz, option.id, option.id)}
               >
@@ -195,8 +237,29 @@ function QuizCard({
         </div>
       )}
 
-      {result && quiz.explanation && (
-        <p className="mt-1.5 text-[10px] leading-4 text-muted">{quiz.explanation}</p>
+      {result && (
+        <div
+          className={`mt-3 rounded-lg border px-3 py-2 text-sm leading-6 ${
+            result.correct
+              ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-100'
+              : 'border-rose-500/40 bg-rose-500/10 text-rose-100'
+          }`}
+        >
+          <p className="font-semibold">{result.correct ? 'Correct!' : 'Not quite.'}</p>
+          {result.correct ? (
+            result.explanation && <p className="mt-0.5">{result.explanation}</p>
+          ) : (
+            <>
+              {result.feedback && <p className="mt-0.5">{result.feedback}</p>}
+              <p className={result.feedback ? 'mt-0.5 text-rose-200/80' : 'mt-0.5'}>
+                The answer is <span className="font-semibold">{answerText}</span>.
+              </p>
+              {!result.feedback && result.explanation && (
+                <p className="mt-1 text-rose-200/80">{result.explanation}</p>
+              )}
+            </>
+          )}
+        </div>
       )}
     </div>
   );
@@ -240,19 +303,32 @@ function CourseSession({ course }: { course: Course }) {
   );
 
   const [tab, setTab] = useState<'lessons' | 'history'>('lessons');
-  const [lessonIndex, setLessonIndex] = useState(0);
-  const [ply, setPly] = useState(0);
-  const [variationView, setVariationView] = useState<{ id: string; ply: number } | null>(null);
+  const initialResume = useMemo(() => loadResume(course.id), [course.id]);
+  const initialLessonIndex = useMemo(() => {
+    if (!initialResume) return 0;
+    const index = course.lessons.findIndex((entry) => entry.id === initialResume.lessonId);
+    return index >= 0 ? index : 0;
+  }, [course.lessons, initialResume]);
+  const initialPly = useMemo(() => {
+    const entry = course.lessons[initialLessonIndex];
+    return entry ? Math.min(initialResume?.ply ?? 0, entry.moves.length) : 0;
+  }, [course.lessons, initialLessonIndex, initialResume]);
+  const [lessonIndex, setLessonIndex] = useState(initialLessonIndex);
+  const [ply, setPly] = useState(initialPly);
   const [activeQuizId, setActiveQuizId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
-  const [lastQuiz, setLastQuiz] = useState<QuizResult | null>(null);
+  const [quizResults, setQuizResults] = useState<Record<string, QuizResult>>({});
   const [hint, setHint] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [epoch, setEpoch] = useState(0);
   const [copied, setCopied] = useState(false);
-  const [orientation, setOrientation] = useState<'white' | 'black'>(course.side);
-  const [trackedLessonId, setTrackedLessonId] = useState<string | null>(null);
+  const [orientation, setOrientation] = useState<'white' | 'black'>(
+    course.lessons[initialLessonIndex]?.side ?? course.side
+  );
+  const [trackedLessonId, setTrackedLessonId] = useState<string | null>(
+    course.lessons[initialLessonIndex]?.id ?? null
+  );
 
   const lesson: Lesson | null =
     course.lessons[Math.min(lessonIndex, Math.max(0, course.lessons.length - 1))] ?? null;
@@ -263,10 +339,8 @@ function CourseSession({ course }: { course: Course }) {
   if (trackedLessonId !== lessonId) {
     setTrackedLessonId(lessonId);
     setPly(0);
-    setVariationView(null);
     setActiveQuizId(null);
     setFeedback(null);
-    setLastQuiz(null);
     setHint(false);
     setOrientation(lesson?.side ?? course.side);
   }
@@ -282,33 +356,15 @@ function CourseSession({ course }: { course: Course }) {
   const activeQuiz = activeQuizId
     ? (course.quizzes.find((quiz) => quiz.id === activeQuizId) ?? null)
     : null;
-  const variation: LessonVariation | null =
-    variationView && lesson
-      ? (lesson.variations?.find((candidate) => candidate.id === variationView.id) ?? null)
-      : null;
-  const variationFens = useMemo(() => {
-    if (!lesson || !variation) return [];
-    const base = fens[variation.fromPly];
-    return base ? positions(base, variation.moves) : [];
-  }, [fens, lesson, variation]);
 
-  const currentStep = !variation && !activeQuiz ? (stepByPly.get(ply + 1) ?? null) : null;
+  const currentStep = activeQuiz ? null : (stepByPly.get(ply + 1) ?? null);
   const quizFen = activeQuiz?.kind === 'move' ? activeQuiz.fen : null;
-  const boardFen =
-    quizFen ??
-    (variation && variationFens[variationView?.ply ?? 0]) ??
-    fens[ply] ??
-    fens[0] ??
-    START_FEN;
+  const boardFen = quizFen ?? fens[ply] ?? fens[0] ?? START_FEN;
 
   const boardLastMove = useMemo(() => {
     if (activeQuiz) return null;
-    if (variation) {
-      const base = fens[variation.fromPly];
-      return base ? moveRecord(base, variation.moves, variationView?.ply ?? 0) : null;
-    }
     return lesson ? moveRecord(lesson.startFen, lesson.moves, ply) : null;
-  }, [activeQuiz, fens, lesson, ply, variation, variationView]);
+  }, [activeQuiz, lesson, ply]);
 
   const hintArrow = useMemo(() => {
     if (!hint || !currentStep) return null;
@@ -318,22 +374,22 @@ function CourseSession({ course }: { course: Course }) {
   }, [currentStep, fens, hint, ply]);
 
   const canMove =
-    !busy &&
-    !variation &&
-    (activeQuiz ? activeQuiz.kind === 'move' : tab === 'lessons' && Boolean(currentStep));
+    !busy && (activeQuiz ? activeQuiz.kind === 'move' : tab === 'lessons' && Boolean(currentStep));
   const mainlineComplete = Boolean(lesson && ply >= lesson.moves.length);
 
   const completed = useMemo(() => new Set(progress.completed), [progress.completed]);
   const doneSteps = lesson
     ? lesson.steps.filter((step) => completed.has(stepKey(lesson.id, step.ply))).length
     : 0;
-  const correctQuizzes = course.quizzes.filter(
-    (quiz) => (progress.quiz[quiz.id]?.correct ?? 0) > 0
-  ).length;
-  const lessonQuizzes = useMemo(
+  const totalSteps = lesson?.steps.length ?? 0;
+  const stepsComplete = Boolean(lesson) && doneSteps >= totalSteps;
+  const lessonQuestions = useMemo(
     () => (lesson ? course.quizzes.filter((quiz) => quiz.lessonId === lesson.id) : []),
     [course.quizzes, lesson]
   );
+  const correctLessonQuestions = lessonQuestions.filter(
+    (quiz) => (progress.quiz[quiz.id]?.correct ?? 0) > 0
+  ).length;
   const courseReviewQuizzes = useMemo(
     () =>
       lessonIndex === course.lessons.length - 1
@@ -362,15 +418,21 @@ function CourseSession({ course }: { course: Course }) {
     };
   }, [course.id, learnerId]);
 
+  // Resume the lesson and ply the learner last had open.
+  useEffect(() => {
+    if (!lessonId) return;
+    saveResume(course.id, lessonId, ply);
+  }, [course.id, lessonId, ply]);
+
   // Play the coach's reply automatically until the next prompt.
   useEffect(() => {
-    if (!lesson || variation || activeQuiz) return undefined;
+    if (!lesson || activeQuiz) return undefined;
     if (ply >= lesson.moves.length || stepByPly.has(ply + 1)) return undefined;
     const timer = window.setTimeout(() => {
       setPly((current) => Math.min(current + 1, lesson.moves.length));
     }, COACH_DELAY_MS);
     return () => window.clearTimeout(timer);
-  }, [activeQuiz, lesson, ply, stepByPly, variation]);
+  }, [activeQuiz, lesson, ply, stepByPly]);
 
   const submitStep = useCallback(
     async (step: LessonStep, move: CourseMoveInput): Promise<void> => {
@@ -413,22 +475,24 @@ function CourseSession({ course }: { course: Course }) {
     async (quiz: QuizItem, answer: CourseMoveInput, chosen: string | null): Promise<void> => {
       setBusy(true);
       setError(null);
+      setFeedback(null);
+      setHint(false);
       try {
         const result = await api.answerQuiz(course.id, quiz.id, { learnerId, answer });
         mergeCourseProgress(result.progress);
-        setLastQuiz({
-          id: quiz.id,
-          correct: result.correct,
-          correctAnswer: result.correctAnswer,
-          chosen
-        });
-        setFeedback({
-          kind: result.correct ? 'ok' : 'bad',
-          title: result.correct ? 'Correct!' : 'Not quite.',
-          detail: result.explanation ?? `Answer: ${result.correctAnswer}`
-        });
+        setQuizResults((current) => ({
+          ...current,
+          [quiz.id]: {
+            id: quiz.id,
+            correct: result.correct,
+            correctAnswer: result.correctAnswer,
+            chosen,
+            ...(result.explanation ? { explanation: result.explanation } : {}),
+            ...(result.feedback ? { feedback: result.feedback } : {})
+          }
+        }));
         // A quiz answer is never committed to the board, so snap back even when
-        // it was correct (the feedback panel shows what happened).
+        // it was correct (the question card shows what happened).
         if (quiz.kind === 'move') setEpoch((value) => value + 1);
       } catch (cause) {
         setError(cause instanceof Error ? cause.message : String(cause));
@@ -487,6 +551,7 @@ function CourseSession({ course }: { course: Course }) {
       .deleteCourse(course.id)
       .then(() => {
         removeCourse(course.id);
+        clearResume(course.id);
         navigate('/classroom');
         return undefined;
       })
@@ -505,7 +570,6 @@ function CourseSession({ course }: { course: Course }) {
     (next: 'lessons' | 'history'): void => {
       setTab(next);
       setFeedback(null);
-      setVariationView(null);
       setHint(false);
       setOrientation(lesson?.side ?? course.side);
       if (next !== 'lessons') setActiveQuizId(null);
@@ -513,170 +577,141 @@ function CourseSession({ course }: { course: Course }) {
     [course.side, lesson]
   );
 
-  const openVariation = useCallback(
-    (entry: LessonVariation): void => {
-      setActiveQuizId(null);
-      setVariationView({ id: entry.id, ply: 0 });
-      setOrientation(entry.side ?? lesson?.side ?? course.side);
-      setFeedback(null);
-      setHint(false);
-    },
-    [course.side, lesson]
-  );
-
-  const closeVariation = useCallback((): void => {
-    setVariationView(null);
-    setOrientation(lesson?.side ?? course.side);
-  }, [course.side, lesson]);
-
   const promptCard = authorPrompt ? (
-    <div className="rounded-lg border border-line bg-panel-2 p-2.5">
+    <div className="rounded-lg border border-line bg-panel-2 p-3">
       <div className="flex items-center gap-2">
-        <p className="text-[11px] font-bold uppercase tracking-wider">Author prompt</p>
+        <p className="text-xs font-bold uppercase tracking-wider">Author prompt</p>
         <button
           type="button"
-          className="btn btn-ghost ml-auto px-2 py-1 text-[11px]"
+          className="btn btn-ghost ml-auto px-2 py-1 text-xs"
           onClick={copyPrompt}
         >
           {copied ? <CheckIcon className="h-3.5 w-3.5" /> : <CopyIcon className="h-3.5 w-3.5" />}
           {copied ? 'Copied' : 'Copy'}
         </button>
       </div>
-      <pre className="mt-1.5 max-h-40 overflow-auto whitespace-pre-wrap font-mono text-[10px] leading-4 text-muted">
+      <pre className="mt-1.5 max-h-40 overflow-auto whitespace-pre-wrap font-mono text-xs leading-5 text-muted">
         {authorPrompt}
       </pre>
     </div>
   ) : null;
 
-  const quizCard = (quiz: QuizItem) => (
-    <QuizCard
-      key={quiz.id}
-      quiz={quiz}
-      summary={progress.quiz[quiz.id]}
-      result={lastQuiz?.id === quiz.id ? lastQuiz : null}
-      busy={busy}
-      active={activeQuiz?.id === quiz.id}
-      onStartMove={() => {
-        setActiveQuizId(quiz.id);
-        setVariationView(null);
-        setFeedback(null);
-        setHint(false);
-      }}
-      onAnswer={submitQuiz}
-    />
-  );
+  const quizCard = (quiz: QuizItem) => {
+    const summary = progress.quiz[quiz.id];
+    let result: QuizResult | null = quizResults[quiz.id] ?? null;
+    // Keep the green result visible for questions answered in an earlier session.
+    if (!result && summary && summary.correct > 0) {
+      result = {
+        id: quiz.id,
+        correct: true,
+        correctAnswer: quiz.kind === 'move' ? (quiz.accepted[0] ?? '') : quiz.answerId,
+        chosen: null,
+        ...(quiz.explanation ? { explanation: quiz.explanation } : {})
+      };
+    }
+    return (
+      <QuizCard
+        key={quiz.id}
+        quiz={quiz}
+        summary={summary}
+        result={result}
+        busy={busy}
+        active={activeQuiz?.id === quiz.id}
+        onStartMove={() => {
+          setActiveQuizId(quiz.id);
+          setFeedback(null);
+          setHint(false);
+        }}
+        onAnswer={submitQuiz}
+      />
+    );
+  };
 
   return (
-    <div className="mx-auto w-full max-w-6xl px-3 pb-10 pt-2 sm:px-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <h1 className="min-w-0 flex-1 text-2xl font-semibold tracking-tight">
-          {displayCourseTitle(course)}
-        </h1>
-        <div className="flex shrink-0 items-center gap-1">
-          <button
-            type="button"
-            className="btn btn-ghost px-2 py-1 text-xs"
-            onClick={() => setOrientation((current) => (current === 'white' ? 'black' : 'white'))}
-            title="Flip board"
-          >
-            Flip
-          </button>
-          <button
-            type="button"
-            className="btn btn-ghost px-2 py-1 text-xs text-muted hover:text-red-300"
-            onClick={remove}
-            disabled={busy}
-            title="Delete course"
-            aria-label="Delete course"
-          >
-            <TrashIcon className="h-3.5 w-3.5" />
-          </button>
-        </div>
-      </div>
+    <div className="mx-auto w-full max-w-[1500px] px-3 pb-10 pt-3 sm:px-6">
+      <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_420px] lg:items-start xl:grid-cols-[minmax(0,1fr)_480px]">
+        <header className="order-1 min-w-0 lg:col-start-2 lg:row-start-1">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <h1 className="min-w-0 flex-1 text-2xl font-semibold tracking-tight sm:text-3xl">
+              {displayCourseTitle(course)}
+            </h1>
+            <div className="flex shrink-0 items-center gap-1">
+              <button
+                type="button"
+                className="btn btn-ghost px-2.5 py-1.5 text-sm"
+                onClick={() =>
+                  setOrientation((current) => (current === 'white' ? 'black' : 'white'))
+                }
+                title="Flip board"
+              >
+                Flip
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost px-2 py-1 text-xs text-muted hover:text-red-300"
+                onClick={remove}
+                disabled={busy}
+                title="Delete course"
+                aria-label="Delete course"
+              >
+                <TrashIcon className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
 
-      {error && (
-        <div className="mt-3 rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-red-200">
-          {error}
-        </div>
-      )}
+          <hr className="mt-3 border-line" />
 
-      {course.status === 'draft' && (
-        <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-100/90">
-          <span className="font-semibold">Draft.</span>
-          <span>
-            {course.lessons.length === 0
-              ? 'Ask the authoring agent to add lessons.'
-              : 'Ask the authoring agent to publish when the lessons are ready.'}
-          </span>
-          {authorPrompt && (
-            <button
-              type="button"
-              className="btn btn-secondary ml-auto px-2.5 py-1 text-[11px]"
-              onClick={copyPrompt}
-            >
-              {copied ? <CheckIcon className="h-3.5 w-3.5" /> : <CopyIcon className="h-3.5 w-3.5" />}
-              {copied ? 'Prompt copied' : 'Copy agent prompt'}
-            </button>
+          {error && (
+            <div className="mt-3 rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-sm text-red-200">
+              {error}
+            </div>
           )}
-          {token && (
-            <button
-              type="button"
-              className={`btn btn-primary px-2.5 py-1 text-[11px] ${authorPrompt ? '' : 'ml-auto'}`}
-              onClick={publish}
-              disabled={busy || course.lessons.length === 0}
-              title={
-                course.lessons.length === 0
-                  ? 'Add at least one lesson before publishing'
-                  : 'Publish this course'
-              }
-            >
-              Publish
-            </button>
-          )}
-        </div>
-      )}
 
-      <div className="mt-3 grid min-h-0 gap-4 lg:grid-cols-[minmax(0,1fr)_380px] xl:grid-cols-[minmax(0,1fr)_420px]">
-        <section className="min-w-0">
-          <div className="mx-auto w-full max-w-160">
-            <div className="mb-1.5 flex min-h-6 flex-wrap items-center gap-2 text-[11px] text-muted">
-              {variation ? (
-                <>
-                  <span className="chip chip-llm">Variation</span>
-                  <span className="font-semibold text-ink">{variation.title}</span>
-                  <span className="truncate font-mono">
-                    {variation.moves.slice(0, variationView?.ply ?? 0).join(' ')}
-                  </span>
-                  {(variation.side ?? lesson?.side) && (
-                    <span className="chip">as {variation.side ?? lesson?.side}</span>
+          {course.status === 'draft' && (
+            <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-100/90">
+              <span className="font-semibold">Draft.</span>
+              <span>
+                {course.lessons.length === 0
+                  ? 'Ask the authoring agent to add lessons.'
+                  : 'Ask the authoring agent to publish when the lessons are ready.'}
+              </span>
+              {authorPrompt && (
+                <button
+                  type="button"
+                  className="btn btn-secondary ml-auto px-2.5 py-1 text-xs"
+                  onClick={copyPrompt}
+                >
+                  {copied ? (
+                    <CheckIcon className="h-3.5 w-3.5" />
+                  ) : (
+                    <CopyIcon className="h-3.5 w-3.5" />
                   )}
-                  {variation.comment && (
-                    <span className="basis-full text-[11px] text-muted">{variation.comment}</span>
-                  )}
-                </>
-              ) : activeQuiz ? (
-                <>
-                  <span className="chip chip-open">Quiz</span>
-                  <span className="min-w-0 truncate">{activeQuiz.prompt}</span>
-                </>
-              ) : lesson ? (
-                <>
-                  <span className="chip">{lesson.title}</span>
-                  <span>
-                    {ply} / {lesson.moves.length} plies
-                  </span>
-                  {currentStep && <span className="chip chip-open">Your move</span>}
-                  {lesson.side && lesson.side !== course.side && (
-                    <span className="chip">as {lesson.side}</span>
-                  )}
-                </>
-              ) : (
-                <span>No lesson selected</span>
+                  {copied ? 'Prompt copied' : 'Copy agent prompt'}
+                </button>
+              )}
+              {token && (
+                <button
+                  type="button"
+                  className={`btn btn-primary px-2.5 py-1 text-xs ${authorPrompt ? '' : 'ml-auto'}`}
+                  onClick={publish}
+                  disabled={busy || course.lessons.length === 0}
+                  title={
+                    course.lessons.length === 0
+                      ? 'Add at least one lesson before publishing'
+                      : 'Publish this course'
+                  }
+                >
+                  Publish
+                </button>
               )}
             </div>
+          )}
+        </header>
 
+        <section className="order-2 min-w-0 lg:col-start-1 lg:row-start-1 lg:row-span-2">
+          <div className="mx-auto w-full max-w-[48rem]">
             <Board
-              key={`${lessonId ?? 'none'}-${epoch}-${activeQuiz?.id ?? 'lesson'}-${variation?.id ?? 'main'}`}
+              key={`${lessonId ?? 'none'}-${epoch}-${activeQuiz?.id ?? 'lesson'}`}
               position={boardFen}
               orientation={orientation}
               canMove={canMove}
@@ -684,12 +719,11 @@ function CourseSession({ course }: { course: Course }) {
               lastMove={boardLastMove}
               bestMove={hintArrow}
             />
-
           </div>
         </section>
 
-        <aside className="flex min-h-0 flex-col gap-2.5">
-          <div className="panel flex flex-col overflow-hidden lg:max-h-[calc(100dvh-180px)]">
+        <aside className="order-3 flex min-h-0 flex-col gap-3 lg:col-start-2 lg:row-start-2">
+          <div className="panel flex flex-col overflow-hidden lg:max-h-[calc(100dvh-11rem)]">
             <div className="flex shrink-0 items-stretch border-b border-line">
               <button
                 type="button"
@@ -709,26 +743,28 @@ function CourseSession({ course }: { course: Course }) {
               </button>
             </div>
 
-            <div className="flex shrink-0 items-center gap-2 border-b border-line px-3 py-2">
+            <div className="flex shrink-0 items-center gap-2 border-b border-line px-3.5 py-2.5">
               <div className="min-w-0">
-                <p className="truncate text-[13px] font-semibold">
+                <p className="truncate text-base font-semibold">
                   {lesson?.title ?? 'No lesson yet'}
                 </p>
-                <p className="truncate text-[11px] text-muted">
+                <p className="truncate text-sm text-muted">
                   {lesson
-                    ? `${doneSteps}/${lesson.steps.length} steps · ${course.quizzes.length} quizzes`
+                    ? `${doneSteps}/${totalSteps} steps · ${lessonQuestions.length} ${
+                        lessonQuestions.length === 1 ? 'question' : 'questions'
+                      }`
                     : 'Waiting for the authoring agent'}
                 </p>
               </div>
               <div className="ml-auto flex shrink-0 gap-1">
                 {lesson && (
                   <span className="chip">
-                    {doneSteps}/{lesson.steps.length}
+                    {doneSteps}/{totalSteps}
                   </span>
                 )}
-                {course.quizzes.length > 0 && (
+                {lessonQuestions.length > 0 && (
                   <span className="chip">
-                    {correctQuizzes}/{course.quizzes.length}
+                    {correctLessonQuestions}/{lessonQuestions.length}
                   </span>
                 )}
               </div>
@@ -736,14 +772,14 @@ function CourseSession({ course }: { course: Course }) {
 
             {feedback && (
               <div
-                className={`shrink-0 border-b px-3 py-2 text-[11px] leading-4 ${feedbackClass(feedback.kind)}`}
+                className={`shrink-0 border-b px-3.5 py-2.5 text-sm leading-6 ${feedbackClass(feedback.kind)}`}
               >
                 <p className="font-semibold">{feedback.title}</p>
                 {feedback.detail && <p className="mt-0.5">{feedback.detail}</p>}
               </div>
             )}
 
-            <div className="scroll-thin min-h-0 space-y-3 overflow-y-auto p-3 text-xs leading-5 text-muted">
+            <div className="scroll-thin min-h-0 space-y-3.5 overflow-y-auto p-3.5 text-sm leading-6 text-muted">
               {tab === 'lessons' ? (
                 course.lessons.length === 0 ? (
                   <div className="rounded-lg border border-line bg-panel-2 p-3">
@@ -757,11 +793,11 @@ function CourseSession({ course }: { course: Course }) {
                   <>
                     {course.lessons.length > 1 && (
                       <label className="block">
-                        <span className="mb-1 block text-[10px] font-bold uppercase tracking-wider">
+                        <span className="mb-1 block text-xs font-bold uppercase tracking-wider">
                           Lesson
                         </span>
                         <select
-                          className="input py-1.5 text-xs"
+                          className="input py-2 text-sm"
                           value={Math.min(lessonIndex, course.lessons.length - 1)}
                           onChange={(event) => selectLesson(Number(event.target.value))}
                         >
@@ -774,25 +810,21 @@ function CourseSession({ course }: { course: Course }) {
                       </label>
                     )}
 
-                    <div>
-                      <h2 className="text-sm font-semibold text-ink">{lesson.title}</h2>
-                      {lesson.intro && <p className="mt-1 text-[11px] leading-4">{lesson.intro}</p>}
-                      <p className="mt-1 text-[11px]">
-                        {doneSteps}/{lesson.steps.length} steps complete
-                        {!isStandardStart(lesson.startFen) && ' · custom start position'}
-                      </p>
-                    </div>
+                    {lesson.intro && <p className="leading-6">{lesson.intro}</p>}
+                    {!isStandardStart(lesson.startFen) && (
+                      <p className="text-xs">Custom start position</p>
+                    )}
 
                     {course.status === 'draft' && promptCard}
 
                     {currentStep ? (
-                      <div className="rounded-lg border border-accent/40 bg-accent/10 p-2.5">
-                        <p className="text-[10px] font-bold uppercase tracking-wider text-accent-strong">
+                      <div className="rounded-xl border border-accent/40 bg-accent/10 p-3">
+                        <p className="text-xs font-bold uppercase tracking-wider text-accent-strong">
                           Ply {currentStep.ply}
                         </p>
-                        <p className="mt-1 text-xs leading-5 text-ink">{currentStep.prompt}</p>
+                        <p className="mt-1 text-sm leading-6 text-ink">{currentStep.prompt}</p>
                         {hint && (
-                          <p className="mt-1.5 text-[11px] text-muted">
+                          <p className="mt-2 text-xs leading-5 text-muted">
                             {currentStep.hint ??
                               (currentStep.expected[0]
                                 ? `Try ${currentStep.expected[0]}.`
@@ -801,131 +833,113 @@ function CourseSession({ course }: { course: Course }) {
                         )}
                       </div>
                     ) : ply < lesson.moves.length ? (
-                      <div className="rounded-lg border border-line bg-panel-2 p-2.5 text-[11px]">
+                      <div className="rounded-xl border border-line bg-panel-2 p-3 text-sm">
                         Coach is playing the mainline reply…
                       </div>
                     ) : (
-                      <div className="rounded-lg border border-line bg-panel-2 p-2.5 text-[11px]">
-                        Mainline complete. Replay the lesson or open the quiz tab.
+                      <div className="rounded-xl border border-line bg-panel-2 p-3 text-sm">
+                        Mainline complete. Replay the lesson or answer its questions below.
                       </div>
                     )}
 
                     <div>
-                      <p className="text-[10px] font-bold uppercase tracking-wider">Steps</p>
-                      <ul className="mt-1.5 space-y-1">
+                      <p className="text-xs font-bold uppercase tracking-wider">Steps</p>
+                      <ul className="mt-2 space-y-1">
                         {lesson.steps.map((step) => {
                           const done = completed.has(stepKey(lesson.id, step.ply));
                           return (
                             <li key={step.ply}>
                               <button
                                 type="button"
-                                className="flex w-full items-center gap-2 rounded px-1.5 py-1 text-left transition-colors hover:bg-white/10"
+                                className="flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-white/10"
                                 onClick={() => {
                                   setPly(Math.max(0, step.ply - 1));
-                                  setVariationView(null);
                                   setActiveQuizId(null);
                                   setFeedback(null);
                                   setHint(false);
                                 }}
                               >
                                 <span
-                                  className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${
+                                  className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
                                     done
                                       ? 'bg-emerald-500/20 text-emerald-200'
                                       : 'bg-panel-2 text-muted'
                                   }`}
                                 >
-                                  {done ? <CheckIcon className="h-3 w-3" /> : step.ply}
+                                  {done ? <CheckIcon className="h-3.5 w-3.5" /> : step.ply}
                                 </span>
-                                <span className="min-w-0 flex-1 truncate">{step.prompt}</span>
+                                <span className="min-w-0 flex-1 truncate text-sm">
+                                  {step.prompt}
+                                </span>
                               </button>
                             </li>
                           );
                         })}
                       </ul>
                       {lesson.steps.length === 0 && (
-                        <p className="mt-1.5 text-[11px]">
+                        <p className="mt-2 text-xs">
                           No prompts yet — this lesson only plays the mainline.
                         </p>
                       )}
                     </div>
 
-                    {lesson.variations && lesson.variations.length > 0 && (
-                      <div>
-                        <p className="text-[10px] font-bold uppercase tracking-wider">Variations</p>
-                        <ul className="mt-1.5 space-y-1">
-                          {lesson.variations.map((entry) => (
-                            <li
-                              key={entry.id}
-                              className="flex items-center gap-2 rounded border border-line bg-panel-2 px-2 py-1.5"
-                            >
-                              <span className="min-w-0 flex-1 truncate text-[11px] text-ink">
-                                {entry.title}
-                              </span>
-                              <span className="text-[10px] text-muted">
-                                from ply {entry.fromPly}
-                              </span>
-                              <button
-                                type="button"
-                                className="btn btn-ghost px-2 py-0.5 text-[11px]"
-                                onClick={() => openVariation(entry)}
-                              >
-                                View
-                              </button>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
-
-                    {lessonQuizzes.length > 0 && (
-                      <div>
-                        <p className="text-[10px] font-bold uppercase tracking-wider">
-                          Lesson review
-                        </p>
-                        <div className="mt-1.5 space-y-2">{lessonQuizzes.map(quizCard)}</div>
-                      </div>
-                    )}
+                    {lessonQuestions.length > 0 &&
+                      (stepsComplete ? (
+                        <div>
+                          <p className="text-xs font-bold uppercase tracking-wider">
+                            Lesson questions
+                          </p>
+                          <div className="mt-2 space-y-2.5">{lessonQuestions.map(quizCard)}</div>
+                        </div>
+                      ) : (
+                        <div className="rounded-xl border border-line bg-panel-2 p-3">
+                          <p className="font-semibold text-ink">Questions unlock after the steps</p>
+                          <p className="mt-1 text-sm leading-6">
+                            Complete {Math.max(0, totalSteps - doneSteps)} more step
+                            {Math.max(0, totalSteps - doneSteps) === 1 ? '' : 's'} to answer{' '}
+                            {lessonQuestions.length} question
+                            {lessonQuestions.length === 1 ? '' : 's'} for this lesson.
+                          </p>
+                        </div>
+                      ))}
 
                     {courseReviewQuizzes.length > 0 && (
                       <div>
-                        <p className="text-[10px] font-bold uppercase tracking-wider">
-                          Course review
-                        </p>
-                        <div className="mt-1.5 space-y-2">{courseReviewQuizzes.map(quizCard)}</div>
+                        <p className="text-xs font-bold uppercase tracking-wider">Course review</p>
+                        <div className="mt-2 space-y-2.5">{courseReviewQuizzes.map(quizCard)}</div>
                       </div>
                     )}
                   </>
                 ) : null
               ) : (
-                <div className="space-y-3">
+                <div className="space-y-4">
                   <section>
-                    <p className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider">
+                    <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider">
                       <HistoryIcon className="h-3.5 w-3.5" />
                       Lesson history
                     </p>
                     {lesson?.history ? (
-                      <p className="mt-1.5 whitespace-pre-line text-[11px] leading-5 text-ink">
+                      <p className="mt-2 whitespace-pre-line text-sm leading-6 text-ink">
                         {lesson.history}
                       </p>
                     ) : (
-                      <p className="mt-1.5 text-[11px]">
+                      <p className="mt-2 text-sm">
                         No lesson history yet. The author can add it when writing the lesson.
                       </p>
                     )}
                   </section>
 
                   <section>
-                    <p className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider">
+                    <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider">
                       <HistoryIcon className="h-3.5 w-3.5" />
                       Course history
                     </p>
                     {course.history ? (
-                      <p className="mt-1.5 whitespace-pre-line text-[11px] leading-5 text-ink">
+                      <p className="mt-2 whitespace-pre-line text-sm leading-6 text-ink">
                         {course.history}
                       </p>
                     ) : (
-                      <p className="mt-1.5 text-[11px]">
+                      <p className="mt-2 text-sm">
                         No course history yet. The author can set it with set_course_history on the
                         course MCP endpoint.
                       </p>
@@ -937,56 +951,16 @@ function CourseSession({ course }: { course: Course }) {
           </div>
 
           <div className="shrink-0 rounded-xl border border-line bg-panel p-2">
-            {variation ? (
-              <div className="flex gap-1.5">
-                <button
-                  type="button"
-                  className="btn btn-secondary flex-1 py-2"
-                  disabled={(variationView?.ply ?? 0) <= 0}
-                  onClick={() =>
-                    setVariationView((current) =>
-                      current ? { ...current, ply: Math.max(0, current.ply - 1) } : current
-                    )
-                  }
-                  aria-label="Previous variation move"
-                  title="Previous variation move"
-                >
-                  <SkipBackIcon className="h-4 w-4" />
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-secondary flex-1 py-2"
-                  disabled={(variationView?.ply ?? 0) >= variation.moves.length}
-                  onClick={() =>
-                    setVariationView((current) =>
-                      current
-                        ? { ...current, ply: Math.min(variation.moves.length, current.ply + 1) }
-                        : current
-                    )
-                  }
-                  aria-label="Next variation move"
-                  title="Next variation move"
-                >
-                  <SkipForwardIcon className="h-4 w-4" />
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-ghost flex-2 py-2 text-xs"
-                  onClick={closeVariation}
-                >
-                  Back to mainline
-                </button>
-              </div>
-            ) : activeQuiz ? (
+            {activeQuiz ? (
               <div className="flex items-center gap-2">
-                <span className="min-w-0 flex-1 truncate text-[11px] text-muted">
+                <span className="min-w-0 flex-1 truncate text-sm text-muted">
                   {activeQuiz.kind === 'move'
-                    ? 'Play your answer on the board.'
-                    : 'Choose an option in the quiz panel.'}
+                    ? `Play on the board: ${activeQuiz.prompt}`
+                    : 'Choose an option in the question.'}
                 </span>
                 <button
                   type="button"
-                  className="btn btn-secondary px-3 py-1.5 text-xs"
+                  className="btn btn-secondary px-3 py-1.5 text-sm"
                   onClick={() => {
                     setActiveQuizId(null);
                     setFeedback(null);
@@ -1009,7 +983,7 @@ function CourseSession({ course }: { course: Course }) {
                 </button>
                 <button
                   type="button"
-                  className="btn btn-secondary flex-2 py-2 text-xs"
+                  className="btn btn-secondary flex-2 py-2 text-sm"
                   disabled={mainlineComplete ? false : !currentStep || busy}
                   onClick={() => {
                     if (mainlineComplete) {

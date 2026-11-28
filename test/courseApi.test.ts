@@ -51,7 +51,7 @@ function quiz() {
     prompt: 'Where does the bishop go?',
     options: [
       { id: 'b5', text: 'b5' },
-      { id: 'c4', text: 'c4' }
+      { id: 'c4', text: 'c4', feedback: 'c4 does not pin the knight.' }
     ],
     answerId: 'b5',
     explanation: 'Bb5 pins the knight.',
@@ -203,6 +203,7 @@ describe('course HTTP API and WebSocket', () => {
       );
       expect(wrongQuiz.body.correct).toBe(false);
       expect(wrongQuiz.body.correctAnswer).toBe('b5');
+      expect(wrongQuiz.body.feedback).toBe('c4 does not pin the knight.');
 
       const rightQuiz = await post<QuizAnswerResult>(
         server.base,

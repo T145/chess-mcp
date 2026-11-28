@@ -222,7 +222,7 @@ Courses are authored over the **separate** `/mcp/courses` endpoint:
 | `get_opening_line` | Resolve an ECO/name to its SAN line and main perspective. |
 | `create_course` | Create a draft (optional opening, learner colour, title). The learner colour defaults to the opening's perspective (Black for the Caro-Kann) and can be overridden. Returns a course id and author token. |
 | `add_lesson` | Append a lesson: `startFen`, mainline `moves`, prompts per ply (`steps`), optional `variations`, optional `side`, and `history`. Every move is validated with chess.js. |
-| `add_quiz` | Append a `move` quiz (accepted SAN in a FEN) or `choice` quiz (2–8 options, one answer). |
+| `add_quiz` | Append a `move` quiz (accepted SAN in a FEN) or `choice` quiz (2–8 options, one answer). Use `wrongFeedback` and per-option `feedback` to explain incorrect answers. |
 | `publish_course` | Mark the course ready; requires at least one lesson. |
 | `set_course_history` | Replace the course-level historical context shown in the History tab. |
 | `get_course` / `list_courses` | Read the summary and full JSON. |
@@ -235,8 +235,9 @@ Use the chess course MCP server at http://127.0.0.1:3000/mcp/courses.
 list_openings(query="Najdorf"), then create_course(opening="...").
 Add 1–3 lessons with add_lesson, each with a mainline, a few prompted steps,
 optional variations, lesson.history, and an optional per-lesson side. Add move
-and choice quizzes with add_quiz. Set course history with set_course_history,
-call validate_course, then publish_course with the author token.
+and choice quizzes with add_quiz; use `wrongFeedback` and per-option `feedback`
+to explain wrong answers. Set course history with set_course_history, call
+validate_course, then publish_course with the author token.
 ```
 
 The web picker and `create_course` both default `side` to the opening's main
@@ -283,27 +284,28 @@ On the course page:
   automatically; rejected moves snap back with feedback (and an optional hint
   arrow). The hint button sits under the side panel with previous/next lesson
   controls; its tooltip explains that it shows the move on the board.
-- Lessons and variations may set their own `side`, so a Black course can default
-  to Black's perspective and switch to White for an aggressive side line. Without
-  an override the board uses the course's learner colour; **Flip** is still there.
+- Lessons may set their own `side`, so a Black course can default to Black's
+  perspective and switch to White for an aggressive line. Without an override the
+  board uses the course's learner colour; **Flip** is still there.
 - **Steps** lists every prompt with a checkmark when completed; click one to
-  replay from that ply. **Variations** open a side branch with previous/next
-  controls and a return to the mainline.
-- **Quiz** items appear inline as review at the end of a lesson mainline; quizzes
-  without a `lessonId` appear after the final lesson as a course review. Move
-  quizzes are answered on the board, multiple-choice answers are graded in the
-  panel, and the server returns the explanation. The correct option/answer is
-  highlighted.
+  replay from that ply.
+- **Questions** appear inline at the end of a lesson and unlock only after every
+  step is complete; quizzes without a `lessonId` appear after the final lesson as
+  a course review. Move quizzes are answered on the board, multiple-choice
+  answers are graded in the panel, and the result (the correct explanation, or
+  the author's feedback for a wrong option) appears inside the answered
+  question. The correct option/answer is highlighted.
 - **History** shows per-lesson historical context and the course-level history.
   The author provides lesson history in `add_lesson` and course history with
   `set_course_history`.
 
 Progress is stored per learner at `<data-dir>/course-progress/<course-id>.json`.
 A stable learner id lives in `localStorage`, so the same browser resumes where it
-left off. Attempts are idempotent for steps and counted for quizzes. Classroom
-cards show **Start course**, then **Continue** once the course has any completed
-step or quiz attempt. Deleting a course (the trash icon on the course page)
-removes its progress as well.
+left off; the selected lesson and ply are also remembered locally. Attempts are
+idempotent for steps and counted for quizzes. Classroom cards show **Start
+course**, then **Continue** once the course has any completed step or quiz
+attempt. Deleting a course (the trash icon on the course page) removes its
+progress as well.
 
 ## Game review
 
@@ -608,7 +610,7 @@ The repository ships with:
   persistence/tokens, step/quiz grading, progress persistence, REST attempts and
   quiz answers with live `course-progress` broadcasts, and disjoint `tools/list`
   results for `/mcp` vs `/mcp/courses`.
-- **175/175 Vitest tests pass.**
+- **179/179 Vitest tests pass.**
 
 The server was also smoke-tested over the wire with the official MCP client
 (`tools/list`, `create_game`, `join_game`, UCI moves, `get_game`) and the UI was

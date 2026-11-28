@@ -112,17 +112,27 @@ export function evaluateStep(course: Course, lessonId: string, ply: number, move
 export interface QuizOutcome {
   correct: boolean;
   correctAnswer: string;
+  /** Explanation for a correct answer. */
   explanation?: string;
+  /** Custom feedback for an incorrect answer. */
+  feedback?: string;
 }
 
 /** Grade a quiz answer. Choice answers are option ids; move answers are SAN/UCI. */
 export function evaluateQuiz(quiz: QuizItem, answer: CourseMoveInput): QuizOutcome {
   if (quiz.kind === 'move') {
     const playedSan = parseCourseMove(new Chess(quiz.fen), answer);
+    const correct = quiz.accepted.includes(playedSan);
     return {
-      correct: quiz.accepted.includes(playedSan),
+      correct,
       correctAnswer: quiz.accepted[0] ?? '',
-      ...(quiz.explanation !== undefined ? { explanation: quiz.explanation } : {})
+      ...(correct
+        ? quiz.explanation !== undefined
+          ? { explanation: quiz.explanation }
+          : {}
+        : quiz.wrongFeedback !== undefined
+          ? { feedback: quiz.wrongFeedback }
+          : {})
     };
   }
 
@@ -133,9 +143,17 @@ export function evaluateQuiz(quiz: QuizItem, answer: CourseMoveInput): QuizOutco
   if (!chosen) {
     throw new UserError(`"${answer}" is not an option for quiz "${quiz.id}".`);
   }
+  const correct = answer === quiz.answerId;
+  const wrongFeedback = chosen.feedback ?? quiz.wrongFeedback;
   return {
-    correct: answer === quiz.answerId,
+    correct,
     correctAnswer: quiz.answerId,
-    ...(quiz.explanation !== undefined ? { explanation: quiz.explanation } : {})
+    ...(correct
+      ? quiz.explanation !== undefined
+        ? { explanation: quiz.explanation }
+        : {}
+      : wrongFeedback !== undefined
+        ? { feedback: wrongFeedback }
+        : {})
   };
 }

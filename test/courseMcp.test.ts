@@ -186,10 +186,11 @@ describe('course MCP endpoint', () => {
             prompt: 'Where does the bishop go?',
             options: [
               { id: 'b5', text: 'b5' },
-              { id: 'c4', text: 'c4' }
+              { id: 'c4', text: 'c4', feedback: 'c4 does not pin the knight.' }
             ],
             answerId: 'b5',
             explanation: 'Bb5 pressures the knight.',
+            wrongFeedback: 'Look for a move that pins the knight.',
             lessonId: 'intro'
           }
         }
@@ -216,6 +217,8 @@ describe('course MCP endpoint', () => {
       expect(textOf(fetched)).toContain('The Ruy Lopez');
       expect(textOf(fetched)).toContain('Named after the Spanish priest');
       expect(textOf(fetched)).toContain('Course history from the authoring agent.');
+      expect(textOf(fetched)).toContain('c4 does not pin the knight.');
+      expect(textOf(fetched)).toContain('Look for a move that pins the knight.');
       expect(textOf(fetched)).toContain('JSON:');
     } finally {
       await harness.close();

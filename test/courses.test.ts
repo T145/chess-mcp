@@ -39,6 +39,7 @@ function moveQuiz() {
     fen: fenAfter(['e4', 'e5']),
     accepted: ['Nf3'],
     explanation: 'Nf3 attacks e5.',
+    wrongFeedback: 'That move does not develop a piece or fight for e5.',
     lessonId: 'intro'
   };
 }
@@ -50,7 +51,7 @@ function choiceQuiz() {
     prompt: 'Where does the bishop go in the Ruy Lopez?',
     options: [
       { id: 'b5', text: 'b5' },
-      { id: 'c4', text: 'c4' }
+      { id: 'c4', text: 'c4', feedback: 'c4 does not pin the knight.' }
     ],
     answerId: 'b5',
     explanation: 'Bb5 pins the knight against the king.',
@@ -86,6 +87,15 @@ describe('CourseStore', () => {
     expect(published.status).toBe('ready');
     expect(published.lessons).toHaveLength(1);
     expect(published.quizzes).toHaveLength(2);
+    const choice = published.quizzes.find((quiz) => quiz.id === 'which-square');
+    if (!choice || choice.kind !== 'choice') throw new Error('missing choice quiz');
+    expect(choice.options.find((option) => option.id === 'c4')?.feedback).toBe(
+      'c4 does not pin the knight.'
+    );
+
+    const move = published.quizzes.find((quiz) => quiz.id === 'find-nf3');
+    if (!move || move.kind !== 'move') throw new Error('missing move quiz');
+    expect(move.wrongFeedback).toBe('That move does not develop a piece or fight for e5.');
     expect(store.list()).toHaveLength(1);
     expect(courseWarnings(published)).toEqual([]);
   });

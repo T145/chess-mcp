@@ -276,6 +276,7 @@ interface QuizBaseFields {
   prompt: string;
   lessonId?: string;
   explanation?: string;
+  wrongFeedback?: string;
 }
 
 function quizBase(input: Record<string, unknown>): QuizBaseFields {
@@ -284,12 +285,14 @@ function quizBase(input: Record<string, unknown>): QuizBaseFields {
       ? readIdentifier(input.lessonId, 'quiz.lessonId')
       : undefined;
   const explanation = optionalText(input.explanation, 'quiz.explanation', MAX_TEXT);
+  const wrongFeedback = optionalText(input.wrongFeedback, 'quiz.wrongFeedback', MAX_TEXT);
 
   return {
     id: readIdentifier(input.id, 'quiz.id'),
     prompt: cleanText(input.prompt, 'quiz.prompt', MAX_TEXT, true),
     ...(lessonId !== undefined ? { lessonId } : {}),
-    ...(explanation !== undefined ? { explanation } : {})
+    ...(explanation !== undefined ? { explanation } : {}),
+    ...(wrongFeedback !== undefined ? { wrongFeedback } : {})
   };
 }
 
@@ -310,10 +313,13 @@ function normalizeChoiceQuiz(input: Record<string, unknown>, base: QuizBaseField
     const id = readIdentifier(option.id, `quiz.options[${index}].id`);
     if (ids.has(id)) throw new UserError(`quiz.options has a duplicate id "${id}".`);
     ids.add(id);
-    return {
+    const feedback = optionalText(option.feedback, `quiz.options[${index}].feedback`, MAX_TEXT);
+    const cleaned: ChoiceQuizOption = {
       id,
       text: cleanText(option.text, `quiz.options[${index}].text`, MAX_OPTION_TEXT, true)
     };
+    if (feedback !== undefined) cleaned.feedback = feedback;
+    return cleaned;
   });
 
   const answerId = readIdentifier(input.answerId, 'quiz.answerId');

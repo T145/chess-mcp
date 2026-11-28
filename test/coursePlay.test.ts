@@ -39,6 +39,7 @@ function moveQuiz() {
     fen: fenAfter(['e4', 'e5']),
     accepted: ['Nf3'],
     explanation: 'Nf3 attacks e5.',
+    wrongFeedback: 'That move does not develop a piece or fight for e5.',
     lessonId: 'intro'
   };
 }
@@ -50,7 +51,7 @@ function choiceQuiz() {
     prompt: 'Where does the bishop go?',
     options: [
       { id: 'b5', text: 'b5' },
-      { id: 'c4', text: 'c4' }
+      { id: 'c4', text: 'c4', feedback: 'c4 does not pin the knight.' }
     ],
     answerId: 'b5',
     explanation: 'Bb5 pins the knight.',
@@ -102,9 +103,32 @@ describe('course session grading', () => {
     if (!move || !choice) throw new Error('missing fixtures');
 
     expect(evaluateQuiz(move, { from: 'g1', to: 'f3' }).correct).toBe(true);
-    expect(evaluateQuiz(move, 'Bb5').correct).toBe(false);
-    expect(evaluateQuiz(choice, 'b5').correct).toBe(true);
-    expect(evaluateQuiz(choice, 'c4').correct).toBe(false);
+    expect(evaluateQuiz(move, 'Bb5')).toMatchObject({
+      correct: false,
+      feedback: 'That move does not develop a piece or fight for e5.'
+    });
+    expect(evaluateQuiz(choice, 'b5')).toMatchObject({
+      correct: true,
+      explanation: 'Bb5 pins the knight.'
+    });
+    expect(evaluateQuiz(choice, 'b5').feedback).toBeUndefined();
+    expect(evaluateQuiz(choice, 'c4')).toMatchObject({
+      correct: false,
+      feedback: 'c4 does not pin the knight.'
+    });
+
+    // A quiz-level fallback covers wrong options that have no feedback of their own.
+    const fallback = {
+      ...choice,
+      options: [
+        { id: 'b5', text: 'b5' },
+        { id: 'c4', text: 'c4' }
+      ],
+      wrongFeedback: 'That square does not pressure the knight.'
+    };
+    expect(evaluateQuiz(fallback, 'c4').feedback).toBe(
+      'That square does not pressure the knight.'
+    );
     expect(() => evaluateQuiz(choice, 'nope')).toThrow(/not an option/i);
   });
 });

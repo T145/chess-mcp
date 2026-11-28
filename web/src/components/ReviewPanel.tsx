@@ -153,7 +153,7 @@ function ReviewMoveCell({
       title={detail}
       aria-label={`${move.san}, ${detail}`}
       onClick={() => onSelect(move.ply)}
-      className={`flex min-w-0 items-center gap-0.5 rounded px-1 py-0.5 text-left font-mono text-[12px] transition-colors ${
+      className={`flex min-w-0 items-center gap-0.5 rounded px-1 py-0.5 text-left font-mono text-xs transition-colors ${
         selected ? 'bg-accent/20' : 'hover:bg-white/5'
       }`}
     >

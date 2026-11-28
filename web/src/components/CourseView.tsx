@@ -628,7 +628,7 @@ function CourseSession({ course }: { course: Course }) {
   };
 
   return (
-    <div className="mx-auto w-full max-w-[1500px] px-3 pb-10 pt-3 sm:px-6">
+    <div className="mx-auto w-full max-w-375 px-3 pb-10 pt-3 sm:px-6">
       <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_420px] lg:items-start xl:grid-cols-[minmax(0,1fr)_480px]">
         <header className="order-1 min-w-0 lg:col-start-2 lg:row-start-1">
           <div className="flex flex-wrap items-start justify-between gap-3">
@@ -709,7 +709,7 @@ function CourseSession({ course }: { course: Course }) {
         </header>
 
         <section className="order-2 min-w-0 lg:col-start-1 lg:row-start-1 lg:row-span-2">
-          <div className="mx-auto w-full max-w-[48rem]">
+          <div className="mx-auto w-full max-w-192">
             <Board
               key={`${lessonId ?? 'none'}-${epoch}-${activeQuiz?.id ?? 'lesson'}`}
               position={boardFen}

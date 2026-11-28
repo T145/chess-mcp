@@ -22,7 +22,7 @@ export function EvalBar({ cp, orientation, height }: EvalBarProps) {
       title={`Evaluation ${label}`}
     >
       <div
-        className="relative w-5 overflow-hidden rounded-[2px] border border-line bg-slate-900"
+        className="relative w-5 overflow-hidden rounded-xs border border-line bg-slate-900"
         style={{ height: barHeight }}
       >
         <div

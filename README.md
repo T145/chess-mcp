@@ -563,6 +563,15 @@ Linting is enforced with [Oxlint](https://oxc.rs/docs/guide/usage/linter/).
 - All **correctness**, **suspicious**, and **performance** rules are errors.
 - TypeScript, React, JSX accessibility, import, promise, node, Vitest, unicorn,
   and Oxc plugins are enabled.
+- React recommended rules are explicit (`react/rules-of-hooks`,
+  `react/button-has-type`, `react/jsx-no-target-blank`,
+  `react/jsx-no-useless-fragment`, `react/no-unknown-property`) alongside
+  Oxlint's native React Compiler and hooks rules (`react/purity`,
+  `react/immutability`, `react/set-state-in-*`, `react/exhaustive-deps`).
+- Tailwind CSS v4 is wired through Oxlint's `jsPlugins` support using
+  `eslint-plugin-tailwindcss` with `settings.tailwindcss.cssConfigPath` pointing
+  at `web/src/styles.css`. It enforces canonical Tailwind spellings, flags
+  unnecessary arbitrary values, unknown class names, and contradicting classes.
 - Selected additional rules are errors: `eqeqeq`, `prefer-const`, `no-var`,
   `typescript/no-explicit-any`, `typescript/no-non-null-assertion`,
   `typescript/consistent-type-imports`, `import/no-cycle`,
@@ -591,7 +600,7 @@ applies safe fixes on request. Changes are checked by
 The repository ships with:
 
 - Oxlint with type-aware rules: **0 warnings, 0 errors** across 99 files and
-  287 rules.
+  296 rules.
 - TypeScript: server, web, and test configs all clean.
 - Rules tests: Fool's mate, castling, en passant, promotion, draws,
   resignation, illegal moves, PGN and ASCII output.

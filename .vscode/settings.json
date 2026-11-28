@@ -4,5 +4,6 @@
   },
   "oxc.lint.run": "onType",
   "oxc.requireConfig": true,
-  "oxc.unusedDisableDirectives": "deny"
+  "oxc.unusedDisableDirectives": "deny",
+  "css.lint.unknownAtRules": "ignore"
 }

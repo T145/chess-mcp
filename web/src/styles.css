@@ -223,31 +223,6 @@ a {
   background: #b58863;
 }
 
-.course-progress {
-  height: 1.25rem;
-  appearance: none;
-  border: 1px solid #2a333f;
-  border-radius: 999px;
-  background: #1b222b;
-  overflow: hidden;
-}
-
-.course-progress::-webkit-progress-bar {
-  background: #1b222b;
-  border-radius: 999px;
-}
-
-.course-progress::-webkit-progress-value {
-  background: rgba(127, 166, 80, 0.6);
-  border-radius: 999px;
-  transition: width 300ms ease;
-}
-
-.course-progress::-moz-progress-bar {
-  background: rgba(127, 166, 80, 0.6);
-  border-radius: 999px;
-}
-
 .scroll-thin {
   scrollbar-width: thin;
   scrollbar-color: #3a4552 transparent;

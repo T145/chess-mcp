@@ -56,12 +56,24 @@ function CourseCard({
 
       <div className="relative">
         <progress
-          className="course-progress block w-full"
+          className="sr-only"
           value={percent}
           max={100}
           aria-label={`Course progress: ${percent}%`}
         />
-        <span className="pointer-events-none absolute inset-0 flex items-center justify-center text-[11px] font-semibold text-ink">
+        <div
+          aria-hidden="true"
+          className="h-5 overflow-hidden rounded-full border border-line bg-panel-2"
+        >
+          <div
+            className="h-full rounded-full bg-accent/60 transition-[width] duration-300"
+            style={{ width: `${percent}%` }}
+          />
+        </div>
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 flex items-center justify-center text-[11px] font-semibold text-ink"
+        >
           {percent}%
         </span>
       </div>

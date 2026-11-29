@@ -26,6 +26,7 @@
     "lint": "oxlint --type-aware --deny-warnings --report-unused-disable-directives .",
     "lint:fix": "oxlint --type-aware --fix .",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.web.json && tsc -p tsconfig.test.json",
+    "typecheck:diag": "tsc -p tsconfig.json --noEmit --extendedDiagnostics",
     "check": "pnpm run lint && pnpm run typecheck && pnpm test",
     "validate": "pnpm run check && pnpm run build",
     "test": "vitest run",
@@ -59,7 +60,7 @@
     "react-dom": "^19.3.1",
     "tailwindcss": "^4.3.5",
     "tsx": "^4.23.15",
-    "typescript": "^6.0.3",
+    "typescript": "^7.0.2",
     "vite": "^8.4.0",
     "vitest": "^5.1.2"
   }

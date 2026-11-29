@@ -87,6 +87,7 @@
           "IconProps",
           "IncomingMessage",
           "LiveState",
+          "LinkProps",
           "MoveListProps",
           "MutableCourseProgress",
           "OpeningRelease",

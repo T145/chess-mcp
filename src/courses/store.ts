@@ -56,11 +56,6 @@ function cleanName(name: string): string {
   return trimmed || 'Author';
 }
 
-/** Deep copy so a reader can never mutate the store's course. */
-function publicCourse(course: Readonly<Course>): PublicCourse {
-  return structuredClone(course);
-}
-
 /**
  * In-memory course aggregate with optional JSON persistence. It mirrors
  * {@link GameStore} (ids, author tokens, events, eviction) but deliberately
@@ -85,18 +80,17 @@ export class CourseStore {
 
   list(): PublicCourse[] {
     return [...this.courses.values()]
-      .map((snapshot) => publicCourse(snapshot.course))
+      .map((snapshot) => snapshot.course)
       .toSorted((a, b) => b.updatedAt - a.updatedAt);
   }
 
   get(id: string): PublicCourse {
-    return publicCourse(this.entry(id).course);
+    return this.entry(id).course;
   }
 
   /** The opening line a course was seeded from, if any. */
   opening(id: string): CourseOpening | null {
-    const opening = this.entry(id).course.opening;
-    return opening ? structuredClone(opening) : null;
+    return this.entry(id).course.opening;
   }
 
   create(options: Readonly<CreateCourseOptions>): CreatedCourse {
@@ -127,7 +121,7 @@ export class CourseStore {
     };
     this.courses.set(id, snapshot);
     this.persist(snapshot);
-    return { course: publicCourse(course), token };
+    return { course, token };
   }
 
   addLesson(id: string, token: string, input: unknown): AddedLesson {
@@ -143,7 +137,7 @@ export class CourseStore {
       updatedAt: Date.now()
     };
     const next = this.replace(snapshot, course);
-    return { course: publicCourse(next.course), lesson: structuredClone(lesson) };
+    return { course: next.course, lesson };
   }
 
   addQuiz(id: string, token: string, input: unknown): AddedQuiz {
@@ -163,7 +157,7 @@ export class CourseStore {
       updatedAt: Date.now()
     };
     const next = this.replace(snapshot, course);
-    return { course: publicCourse(next.course), quiz: structuredClone(quiz) };
+    return { course: next.course, quiz };
   }
 
   publish(id: string, token: string): PublicCourse {
@@ -172,7 +166,7 @@ export class CourseStore {
       throw new UserError('Add at least one lesson before publishing the course.');
     }
     const course: Course = { ...snapshot.course, status: 'ready', updatedAt: Date.now() };
-    return publicCourse(this.replace(snapshot, course).course);
+    return this.replace(snapshot, course).course;
   }
 
   /** Replace the course-level historical context shown in the History tab. */
@@ -183,7 +177,7 @@ export class CourseStore {
       history,
       updatedAt: Date.now()
     });
-    return publicCourse(this.replace(snapshot, course).course);
+    return this.replace(snapshot, course).course;
   }
 
   delete(id: string): void {
@@ -224,7 +218,7 @@ export class CourseStore {
 
   private persist(snapshot: Readonly<CourseSnapshot>): void {
     this.storage?.save(snapshot);
-    this.emit({ type: 'course', course: publicCourse(snapshot.course) });
+    this.emit({ type: 'course', course: snapshot.course });
   }
 
   private restore(): void {

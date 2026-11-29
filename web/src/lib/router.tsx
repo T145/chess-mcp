@@ -18,12 +18,11 @@ export function usePathname(): string {
   return pathname;
 }
 
-export function Link({
-  to,
-  children,
-  onClick,
-  ...rest
-}: AnchorHTMLAttributes<HTMLAnchorElement> & { to: string }) {
+interface LinkProps extends AnchorHTMLAttributes<HTMLAnchorElement> {
+  readonly to: string;
+}
+
+export function Link({ to, children, onClick, ...rest }: LinkProps) {
   return (
     <a
       href={to}

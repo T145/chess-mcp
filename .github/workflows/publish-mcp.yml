@@ -92,4 +92,18 @@ jobs:
         run: ./mcp-publisher login github-oidc
 
       - name: Publish server metadata
-        run: ./mcp-publisher publish
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3 4 5; do
+            if ./mcp-publisher publish 2>&1 | tee /tmp/mcp-publish.log; then
+              exit 0
+            fi
+            # The registry fetches the npm package to verify ownership; a fresh
+            # publish can 404 for a short while, so retry only that failure.
+            if ! grep -q "was not found" /tmp/mcp-publish.log; then
+              exit 1
+            fi
+            echo "npm has not replicated the version yet; retrying in 15s (attempt ${attempt}/5)"
+            sleep 15
+          done
+          exit 1

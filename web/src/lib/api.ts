@@ -19,8 +19,15 @@ import type {
   JoinGameResponse,
   MoveInput,
   OpeningStatus,
+  ProfileResponse,
   PublicGame,
+  PublicProfile,
   ReviewState,
+  SessionResponse,
+  SigninRequest,
+  SigninResponse,
+  SignupRequest,
+  SignupResponse,
   SwapSeatsResponse
 } from '../../../src/shared/protocol';
 
@@ -59,7 +66,29 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return data as T;
 }
 
+/** Treat the empty token used for account seats as "no token" (cookie auth). */
+function requestToken(token: string | undefined): string | undefined {
+  if (token === undefined || token.length === 0) return undefined;
+  return token;
+}
+
 export const api = {
+  getSession(): Promise<SessionResponse> {
+    return request('/api/auth/session', { cache: 'no-store' });
+  },
+
+  signup(body: Readonly<SignupRequest>): Promise<SignupResponse> {
+    return request('/api/auth/signup', { method: 'POST', body: JSON.stringify(body) });
+  },
+
+  signin(body: Readonly<SigninRequest>): Promise<SigninResponse> {
+    return request('/api/auth/signin', { method: 'POST', body: JSON.stringify(body) });
+  },
+
+  signout(): Promise<{ ok: true }> {
+    return request('/api/auth/signout', { method: 'POST' });
+  },
+
   listGames(): Promise<{ games: PublicGame[] }> {
     return request('/api/games');
   },
@@ -72,28 +101,43 @@ export const api = {
     name: string;
     color: CreateGameColor;
     timeControl?: string | null;
+    profileToken?: string | null;
   }>): Promise<CreateGameResponse> {
     return request('/api/games', { method: 'POST', body: JSON.stringify(body) });
   },
 
-  joinGame(id: string, body: Readonly<{ name: string; seat: Color }>): Promise<JoinGameResponse> {
+  joinGame(
+    id: string,
+    body: Readonly<{ name: string; seat: Color; profileToken?: string | null }>
+  ): Promise<JoinGameResponse> {
     return request(`/api/games/${encodeURIComponent(id)}/join`, {
       method: 'POST',
       body: JSON.stringify(body)
     });
   },
 
-  swapSeats(id: string, token: string): Promise<SwapSeatsResponse> {
+  getProfile(id: string): Promise<ProfileResponse> {
+    return request(`/api/profiles/${encodeURIComponent(id)}`);
+  },
+
+  renameProfile(id: string, name: string): Promise<{ profile: PublicProfile }> {
+    return request(`/api/profiles/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ name })
+    });
+  },
+
+  swapSeats(id: string, token?: string): Promise<SwapSeatsResponse> {
     return request(`/api/games/${encodeURIComponent(id)}/swap-seats`, {
       method: 'POST',
-      body: JSON.stringify({ token })
+      body: JSON.stringify({ token: requestToken(token) })
     });
   },
 
   move(id: string, move: Readonly<MoveInput>, token?: string, note?: string): Promise<{ game: PublicGame }> {
     return request(`/api/games/${encodeURIComponent(id)}/moves`, {
       method: 'POST',
-      body: JSON.stringify({ move, token, note })
+      body: JSON.stringify({ move, token: requestToken(token), note })
     });
   },
 
@@ -105,14 +149,14 @@ export const api = {
   ): Promise<{ game: PublicGame }> {
     return request(`/api/games/${encodeURIComponent(id)}/draw`, {
       method: 'POST',
-      body: JSON.stringify({ action, token, seat })
+      body: JSON.stringify({ action, token: requestToken(token), seat })
     });
   },
 
   resign(id: string, token?: string, seat?: Color): Promise<{ game: PublicGame }> {
     return request(`/api/games/${encodeURIComponent(id)}/resign`, {
       method: 'POST',
-      body: JSON.stringify({ token, seat })
+      body: JSON.stringify({ token: requestToken(token), seat })
     });
   },
 

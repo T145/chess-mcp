@@ -4,7 +4,7 @@
  * errors into `isError: true` tool results.
  */
 export class UserError extends Error {
-  readonly status = 400;
+  readonly status: number = 400;
 
   constructor(message: string) {
     super(message);

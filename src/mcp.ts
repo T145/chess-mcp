@@ -4,8 +4,9 @@ import * as z from 'zod/v4';
 import { UserError } from './errors.js';
 import { formatGameLine, formatReviewState, formatState, formatTokenNotice } from './format.js';
 import type { Game, NoteVisibility } from './game.js';
+import type { ProfileRoutes } from './profiles/store.js';
 import type { ReviewRoutes } from './review/service.js';
-import type { Color, ClockConfig } from './shared/protocol.js';
+import type { Color, ClockConfig, PublicProfile } from './shared/protocol.js';
 import { findTimeControlPreset, timeControlIds, toClockConfig } from './shared/timeControl.js';
 import type { GameStore } from './store.js';
 
@@ -15,6 +16,27 @@ const SEAT_TOKEN = z
   .min(1)
   .optional()
   .describe('Seat token returned by create_game or join_game. Required in seated games.');
+const PROFILE_ID = z.string().min(1).describe('Profile id returned by signup or signin.');
+const PROFILE_TOKEN = z
+  .string()
+  .min(1)
+  .optional()
+  .describe(
+    'Session token returned by signup or signin. Acts as the seat token in every game ' +
+      'this account holds a seat in.'
+  );
+
+/** Resolve a session token or fail with a tool-friendly message. */
+function requireProfile(
+  profiles: Readonly<ProfileRoutes> | null,
+  token: string | undefined
+): PublicProfile {
+  if (!profiles) throw new UserError('Accounts are not enabled on this server.');
+  if (!token) throw new UserError('Pass a session token from signup or signin.');
+  const profile = profiles.profileForToken(token);
+  if (!profile) throw new UserError('Invalid session token. Sign in with signin.');
+  return profile;
+}
 
 /** True when nobody holds a seat, i.e. a hotseat game played by one operator. */
 function isHotseat(game: Game): boolean {
@@ -121,11 +143,135 @@ function waitForMove(
   });
 }
 
-export function createMcpServer(store: Readonly<GameStore>, review: ReviewRoutes | null = null): McpServer {
+export function createMcpServer(
+  store: Readonly<GameStore>,
+  review: ReviewRoutes | null = null,
+  profiles: Readonly<ProfileRoutes> | null = null
+): McpServer {
   const server = new McpServer({
     name: 'chess-mcp',
     version: '0.1.0'
   });
+
+  server.registerTool(
+    'signup',
+    {
+      title: 'Create an account',
+      description:
+        'Create a local account with a username and password, then sign in. Returns the profile ' +
+        'and a session token. Pass the session token as seat_token in every game this account ' +
+        'plays, or as profile_token when creating or joining a game.',
+      inputSchema: z.object({
+        username: z
+          .string()
+          .min(3)
+          .max(24)
+          .describe('Unique username: 3-24 lowercase letters, digits, ".", "_", or "-".'),
+        password: z.string().min(8).max(200).describe('Password, at least 8 characters.'),
+        name: z
+          .string()
+          .min(1)
+          .max(40)
+          .optional()
+          .describe('Display name shown to opponents; defaults to the username.')
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false }
+    },
+    ({ username, password, name }) => {
+      if (!profiles) throw new UserError('Accounts are not enabled on this server.');
+      const auth = profiles.signup({
+        username,
+        password,
+        ...(name ? { name } : {})
+      });
+      const text = [
+        `Created account @${auth.profile.username ?? username} (${auth.profile.name}).`,
+        `Profile id: ${auth.profile.id}`,
+        '',
+        `Session token: ${auth.sessionToken}`,
+        'Keep this token secret. It is the seat token for every game this account plays,',
+        'and it survives a server restart. Call signin again if you lose it.'
+      ].join('\n');
+      return { content: [{ type: 'text', text }] };
+    }
+  );
+
+  server.registerTool(
+    'signin',
+    {
+      title: 'Sign in',
+      description:
+        'Sign in with a username and password. Returns the profile and a session token for ' +
+        'seat_token/profile_token calls.',
+      inputSchema: z.object({
+        username: z.string().min(1).max(64).describe('Account username.'),
+        password: z.string().min(1).max(200).describe('Account password.')
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false }
+    },
+    ({ username, password }) => {
+      if (!profiles) throw new UserError('Accounts are not enabled on this server.');
+      const auth = profiles.signin(username, password);
+      const text = [
+        `Signed in as @${auth.profile.username ?? username} (${auth.profile.name}).`,
+        `Profile id: ${auth.profile.id}`,
+        '',
+        `Session token: ${auth.sessionToken}`,
+        'Keep this token secret and pass it as seat_token or profile_token.'
+      ].join('\n');
+      return { content: [{ type: 'text', text }] };
+    }
+  );
+
+  server.registerTool(
+    'signout',
+    {
+      title: 'Sign out',
+      description: 'End a session token so it no longer works.',
+      inputSchema: z.object({
+        session_token: z.string().min(1).describe('Session token returned by signup or signin.')
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true }
+    },
+    ({ session_token }) => {
+      if (!profiles) throw new UserError('Accounts are not enabled on this server.');
+      profiles.signout(session_token);
+      return { content: [{ type: 'text', text: 'Signed out.' }] };
+    }
+  );
+
+  server.registerTool(
+    'get_profile',
+    {
+      title: 'Get an account profile',
+      description:
+        'Read a profile by id or session token, including the games where the account holds a seat.',
+      inputSchema: z.object({
+        profile_id: PROFILE_ID.optional(),
+        profile_token: PROFILE_TOKEN
+      }),
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true }
+    },
+    ({ profile_id, profile_token }) => {
+      if (!profiles) throw new UserError('Accounts are not enabled on this server.');
+      const profile = profile_token
+        ? requireProfile(profiles, profile_token)
+        : profile_id
+          ? profiles.get(profile_id)
+          : null;
+      if (!profile) throw new UserError('Pass a profile_id or a session token.');
+
+      const games = store.gamesForProfile(profile.id);
+      const lines = [
+        `Profile ${profile.id}${profile.username ? ` (@${profile.username})` : ''} (${profile.name})`,
+        games.length === 0
+          ? 'No games yet. Call create_game or join_game with this session token.'
+          : `Games (${games.length}):`
+      ];
+      for (const game of games) lines.push(formatGameLine(game));
+      return { content: [{ type: 'text', text: lines.join('\n') }] };
+    }
+  );
 
   server.registerTool(
     'create_game',
@@ -134,24 +280,30 @@ export function createMcpServer(store: Readonly<GameStore>, review: ReviewRoutes
       description:
         'Create a standard chess game and claim the white seat, black seat, or no seat (hotseat). ' +
         'Optionally set a clock preset. Returns a game id and a seat token. Keep the token and ' +
-        'pass it to make_move, draw, and resign.',
+        'pass it to make_move, draw, and resign. Pass the session token from signin/signup as profile_token to attach the seat to the account.',
       inputSchema: z.object({
         as: z
           .enum(['white', 'black', 'none'])
           .default('white')
           .describe('Seat to claim. Use "none" to leave both seats open for hotseat play.'),
-        name: z.string().min(1).max(40).default('LLM').describe('Display name for your seat.'),
+        name: z
+          .string()
+          .min(1)
+          .max(40)
+          .optional()
+          .describe('Display name for your seat. Optional when profile_token is given.'),
         time_control: z
           .string()
           .optional()
           .describe(
             `Optional clock preset: ${timeControlIds()}. Omit for an untimed game. ` +
               'The side to move is flagged when its time runs out.'
-          )
+          ),
+        profile_token: PROFILE_TOKEN
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false }
     },
-    ({ as, name, time_control }) => {
+    ({ as, name, time_control, profile_token }) => {
       let timeControl: ClockConfig | null = null;
       if (time_control) {
         const preset = findTimeControlPreset(time_control);
@@ -163,11 +315,19 @@ export function createMcpServer(store: Readonly<GameStore>, review: ReviewRoutes
         timeControl = toClockConfig(preset);
       }
 
-      const created = store.create({ as, name, kind: 'llm', timeControl });
+      const profile = profile_token ? requireProfile(profiles, profile_token) : null;
+      const displayName = profile?.name ?? name ?? 'LLM';
+      const created = store.create({
+        as,
+        name: displayName,
+        kind: 'llm',
+        timeControl,
+        profileId: profile?.id ?? null
+      });
       const lines = [`Created game ${created.game.id}.`];
 
       if (created.seat && created.token) {
-        lines.push('', formatTokenNotice(created.seat, name, created.token), '', `Your opponent can join the open seat or watch at the local web app. Use get_game or wait_for_move next.`);
+        lines.push('', formatTokenNotice(created.seat, displayName, created.token), '', `Your opponent can join the open seat or watch at the local web app. Use get_game or wait_for_move next.`);
       } else {
         lines.push(
           '',
@@ -187,16 +347,27 @@ export function createMcpServer(store: Readonly<GameStore>, review: ReviewRoutes
       title: 'Join an open seat',
       description:
         'Claim an open white or black seat in an existing game. Returns the game state and a seat token. ' +
-        'Keep the token and pass it to make_move, draw, and resign.',
+        'Keep the token and pass it to make_move, draw, and resign. Pass the session token from signin as profile_token to join as an account.',
       inputSchema: z.object({
         game_id: GAME_ID,
         seat: z.enum(['white', 'black']).describe('Open seat to claim.'),
-        name: z.string().min(1).max(40).describe('Your display name.')
+        name: z
+          .string()
+          .min(1)
+          .max(40)
+          .optional()
+          .describe('Your display name. Optional when profile_token is given.'),
+        profile_token: PROFILE_TOKEN
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false }
     },
-    ({ game_id, seat, name }) => {
-      const joined = store.join(game_id, seat, name, 'llm');
+    ({ game_id, seat, name, profile_token }) => {
+      const profile = profile_token ? requireProfile(profiles, profile_token) : null;
+      if (!profile && !name) {
+        throw new UserError('Pass a name, or pass a profile_token to join with a profile.');
+      }
+      const displayName = profile?.name ?? name ?? 'LLM';
+      const joined = store.join(game_id, seat, displayName, 'llm', profile?.id ?? null);
       const game = store.get(joined.game.id);
       return {
         content: [
@@ -205,7 +376,7 @@ export function createMcpServer(store: Readonly<GameStore>, review: ReviewRoutes
             text: [
               `Joined game ${joined.game.id} as ${seat}.`,
               '',
-              formatTokenNotice(seat, name, joined.token),
+              formatTokenNotice(seat, displayName, joined.token),
               '',
               formatState(game, { revealNotes: notesFor(game, joined.seat) })
             ].join('\n')

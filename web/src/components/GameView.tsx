@@ -21,12 +21,8 @@ import { describeTimeControl, remainingMs } from '../../../src/shared/timeContro
 import { api } from '../lib/api';
 import { mergeEngine, mergeGame, mergeReview, removeGame, useLive } from '../lib/live';
 import { loadOpeningsBook, useOpeningBook } from '../lib/openings';
-import {
-  getIdentity,
-  getPlayerName,
-  saveIdentity,
-  type PlayerIdentity
-} from '../lib/player';
+import { getIdentity, getPlayerName, saveIdentity, type PlayerIdentity } from '../lib/player';
+import type { StoredAccount } from '../lib/account';
 import { Link, navigate } from '../lib/router';
 import { bestMoveArrow } from '../lib/review';
 import { activeColor, describeStatus, resultLabel, seatLabel } from '../lib/status';
@@ -146,7 +142,10 @@ function statusHint(
   return canMove ? 'Your move' : 'Waiting for the opponent';
 }
 
-export function GameView({ gameId }: Readonly<{ gameId: string }>) {
+export function GameView({
+  gameId,
+  account
+}: Readonly<{ gameId: string; account: StoredAccount | null }>) {
   const { games, loaded } = useLive();
   const game = games[gameId];
 
@@ -172,10 +171,33 @@ export function GameView({ gameId }: Readonly<{ gameId: string }>) {
     );
   }
 
-  return <GameSession key={game.id} game={game} gameId={gameId} />;
+  return <GameSession key={game.id} game={game} gameId={gameId} account={account} />;
 }
 
-function GameSession({ game, gameId }: Readonly<{ game: PublicGame; gameId: string }>) {
+/**
+ * Resolve this browser's seat in a game. The per-game identity saved at
+ * create/join time wins; otherwise the signed-in account matches the seat's
+ * profileId. An empty token tells the API to use the session cookie.
+ */
+function seatIdentity(
+  game: Readonly<PublicGame>,
+  gameId: string,
+  account: StoredAccount | null
+): PlayerIdentity | null {
+  const stored = getIdentity(gameId);
+  if (stored) return stored;
+
+  if (!account) return null;
+  if (game.seats.white.profileId === account.id) return { seat: 'white', token: '' };
+  if (game.seats.black.profileId === account.id) return { seat: 'black', token: '' };
+  return null;
+}
+
+function GameSession({
+  game,
+  gameId,
+  account
+}: Readonly<{ game: PublicGame; gameId: string; account: StoredAccount | null }>) {
   const { reviews, engine } = useLive();
   const openingBook = useOpeningBook();
   const reviewState = reviews[gameId] ?? null;
@@ -184,7 +206,9 @@ function GameSession({ game, gameId }: Readonly<{ game: PublicGame; gameId: stri
   // With no explicit selection, annotate the final move (as Chess.com does).
   const reviewPly = selectedPly ?? (review ? review.moves.length : null);
   const [reviewBusy, setReviewBusy] = useState(false);
-  const [identity, setIdentity] = useState<PlayerIdentity | null>(() => getIdentity(gameId));
+  const [identity, setIdentity] = useState<PlayerIdentity | null>(() =>
+    seatIdentity(game, gameId, account)
+  );
   const [orientation, setOrientation] = useState<'white' | 'black'>(
     () => identity?.seat ?? 'white'
   );
@@ -360,7 +384,10 @@ function GameSession({ game, gameId }: Readonly<{ game: PublicGame; gameId: stri
   const join = useCallback(
     (seat: Color): void => {
       void run(async () => {
-        const result = await api.joinGame(game.id, { name: getPlayerName(), seat });
+        const result = await api.joinGame(game.id, {
+          name: account?.name ?? getPlayerName(),
+          seat
+        });
         const next = { seat, token: result.token };
         saveIdentity(game.id, next);
         setIdentity(next);
@@ -368,7 +395,7 @@ function GameSession({ game, gameId }: Readonly<{ game: PublicGame; gameId: stri
         return result;
       });
     },
-    [game.id, run]
+    [account?.name, game.id, run]
   );
 
   const swapColors = useCallback((): void => {

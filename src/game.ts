@@ -19,6 +19,8 @@ export interface SeatState {
   readonly kind: SeatKind;
   readonly name: string;
   readonly tokenHash?: string;
+  /** Profile that claimed this seat, when a profile token was used. */
+  readonly profileId?: string;
 }
 
 export interface GameInit {
@@ -163,6 +165,15 @@ function maySeeNote(move: Readonly<MoveRecord>, revealNotes: NoteVisibility): bo
   if (revealNotes === true) return true;
   if (revealNotes === false) return false;
   return move.color === revealNotes;
+}
+
+/** Strip the seat's token hash, keeping the public profile link if present. */
+function publicSeat(seat: Readonly<SeatState>): PublicSeat {
+  return {
+    kind: seat.kind,
+    name: seat.name,
+    ...(seat.profileId ? { profileId: seat.profileId } : {})
+  };
 }
 
 /** Copy a move record, keeping its note only when the caller may see it. */
@@ -570,8 +581,8 @@ export class Game implements GameView {
   toPublic(options: Readonly<PublicGameOptions> = {}): PublicGame {
     const revealNotes = options.revealNotes ?? false;
     const seats: Record<Color, PublicSeat> = {
-      white: { kind: this.seats.white.kind, name: this.seats.white.name },
-      black: { kind: this.seats.black.kind, name: this.seats.black.name }
+      white: publicSeat(this.seats.white),
+      black: publicSeat(this.seats.black)
     };
 
     return {

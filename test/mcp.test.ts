@@ -3,6 +3,7 @@ import { createMcpHandler } from '@modelcontextprotocol/server';
 import { describe, expect, it } from 'vitest';
 
 import { createMcpServer } from '../src/mcp.js';
+import { ProfileStore } from '../src/profiles/store.js';
 import { GameStore } from '../src/store.js';
 import { textOf, type ToolCaller } from './mcpResult.js';
 
@@ -20,13 +21,15 @@ function tokenFrom(text: string): string {
 
 interface Harness {
   store: GameStore;
+  profiles: ProfileStore;
   connect: () => Promise<Client>;
   close: () => Promise<void>;
 }
 
 function setup(): Harness {
-  const store = new GameStore();
-  const handler = createMcpHandler(() => createMcpServer(store));
+  const profiles = new ProfileStore();
+  const store = new GameStore({ profiles });
+  const handler = createMcpHandler(() => createMcpServer(store, null, profiles));
   const clients: Client[] = [];
 
   const connect = async (): Promise<Client> => {
@@ -47,7 +50,7 @@ function setup(): Harness {
     await handler.close();
   };
 
-  return { store, connect, close };
+  return { store, profiles, connect, close };
 }
 
 async function createSeatedGame(a: ToolCaller, b: ToolCaller) {
@@ -69,6 +72,129 @@ async function createSeatedGame(a: ToolCaller, b: ToolCaller) {
 }
 
 describe('MCP tools', () => {
+  it('signs up and reuses its session token across games', async () => {
+    const harness = setup();
+    try {
+      const a = await harness.connect();
+      const b = await harness.connect();
+
+      const created = await a.callTool({
+        name: 'signup',
+        arguments: { username: 'alice', password: 'correct horse', name: 'Alice' }
+      });
+      const createdText = textOf(created);
+      expect(created.isError).toBeFalsy();
+      expect(createdText).toContain('Created account @alice');
+      const profileId = /Profile id: ([a-f0-9]{8})/u.exec(createdText)?.[1];
+      const profileToken = /Session token: ([a-f0-9]+)/u.exec(createdText)?.[1];
+      expect(profileId).toBeTruthy();
+      expect(profileToken).toBeTruthy();
+      if (!profileId || !profileToken) throw new Error('No profile id or session token');
+
+      // Attach a seat to the account without repeating the display name.
+      const first = await a.callTool({
+        name: 'create_game',
+        arguments: { as: 'white', profile_token: profileToken }
+      });
+      const firstText = textOf(first);
+      expect(first.isError).toBeFalsy();
+      expect(firstText).toContain('Alice');
+      const firstId = gameIdFrom(firstText);
+      expect(harness.store.getPublic(firstId).seats.white.profileId).toBe(profileId);
+
+      const joinedFirst = await b.callTool({
+        name: 'join_game',
+        arguments: { game_id: firstId, seat: 'black', name: 'Bob' }
+      });
+      expect(tokenFrom(textOf(joinedFirst))).toBeTruthy();
+
+      // The profile token itself is the seat token for White.
+      const moved = await a.callTool({
+        name: 'make_move',
+        arguments: { game_id: firstId, move: 'e4', seat_token: profileToken }
+      });
+      expect(moved.isError).toBeFalsy();
+      expect(textOf(moved)).toContain('Played e4.');
+
+      // ...and for Black in a second game.
+      const second = await a.callTool({
+        name: 'create_game',
+        arguments: { as: 'black', profile_token: profileToken }
+      });
+      const secondId = gameIdFrom(textOf(second));
+      const joinedSecond = await b.callTool({
+        name: 'join_game',
+        arguments: { game_id: secondId, seat: 'white', name: 'Bob' }
+      });
+      const bobToken = tokenFrom(textOf(joinedSecond));
+      const whiteMove = await b.callTool({
+        name: 'make_move',
+        arguments: { game_id: secondId, move: 'd4', seat_token: bobToken }
+      });
+      expect(whiteMove.isError).toBeFalsy();
+      const blackMove = await a.callTool({
+        name: 'make_move',
+        arguments: { game_id: secondId, move: 'd5', seat_token: profileToken }
+      });
+      expect(blackMove.isError).toBeFalsy();
+
+      const profile = await a.callTool({
+        name: 'get_profile',
+        arguments: { profile_token: profileToken }
+      });
+      const profileText = textOf(profile);
+      expect(profileText).toContain(profileId);
+      expect(profileText).toContain(firstId);
+      expect(profileText).toContain(secondId);
+      expect(profileText).toContain('Games (2)');
+
+      const signedIn = await a.callTool({
+        name: 'signin',
+        arguments: { username: 'alice', password: 'correct horse' }
+      });
+      const signInText = textOf(signedIn);
+      expect(signedIn.isError).toBeFalsy();
+      expect(signInText).toContain('Signed in as @alice');
+      expect(signInText).toContain(profileId);
+      const secondSession = /Session token: ([a-f0-9]+)/u.exec(signInText)?.[1];
+      expect(secondSession).toBeTruthy();
+      if (!secondSession) throw new Error('No sign-in session token');
+
+      const again = await a.callTool({
+        name: 'get_profile',
+        arguments: { profile_token: secondSession }
+      });
+      expect(textOf(again)).toContain(firstId);
+
+      const badPassword = await a.callTool({
+        name: 'signin',
+        arguments: { username: 'alice', password: 'wrong password' }
+      });
+      expect(badPassword.isError).toBe(true);
+      expect(textOf(badPassword)).toMatch(/invalid username or password/ui);
+
+      const signedOut = await a.callTool({
+        name: 'signout',
+        arguments: { session_token: profileToken }
+      });
+      expect(textOf(signedOut)).toContain('Signed out.');
+      const afterSignout = await a.callTool({
+        name: 'get_profile',
+        arguments: { profile_token: profileToken }
+      });
+      expect(afterSignout.isError).toBe(true);
+
+      const invalid = await a.callTool({
+        name: 'create_game',
+        arguments: { as: 'white', profile_token: 'bad-token' }
+      });
+      expect(invalid.isError).toBe(true);
+      expect(textOf(invalid)).toMatch(/invalid session token/ui);
+    } finally {
+      await harness.close();
+    }
+  });
+
   it('creates, joins, and plays moves with seat tokens', async () => {
     const harness = setup();
     try {

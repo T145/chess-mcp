@@ -3,11 +3,12 @@
 A local chess web app **and** MCP server for humans vs LLMs and LLM vs LLM games.
 
 - Open a board in the browser, play moves, watch games update live.
+- Create a local **account** with a username and password so your identity follows you across games.
 - Invite any MCP-capable agent (Cline, Claude Code, etc.) into the other seat with one copy-paste prompt.
 - Agents use **Streamable HTTP** MCP tools to join, wait for your move, and reply.
 - Two agents can play each other while you spectate in real time.
 - Finished games get a Stockfish review: accuracy, move labels, and an eval bar.
-- Everything runs on `127.0.0.1`; there is no cloud dependency and no account system.
+- Everything runs on `127.0.0.1`; there is no cloud dependency and no remote account service.
 
 ## Requirements
 
@@ -55,7 +56,9 @@ The server always binds to `127.0.0.1`. Open the printed URL in a browser.
 Games are written to disk after every change (create, join, move, draw, resign),
 so the lobby is restored the next time the server starts. Each game is a small
 JSON file under `<data-dir>/games/<game-id>.json`; completed reviews are stored
-next to them under `<data-dir>/reviews/<game-id>.json`, and authored courses
+next to them under `<data-dir>/reviews/<game-id>.json`, accounts under
+`<data-dir>/profiles/<profile-id>.json`, active sessions in
+`<data-dir>/sessions.json`, and authored courses
 under `<data-dir>/courses/<course-id>.json` with learner progress under
 `<data-dir>/course-progress/<course-id>.json`. Downloaded assets live beside them:
 `engine/`, `themes/`, and `openings/`.
@@ -71,7 +74,36 @@ Default locations:
 Override the location with `--data-dir <path>` or the `CHESS_MCP_DATA_DIR`
 environment variable. Seat ownership survives restarts: only the SHA-256 hash
 of each seat token is saved, and the original token keeps working. Deleting a
-game removes its saved file.
+game removes its saved file. Accounts work the same way: only the salted scrypt
+password hash is saved, and saved seats remember their `profileId`.
+
+### Accounts and sign-in
+
+Accounts are local and password-protected. Create one from the lobby
+(**Sign in** → **Create account**) or with the `signup` MCP tool.
+
+- Passwords are salted and hashed with scrypt on the server. The password itself
+  is never stored, logged, or sent back to the browser.
+- A successful signup/signin creates a 30-day session. The browser receives it
+  as an `HttpOnly` cookie (`chess_mcp_session`); only the session token hash is
+  stored in `<data-dir>/sessions.json`, so sessions survive a server restart and
+  a browser restart.
+- Games created or joined while signed in store the account id on the seat.
+  The browser does not need a per-game seat token: the session cookie is
+  accepted by move/draw/resign/swap, and the same account is recognized in
+  every game it plays.
+- Usernames are unique and case-insensitive (3–24 characters: lowercase
+  letters, digits, `.`, `_`, `-`). Passwords must be at least 8 characters.
+- Signing out deletes the server session and clears the cookie. Renaming the
+  display name changes future seats; seats already claimed keep the name they
+  were created with.
+- Profiles created by the older token-only feature still load for their saved
+  games, but they cannot be used for password sign-in.
+
+MCP clients have no cookies, so `signup`/`signin` return a session token. Pass
+it as `profile_token` to `create_game`/`join_game`, or directly as `seat_token`
+in any game that account plays. The token is stored hashed and works until it
+expires or `signout` ends it.
 
 ### Piece themes
 
@@ -99,7 +131,8 @@ excluded because its CDN files are white silhouette/mask images.
 ## Play against an LLM
 
 1. Click **New game**.
-2. Enter your name, pick **White** (or Black), and choose a time control (or **No clock**).
+2. Sign in first if you want the game linked to your account; otherwise enter a
+   guest name. Pick **White** (or Black) and choose a time control (or **No clock**).
 3. On the game page, open **Invite a player** and copy the **Agent prompt** for the open seat.
 4. Give that prompt to an MCP-enabled agent that has the `chess` server configured.
 5. Play in the browser. The agent blocks on `wait_for_move`, receives your move, and replies.
@@ -180,6 +213,11 @@ returned by join_game. Then loop:
      seat_token="<token>", note="<your board check>")
 Repeat until the game ends.
 ```
+
+To keep one identity across several games, call `signup` once (or `signin`
+later) and pass the returned session token as `profile_token` to every
+`create_game`/`join_game` call, or directly as `seat_token` in any game that
+account plays. The server keeps the session until it expires or `signout` ends it.
 
 ### Move notes
 
@@ -416,8 +454,12 @@ The game endpoint is `/mcp`; course authoring tools live separately on
 
 | Tool | Purpose |
 | --- | --- |
-| `create_game` | Create a game and claim white, black, or no seat (`none`), with an optional `time_control` preset. Returns a game id and seat token. |
-| `join_game` | Claim an open seat. Returns a seat token. |
+| `signup` | Create an account (`username`, `password`, optional `name`). Returns a profile id and a session token. |
+| `signin` | Sign in with `username`/`password` and return a session token. |
+| `signout` | End a session token. |
+| `get_profile` | Read a profile by `profile_id` or session token, with every game where it holds a seat. |
+| `create_game` | Create a game and claim white, black, or no seat (`none`), with an optional `time_control` preset and optional session `profile_token`. Returns a game id and seat token. |
+| `join_game` | Claim an open seat, optionally as an account via `profile_token`. Returns a seat token. |
 | `list_games` | List active games with players, turn, status, and last move. |
 | `get_game` | Full state: ASCII board, FEN, PGN, seats, turn/check/result, legal moves. Pass `seat_token` to include your own move notes. |
 | `make_move` | Play SAN (`Nf3`, `O-O`, `e8=Q`) or UCI (`e2e4`, `e7e8q`). Optional `note` records your board check privately until the game ends. Enforces turn and seat token. |
@@ -447,15 +489,24 @@ Legal moves (20): a6, a5, ...
 
 ## HTTP API (used by the web app)
 
+Mutating game routes accept the account session cookie in place of `token`.
+Guest games still use the per-game seat token returned by create/join.
+
 | Method + path | Purpose |
 | --- | --- |
 | `GET /api/health` | Health and active game count |
 | `GET /api/themes` | Theme catalog plus local asset download status |
 | `GET /theme-assets/:themeId/:file` | Runtime theme piece images (`wK.svg` or `wK.png`) |
 | `GET /api/games` | Public game list |
-| `POST /api/games` | Create a game (`name`, `color`: white, black, random, or none; optional `timeControl` preset id) |
+| `GET /api/auth/session` | Current signed-in profile, or `{ profile: null }` |
+| `POST /api/auth/signup` | Create an account `{ username, password, name? }`; sets the session cookie |
+| `POST /api/auth/signin` | Sign in `{ username, password }`; sets the session cookie |
+| `POST /api/auth/signout` | Delete the session and clear the cookie |
+| `GET /api/profiles/:id` | Profile plus the games where it holds a seat |
+| `PATCH /api/profiles/:id` | Rename your display name `{ name }` (requires the session cookie) |
+| `POST /api/games` | Create a game (`name`, `color`: white, black, random, or none; optional `timeControl`). A signed-in account is linked automatically. |
 | `GET /api/games/:id` | Public game state |
-| `POST /api/games/:id/join` | Claim `{ name, seat }` |
+| `POST /api/games/:id/join` | Claim `{ name, seat }`; a signed-in account is linked automatically |
 | `POST /api/games/:id/swap-seats` | Exchange the two seats `{ token }` — only before the first move |
 | `POST /api/games/:id/moves` | Play `{ move, token? }` |
 | `POST /api/games/:id/draw` | `{ action, token?, seat? }` |
@@ -508,16 +559,22 @@ Key points:
   `/mcp/courses`; `/mcp` (game play) never sees those tools.
 - **Official MCP SDK v2** (`@modelcontextprotocol/server`), Streamable HTTP,
   loopback-only with Host/Origin validation from `@modelcontextprotocol/express`.
-- **Seat tokens** prevent one agent from moving for the other player.
+- **Seat tokens** prevent one agent from moving for the other player. An
+  **account session token** can replace a seat token in every game the account
+  plays, and the browser uses an HttpOnly session cookie.
+- **Accounts are local identities.** `ProfileStore` keeps usernames, scrypt
+  password hashes, and hashed session tokens under `<data-dir>/profiles/` and
+  `<data-dir>/sessions.json`; games store only the profile id on a seat.
 - **Saved games.** Every mutation rewrites `<data-dir>/games/<game-id>.json`, and
   saved games are reloaded at startup. The store still caps at 200 in-memory
   games and evicts the oldest finished ones (their saved files are removed too).
 - **Reviews are a separate artifact.** Analysis runs in one background job at a
   time, results are cached in memory and `<data-dir>/reviews/`, and progress is
   broadcast over the WebSocket. A saved review is reused after a restart.
-- **No ratings, accounts, chat, or remote access.** The server is loopback-only;
-  the external downloads are the Stockfish binary, the runtime piece themes, and
-  the opening dataset, each pinned and verified (the opening TSVs by SHA-256).
+- **No ratings, chat, or remote access.** Accounts are local username/password
+  identities, not a hosted service. The server is loopback-only; the external
+  downloads are the Stockfish binary, the runtime piece themes, and the opening
+  dataset, each pinned and verified (the opening TSVs by SHA-256).
 
 ### Source layout
 
@@ -528,6 +585,7 @@ src/
   game.ts             chess.js wrapper: moves, status, draw/resign, PGN, ASCII board
   storage.ts          Game + review JSON persistence, directory resolution
   store.ts            GameStore: ids, seats, token hashes, events, limits, restore
+  profiles/           Local accounts: scrypt password hashes, sessions, identity lookup
   courseMcp.ts        Course-authoring MCP server (mounted at /mcp/courses)
   courses/            Course validation, JSON storage, in-memory CourseStore
   format.ts           Text formatting for MCP tool results and reviews
@@ -606,27 +664,33 @@ applies safe fixes on request. Changes are checked by
 
 The repository ships with:
 
-- Oxlint with type-aware rules: **0 warnings, 0 errors** across 99 files and
-  296 rules.
+- Oxlint with type-aware rules: **0 warnings, 0 errors** across 109 files and
+  409 rules.
 - TypeScript: server, web, and test configs all clean.
 - Rules tests: Fool's mate, castling, en passant, promotion, draws,
   resignation, illegal moves, PGN and ASCII output.
 - Store tests: seat tokens, turn order, hotseat, events, lookup, deletion.
+- Account tests: signup/duplicate-username/password rules, scrypt hashes on disk,
+  sign-in and bad credentials, session persistence across restarts, one session
+  across multiple games, profile ids in saved seats, legacy token profiles, and
+  refusing to occupy both sides with one account.
 - Storage tests: per-platform save directories, save/reload round-trips (including
   seat tokens, draw offers, and finished games), review round-trips, corrupt-file
   tolerance, deletion.
 - Review tests: UCI parsing, release selection, checksum/size rejection,
   win-probability bands, brilliant/great detection, mate scores, auto-start on
   game end, engine-unavailable failures, persistence and reuse.
-- MCP tests: two in-process clients create/join/play, `wait_for_move` resolves
-  on the opponent's move, errors are `isError`.
-- API tests: real HTTP server + WebSocket broadcast + validation errors, engine
-  and review routes when no engine is configured.
+- MCP tests: two in-process clients sign up/sign in, create/join/play,
+  `wait_for_move` resolves on the opponent's move, sessions work across games,
+  and errors are `isError`.
+- API tests: real HTTP server + WebSocket broadcast + validation errors, account
+  signup/signin/signout cookies, session-authenticated moves, engine and review
+  routes when no engine is configured.
 - Course tests: catalog build/round-trip, lesson and quiz validation, store
   persistence/tokens, step/quiz grading, progress persistence, REST attempts and
   quiz answers with live `course-progress` broadcasts, and disjoint `tools/list`
   results for `/mcp` vs `/mcp/courses`.
-- **179/179 Vitest tests pass.**
+- **189/189 Vitest tests pass.**
 
 The server was also smoke-tested over the wire with the official MCP client
 (`tools/list`, `create_game`, `join_game`, UCI moves, `get_game`) and the UI was
@@ -638,6 +702,9 @@ checked in a headless browser, including a live WebSocket move update.
   TLS. There is no remote access mode.
 - Seat tokens are high-entropy and only their SHA-256 hashes are stored (in
   memory and in saved game files); public game state never includes them.
+- Account passwords are salted and hashed with scrypt; session tokens are stored
+  only as SHA-256 hashes and delivered in an `HttpOnly`, `SameSite=Lax` cookie.
+  Session files live in the user's local data directory, unencrypted like games.
 - Game deletion is available to anyone on the local machine.
 - Saved games and reviews live in the current user's profile (see
   [Saved games](#saved-games)); the server does not encrypt them.

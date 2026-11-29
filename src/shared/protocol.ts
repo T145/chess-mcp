@@ -40,6 +40,56 @@ export interface GameClock extends ClockConfig {
 export interface PublicSeat {
   readonly kind: SeatKind;
   readonly name: string;
+  /** Profile that holds this seat, when it was claimed with a profile token. */
+  readonly profileId?: string;
+}
+
+/**
+ * A local identity. Accounts are created with a username and password; the
+ * password hash never leaves the server. `username` is absent on legacy
+ * token-only profiles created before accounts existed.
+ */
+export interface PublicProfile {
+  readonly id: string;
+  readonly username?: string;
+  readonly name: string;
+  readonly createdAt: number;
+  readonly updatedAt: number;
+}
+
+export interface SignupRequest {
+  readonly username: string;
+  readonly password: string;
+  /** Display name; defaults to the username. */
+  readonly name?: string;
+}
+
+export interface SigninRequest {
+  readonly username: string;
+  readonly password: string;
+}
+
+/** The signed-in account, or null when the request has no valid session. */
+export interface SessionResponse {
+  readonly profile: PublicProfile | null;
+}
+
+export interface SignupResponse {
+  readonly profile: PublicProfile;
+}
+
+export interface SigninResponse {
+  readonly profile: PublicProfile;
+}
+
+export interface RenameProfileRequest {
+  readonly name: string;
+}
+
+export interface ProfileResponse {
+  readonly profile: PublicProfile;
+  /** Games in which this profile currently holds a seat. */
+  readonly games: readonly PublicGame[];
 }
 
 export interface MoveClocks {
@@ -238,11 +288,15 @@ export interface CreateGameRequest {
   readonly color: CreateGameColor;
   /** Preset id such as "10+5", or omit/null for an untimed game. */
   readonly timeControl?: string | null;
+  /** Profile token; when valid, its name and id are attached to the seat. */
+  readonly profileToken?: string | null;
 }
 
 export interface JoinSeatRequest {
   readonly name: string;
   readonly seat: Color;
+  /** Profile token; when valid, its name and id are attached to the seat. */
+  readonly profileToken?: string | null;
 }
 
 export type MoveInput =
@@ -287,7 +341,7 @@ export interface JoinGameResponse {
 }
 
 export interface SwapSeatsRequest {
-  readonly token: string;
+  readonly token?: string;
 }
 
 export interface SwapSeatsResponse {

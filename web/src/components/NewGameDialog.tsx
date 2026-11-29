@@ -5,6 +5,7 @@ import { TIME_CONTROL_CATEGORIES, TIME_CONTROL_PRESETS } from '../../../src/shar
 import { api } from '../lib/api';
 import { mergeGame } from '../lib/live';
 import { getPlayerName, saveIdentity, setPlayerName } from '../lib/player';
+import type { StoredAccount } from '../lib/account';
 import { navigate } from '../lib/router';
 import { Dialog } from './Dialog';
 
@@ -32,8 +33,12 @@ function presetClass(active: boolean): string {
   }`;
 }
 
-export function NewGameDialog({ open, onClose }: Readonly<{ open: boolean; onClose: () => void }>) {
-  const [name, setName] = useState(getPlayerName());
+export function NewGameDialog({
+  open,
+  account,
+  onClose
+}: Readonly<{ open: boolean; account: StoredAccount | null; onClose: () => void }>) {
+  const [name, setName] = useState(() => account?.name ?? getPlayerName());
   const [color, setColor] = useState<CreateGameColor>('white');
   const [timeControl, setTimeControl] = useState<string | null>(DEFAULT_TIME_CONTROL);
   const [busy, setBusy] = useState(false);
@@ -46,7 +51,12 @@ export function NewGameDialog({ open, onClose }: Readonly<{ open: boolean; onClo
     try {
       const trimmed = name.trim() || 'Player';
       setPlayerName(trimmed);
-      const created = await api.createGame({ name: trimmed, color, timeControl });
+
+      const created = await api.createGame({
+        name: account?.name ?? trimmed,
+        color,
+        timeControl
+      });
       if (created.seat && created.token) {
         saveIdentity(created.game.id, { seat: created.seat, token: created.token });
       }
@@ -63,18 +73,39 @@ export function NewGameDialog({ open, onClose }: Readonly<{ open: boolean; onClo
   return (
     <Dialog open={open} onClose={onClose} title="New game">
       <form onSubmit={(event) => void submit(event)} className="space-y-4">
-        <label className="block">
-          <span className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted">
-            Your name
-          </span>
-          <input
-            className="input"
-            value={name}
-            onChange={(event) =>{  setName(event.target.value); }}
-            maxLength={40}
-            placeholder="Player"
-          />
-        </label>
+        {account ? (
+          <div className="rounded-xl border border-accent/40 bg-accent/10 px-3 py-2.5">
+            <p className="text-sm font-semibold">
+              Playing as {account.name}
+              {account.username && (
+                <span className="ml-1 font-normal text-muted">@{account.username}</span>
+              )}
+            </p>
+            <p className="mt-1 text-[11px] leading-4 text-muted">
+              This game is linked to your account, so your seat identity is recognized in every
+              future game.
+            </p>
+          </div>
+        ) : (
+          <>
+            <label className="block">
+              <span className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted">
+                Your name
+              </span>
+              <input
+                className="input"
+                value={name}
+                onChange={(event) =>{  setName(event.target.value); }}
+                maxLength={40}
+                placeholder="Player"
+              />
+            </label>
+            <p className="rounded-lg border border-line bg-panel-2 px-3 py-2 text-[11px] leading-4 text-muted">
+              Playing as a guest. Sign in from the lobby to keep this identity across games and
+              browser restarts.
+            </p>
+          </>
+        )}
 
         <fieldset>
           <legend className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted">

@@ -119,13 +119,17 @@ function isFiniteNumber(value: unknown): value is number {
 
 function parseSeat(value: unknown): SeatState | null {
   if (!isRecord(value)) return null;
-  const { kind, name, tokenHash } = value;
+  const { kind, name, tokenHash, profileId } = value;
   if (!isSeatKind(kind) || typeof name !== 'string') return null;
   if (tokenHash !== undefined && typeof tokenHash !== 'string') return null;
+  if (profileId !== undefined && (typeof profileId !== 'string' || !SAFE_ID.test(profileId))) {
+    return null;
+  }
   return {
     kind,
     name,
-    ...(typeof tokenHash === 'string' ? { tokenHash } : {})
+    ...(typeof tokenHash === 'string' ? { tokenHash } : {}),
+    ...(typeof profileId === 'string' ? { profileId } : {})
   };
 }
 

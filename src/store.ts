@@ -9,6 +9,7 @@ import type {
   DrawAction,
   MoveInput,
   PublicGame,
+  PublicProfile,
   SeatKind
 } from './shared/protocol.js';
 
@@ -18,6 +19,17 @@ export interface CreateGameOptions {
   kind: SeatKind;
   /** Omit or pass null for an untimed game. */
   timeControl?: ClockConfig | null;
+  /** Attach the seat to a saved profile; its name overrides `name`. */
+  profileId?: string | null;
+}
+
+/**
+ * The slice of ProfileStore GameStore needs. A profile token acts as a seat
+ * token in every game where that profile holds a seat.
+ */
+export interface ProfileResolver {
+  get(id: string): PublicProfile;
+  profileForToken(token: string): PublicProfile | null;
 }
 
 export interface GameStoreOptions {
@@ -25,6 +37,8 @@ export interface GameStoreOptions {
   dataDir?: string | null;
   /** Set false to disable the background flag-fall ticker (tests drive tick()). */
   autoTick?: boolean;
+  /** Enables profile tokens and profile-linked seats. */
+  profiles?: ProfileResolver | null;
 }
 
 export interface CreatedGame {
@@ -65,11 +79,13 @@ function openSeat(): SeatState {
 export class GameStore {
   private readonly games = new Map<string, Game>();
   private readonly listeners = new Set<Listener>();
+  private readonly profiles: ProfileResolver | null;
   readonly storage: GameStorage | null;
   private ticker: ReturnType<typeof setInterval> | null = null;
 
   constructor(options: Readonly<GameStoreOptions> = {}) {
     this.storage = options.dataDir ? new GameStorage(options.dataDir) : null;
+    this.profiles = options.profiles ?? null;
     if (this.storage) this.restore();
     if (options.autoTick !== false) {
       this.ticker = setInterval(() =>{  this.tick(); }, 1_000);
@@ -142,7 +158,8 @@ export class GameStore {
     this.evictIfNeeded();
 
     const id = generateGameId((candidate) => this.games.has(candidate));
-    const name = cleanName(options.name);
+    const profile = options.profileId ? this.requireProfile(options.profileId) : null;
+    const name = profile ? profile.name : cleanName(options.name);
 
     if (options.as === 'none') {
       const game = new Game({
@@ -159,7 +176,8 @@ export class GameStore {
     const caller: SeatState = {
       kind: options.kind,
       name,
-      tokenHash: hashToken(token)
+      tokenHash: hashToken(token),
+      ...(profile ? { profileId: profile.id } : {})
     };
     const seats: Record<Color, SeatState> =
       options.as === 'white'
@@ -172,24 +190,53 @@ export class GameStore {
     return { game: this.publicGame(game), seat: options.as, token };
   }
 
-  join(id: string, seat: Color, name: string, kind: SeatKind): JoinedGame {
+  join(
+    id: string,
+    seat: Color,
+    name: string,
+    kind: SeatKind,
+    profileId?: string | null
+  ): JoinedGame {
     const game = this.get(id);
     const target = game.seats[seat];
     if (target.kind !== 'open') {
       throw new UserError(`The ${seat} seat is already claimed by ${target.name}.`);
     }
 
+    const profile = profileId ? this.requireProfile(profileId) : null;
+    if (profile) {
+      const other: Color = seat === 'white' ? 'black' : 'white';
+      if (game.seats[other].profileId === profile.id) {
+        throw new UserError(`This profile already holds the ${other} seat in the game.`);
+      }
+    }
+
     const token = newToken();
     game.seats[seat] = {
       kind,
-      name: cleanName(name),
-      tokenHash: hashToken(token)
+      name: profile ? profile.name : cleanName(name),
+      tokenHash: hashToken(token),
+      ...(profile ? { profileId: profile.id } : {})
     };
     game.syncPgnHeaders();
     // Both seats are filled now, so the clock can start.
     game.startClock();
     this.publish(game);
     return { game: this.publicGame(game), seat, token };
+  }
+
+  /** Games in which a profile currently holds a seat, newest activity first. */
+  gamesForProfile(profileId: string): PublicGame[] {
+    const now = Date.now();
+    const games: PublicGame[] = [];
+    for (const game of this.games.values()) {
+      if (game.seats.white.profileId !== profileId && game.seats.black.profileId !== profileId) {
+        continue;
+      }
+      game.settleClock(now);
+      games.push(this.publicGame(game));
+    }
+    return games.toSorted((a, b) => b.updatedAt - a.updatedAt);
   }
 
   /**
@@ -278,11 +325,28 @@ export class GameStore {
     return seat;
   }
 
+  /**
+   * Resolve a token to a seat. A per-game seat token always wins; otherwise a
+   * profile token matches any game where that profile holds a seat, which is
+   * what makes one identity work across games.
+   */
   private seatForToken(game: Game, token: string): Color | null {
     const hash = hashToken(token);
     if (game.seats.white.tokenHash === hash) return 'white';
     if (game.seats.black.tokenHash === hash) return 'black';
+
+    const profile = this.profiles?.profileForToken(token);
+    if (!profile) return null;
+    if (game.seats.white.profileId === profile.id) return 'white';
+    if (game.seats.black.profileId === profile.id) return 'black';
     return null;
+  }
+
+  private requireProfile(id: string): PublicProfile {
+    if (!this.profiles) {
+      throw new UserError('Profiles are not enabled on this server.');
+    }
+    return this.profiles.get(id);
   }
 
   private isHotseat(game: Game): boolean {

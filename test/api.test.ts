@@ -8,10 +8,13 @@ import { describe, expect, it } from 'vitest';
 import { createApp } from '../src/server/app.js';
 import type { AppOptions, OpeningsRoutes } from '../src/server/app.js';
 import { attachWebSocket, closeWebSocketServer } from '../src/server/ws.js';
+import { ProfileStore } from '../src/profiles/store.js';
 import type {
   CreateGameResponse,
   JoinGameResponse,
+  ProfileResponse,
   PublicGame,
+  PublicProfile,
   SwapSeatsResponse
 } from '../src/shared/protocol.js';
 import { GameStore } from '../src/store.js';
@@ -23,8 +26,9 @@ interface TestServer {
 }
 
 async function startServer(options: AppOptions = {}): Promise<TestServer> {
-  const store = new GameStore();
-  const { app, mcpHandler } = createApp(store, options);
+  const profiles = new ProfileStore();
+  const store = new GameStore({ profiles });
+  const { app, mcpHandler } = createApp(store, { profiles, ...options });
   const server = createServer((req, res) => { app(req, res); });
   const wss = attachWebSocket(server, store);
 
@@ -47,6 +51,31 @@ async function post<T>(base: string, path: string, body: unknown): Promise<{ sta
   const response = await fetch(`${base}${path}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  });
+  return { status: response.status, body: (await response.json()) as T };
+}
+
+/** Extract the `name=value` pair from a single Set-Cookie response header. */
+function sessionCookie(response: Response): string {
+  const header = response.headers.get('set-cookie');
+  if (!header) throw new Error('Expected a session cookie');
+  const pair = header.split(';')[0];
+  if (!pair?.startsWith('chess_mcp_session=')) throw new Error('Unexpected cookie');
+  return pair;
+}
+
+async function postAs<T>(
+  base: string,
+  path: string,
+  body: unknown,
+  cookie?: string
+): Promise<{ status: number; body: T }> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (cookie) headers.Cookie = cookie;
+  const response = await fetch(`${base}${path}`, {
+    method: 'POST',
+    headers,
     body: JSON.stringify(body)
   });
   return { status: response.status, body: (await response.json()) as T };
@@ -106,6 +135,169 @@ describe('HTTP API and WebSocket', () => {
       const response = await fetch(`${server.base}/api/health`);
       expect(response.status).toBe(200);
       expect(await response.json()).toEqual({ ok: true, games: 0 });
+    } finally {
+      await server.close();
+    }
+  });
+
+  it('signs up, signs in, and keeps a session cookie', async () => {
+    const server = await startServer();
+    try {
+      const created = await fetch(`${server.base}/api/auth/signup`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: 'alice', password: 'correct horse', name: 'Alice' })
+      });
+      expect(created.status).toBe(201);
+      const createdBody = (await created.json()) as { profile: PublicProfile };
+      expect(createdBody.profile.username).toBe('alice');
+      expect(createdBody.profile.name).toBe('Alice');
+      const cookie = sessionCookie(created);
+
+      const session = await fetch(`${server.base}/api/auth/session`, {
+        headers: { Cookie: cookie }
+      });
+      expect(session.status).toBe(200);
+      expect(((await session.json()) as { profile: PublicProfile }).profile.id).toBe(
+        createdBody.profile.id
+      );
+
+      const duplicate = await post<{ error: string }>(server.base, '/api/auth/signup', {
+        username: 'ALICE',
+        password: 'another password'
+      });
+      expect(duplicate.status).toBe(400);
+      expect(duplicate.body.error).toMatch(/already taken/ui);
+
+      const wrong = await post<{ error: string }>(server.base, '/api/auth/signin', {
+        username: 'alice',
+        password: 'wrong password'
+      });
+      expect(wrong.status).toBe(401);
+      expect(wrong.body.error).toMatch(/invalid username or password/ui);
+
+      const signedIn = await fetch(`${server.base}/api/auth/signin`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: 'alice', password: 'correct horse' })
+      });
+      expect(signedIn.status).toBe(200);
+      const signInCookie = sessionCookie(signedIn);
+
+      const signedOut = await fetch(`${server.base}/api/auth/signout`, {
+        method: 'POST',
+        headers: { Cookie: signInCookie }
+      });
+      expect(signedOut.status).toBe(200);
+
+      const after = await fetch(`${server.base}/api/auth/session`, {
+        headers: { Cookie: signInCookie }
+      });
+      expect(((await after.json()) as { profile: PublicProfile | null }).profile).toBeNull();
+    } finally {
+      await server.close();
+    }
+  });
+
+  it('links games to the signed-in account', async () => {
+    const server = await startServer();
+    try {
+      const signup = await fetch(`${server.base}/api/auth/signup`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: 'alice', password: 'correct horse', name: 'Alice' })
+      });
+      const profile = ((await signup.json()) as { profile: PublicProfile }).profile;
+      const cookie = sessionCookie(signup);
+
+      const first = await postAs<CreateGameResponse>(
+        server.base,
+        '/api/games',
+        { name: 'ignored', color: 'white' },
+        cookie
+      );
+      expect(first.status).toBe(201);
+      expect(first.body.game.seats.white).toEqual({
+        kind: 'human',
+        name: 'Alice',
+        profileId: profile.id
+      });
+
+      const joined = await post<JoinGameResponse>(
+        server.base,
+        `/api/games/${first.body.game.id}/join`,
+        { name: 'Bob', seat: 'black' }
+      );
+      expect(joined.status).toBe(200);
+
+      // The session cookie is accepted in place of a seat token.
+      const played = await postAs<{ game: PublicGame }>(
+        server.base,
+        `/api/games/${first.body.game.id}/moves`,
+        { move: 'e4' },
+        cookie
+      );
+      expect(played.status).toBe(200);
+
+      const second = await postAs<CreateGameResponse>(
+        server.base,
+        '/api/games',
+        { name: 'ignored', color: 'black' },
+        cookie
+      );
+      const secondJoin = await post<JoinGameResponse>(
+        server.base,
+        `/api/games/${second.body.game.id}/join`,
+        { name: 'Bob', seat: 'white' }
+      );
+      await post(server.base, `/api/games/${second.body.game.id}/moves`, {
+        move: 'd4',
+        token: secondJoin.body.token
+      });
+      const secondMove = await postAs<{ game: PublicGame }>(
+        server.base,
+        `/api/games/${second.body.game.id}/moves`,
+        { move: 'd5' },
+        cookie
+      );
+      expect(secondMove.status).toBe(200);
+
+      const profileResponse = await fetch(`${server.base}/api/profiles/${profile.id}`);
+      expect(profileResponse.status).toBe(200);
+      const profileBody = (await profileResponse.json()) as ProfileResponse;
+      expect(profileBody.profile.name).toBe('Alice');
+      expect(profileBody.games.map((game) => game.id).toSorted()).toEqual(
+        [first.body.game.id, second.body.game.id].toSorted()
+      );
+
+      const renamed = await fetch(`${server.base}/api/profiles/${profile.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Cookie: cookie },
+        body: JSON.stringify({ name: 'Alice B' })
+      });
+      expect(renamed.status).toBe(200);
+      expect(((await renamed.json()) as { profile: PublicProfile }).profile.name).toBe('Alice B');
+
+      const named = await postAs<CreateGameResponse>(
+        server.base,
+        '/api/games',
+        { name: 'ignored', color: 'white' },
+        cookie
+      );
+      expect(named.body.game.seats.white.name).toBe('Alice B');
+
+      const anonymousRename = await fetch(`${server.base}/api/profiles/${profile.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: 'Mallory' })
+      });
+      expect(anonymousRename.status).toBe(401);
+
+      const guest = await post<CreateGameResponse>(server.base, '/api/games', {
+        name: 'Guest',
+        color: 'white'
+      });
+      expect(guest.body.game.seats.white).toEqual({ kind: 'human', name: 'Guest' });
     } finally {
       await server.close();
     }

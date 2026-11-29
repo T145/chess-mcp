@@ -10,6 +10,7 @@ import { CourseStore } from './courses/store.js';
 import { ProgressStore } from './courses/progress.js';
 import { EngineManager } from './engine/manager.js';
 import { OpeningService } from './openings/service.js';
+import { ProfileStore } from './profiles/store.js';
 import { ReviewService } from './review/service.js';
 import { createApp } from './server/app.js';
 import { attachWebSocket, closeWebSocketServer } from './server/ws.js';
@@ -141,7 +142,8 @@ async function main(): Promise<void> {
     return;
   }
 
-  const store = new GameStore({ dataDir: options.dataDir });
+  const profiles = new ProfileStore({ dataDir: options.dataDir });
+  const store = new GameStore({ dataDir: options.dataDir, profiles });
   const courses = options.courses ? new CourseStore({ dataDir: options.dataDir }) : null;
   const courseProgress = courses ? new ProgressStore({ dataDir: options.dataDir }) : null;
   const themes = new ThemeAssetService({
@@ -177,7 +179,8 @@ async function main(): Promise<void> {
     themes,
     openings,
     courses,
-    courseProgress
+    courseProgress,
+    profiles
   });
   const server = createHttpServer((req, res) => { app(req, res); });
   const wss = attachWebSocket(server, store, {
@@ -240,7 +243,7 @@ async function main(): Promise<void> {
     } else {
       console.log('Course authoring is disabled (--no-courses).');
     }
-    console.log(`Saved games and courses: ${options.dataDir}`);
+    console.log(`Saved games, accounts, and courses: ${options.dataDir}`);
     if (options.dev) console.log('Vite dev middleware is active (HMR enabled).');
   });
 

@@ -11,7 +11,9 @@ import type { ProgressRoutes } from '../courses/progress.js';
 import { evaluateQuiz, evaluateStep } from '../courses/session.js';
 import type { CourseRoutes } from '../courses/store.js';
 import { UserError } from '../errors.js';
+import { AuthError } from '../authError.js';
 import { createMcpServer } from '../mcp.js';
+import type { ProfileRoutes } from '../profiles/store.js';
 import type { ReviewRoutes } from '../review/service.js';
 import type {
   CourseMoveInput,
@@ -34,8 +36,12 @@ import type {
   JoinSeatRequest,
   MoveRequest,
   OpeningStatus,
+  PublicProfile,
+  RenameProfileRequest,
   ResignRequest,
   ReviewState,
+  SigninRequest,
+  SignupRequest,
   SwapSeatsRequest
 } from '../shared/protocol.js';
 import { findTimeControlPreset, timeControlIds, toClockConfig } from '../shared/timeControl.js';
@@ -44,7 +50,8 @@ import type { GameStore } from '../store.js';
 const createGameSchema = z.object({
   name: z.string().min(1).max(40),
   color: z.enum(['white', 'black', 'random', 'none']),
-  timeControl: z.string().min(1).max(20).nullish()
+  timeControl: z.string().min(1).max(20).nullish(),
+  profileToken: z.string().min(1).nullish()
 }) satisfies z.ZodType<CreateGameRequest>;
 
 /** Resolve a preset id from a request into a clock config (or null = untimed). */
@@ -59,8 +66,97 @@ function parseTimeControl(id: string | null | undefined): ReturnType<typeof toCl
 
 const joinSeatSchema = z.object({
   name: z.string().min(1).max(40),
-  seat: z.enum(['white', 'black'])
+  seat: z.enum(['white', 'black']),
+  profileToken: z.string().min(1).nullish()
 }) satisfies z.ZodType<JoinSeatRequest>;
+
+const renameProfileSchema = z.object({
+  name: z.string().min(1).max(40)
+}) satisfies z.ZodType<RenameProfileRequest>;
+
+const signupSchema = z.object({
+  username: z.string().min(3).max(24),
+  password: z.string().min(8).max(200),
+  name: z.string().min(1).max(40).optional()
+}) satisfies z.ZodType<SignupRequest>;
+
+const signinSchema = z.object({
+  username: z.string().min(1).max(64),
+  password: z.string().min(1).max(200)
+}) satisfies z.ZodType<SigninRequest>;
+
+const SESSION_COOKIE = 'chess_mcp_session';
+const SESSION_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1_000;
+
+/** The slice of an Express request the session helpers need. */
+interface CookieRequest {
+  readonly headers: { readonly cookie?: string | undefined };
+}
+
+function sessionTokenFrom(req: CookieRequest): string | null {
+  const header = req.headers.cookie;
+  if (!header) return null;
+  for (const part of header.split(';')) {
+    const [name, ...rest] = part.trim().split('=');
+    if (name !== SESSION_COOKIE) continue;
+    const value = rest.join('=');
+    try {
+      return decodeURIComponent(value);
+    } catch {
+      return value;
+    }
+  }
+  return null;
+}
+
+/** The account signed in by the request's session cookie, if any. */
+function sessionProfile(
+  profiles: ProfileRoutes | null,
+  req: CookieRequest
+): PublicProfile | null {
+  if (!profiles) return null;
+  const token = sessionTokenFrom(req);
+  return token ? profiles.sessionProfile(token) : null;
+}
+
+function requireSession(
+  profiles: ProfileRoutes | null,
+  req: CookieRequest
+): PublicProfile {
+  const profile = sessionProfile(profiles, req);
+  if (!profile) throw new AuthError('Sign in to continue.');
+  return profile;
+}
+
+function setSessionCookie(res: Response, token: string): void {
+  res.cookie(SESSION_COOKIE, token, {
+    httpOnly: true,
+    sameSite: 'lax',
+    path: '/',
+    maxAge: SESSION_MAX_AGE_MS
+  });
+}
+
+function clearSessionCookie(res: Response): void {
+  res.clearCookie(SESSION_COOKIE, { path: '/' });
+}
+
+/** An explicit token wins; otherwise a signed-in browser uses its session. */
+function actingToken(req: CookieRequest, explicit: string | undefined): string | undefined {
+  return explicit && explicit.length > 0 ? explicit : (sessionTokenFrom(req) ?? undefined);
+}
+
+/** Resolve an optional profile token to its profile, or null when absent. */
+function profileFromToken(
+  profiles: ProfileRoutes | null,
+  token: string | null | undefined
+): PublicProfile | null {
+  if (!token) return null;
+  if (!profiles) throw new UserError('Profiles are not enabled on this server.');
+  const profile = profiles.profileForToken(token);
+  if (!profile) throw new UserError('Invalid profile token.');
+  return profile;
+}
 
 const moveSchema = z.object({
   move: z.union([
@@ -87,7 +183,7 @@ const resignSchema = z.object({
 }) satisfies z.ZodType<ResignRequest>;
 
 const swapSeatsSchema = z.object({
-  token: z.string().min(1)
+  token: z.string().min(1).optional()
 }) satisfies z.ZodType<SwapSeatsRequest>;
 
 const courseMoveSchema = z.union([
@@ -158,6 +254,7 @@ export interface AppOptions {
   readonly openings?: OpeningsRoutes | null;
   readonly courses?: CourseRoutes | null;
   readonly courseProgress?: ProgressRoutes | null;
+  readonly profiles?: ProfileRoutes | null;
 }
 
 /** The subset of OpeningService the HTTP API needs (easy to fake in tests). */
@@ -208,7 +305,10 @@ function unavailableReviewState(gameId: string, moveCount: number): ReviewState 
 export function createApp(store: Readonly<GameStore>, options: AppOptions = {}): AppBundle {
   const app = createMcpExpressApp();
 
-  const mcpHandler = createMcpHandler(() => createMcpServer(store, options.review ?? null));
+  const profiles = options.profiles ?? null;
+  const mcpHandler = createMcpHandler(() =>
+    createMcpServer(store, options.review ?? null, profiles)
+  );
   const nodeHandler = toNodeHandler(mcpHandler);
 
   // Courses live on their own MCP endpoint. Keeping the tool lists disjoint is
@@ -242,6 +342,65 @@ export function createApp(store: Readonly<GameStore>, options: AppOptions = {}):
     res.json({ ok: true, games: store.list().length });
   });
 
+  app.post('/api/auth/signup', (req, res) => {
+    if (!profiles) {
+      res.status(503).json({ error: 'Accounts are not enabled on this server.' });
+      return;
+    }
+    const body = parseBody(signupSchema, req.body);
+    const auth = profiles.signup({
+      username: body.username,
+      password: body.password,
+      ...(body.name ? { name: body.name } : {})
+    });
+    setSessionCookie(res, auth.sessionToken);
+    res.status(201).json({ profile: auth.profile });
+  });
+
+  app.post('/api/auth/signin', (req, res) => {
+    if (!profiles) {
+      res.status(503).json({ error: 'Accounts are not enabled on this server.' });
+      return;
+    }
+    const body = parseBody(signinSchema, req.body);
+    const auth = profiles.signin(body.username, body.password);
+    setSessionCookie(res, auth.sessionToken);
+    res.json({ profile: auth.profile });
+  });
+
+  app.post('/api/auth/signout', (req, res) => {
+    const token = sessionTokenFrom(req);
+    if (token && profiles) profiles.signout(token);
+    clearSessionCookie(res);
+    res.json({ ok: true });
+  });
+
+  app.get('/api/auth/session', (req, res) => {
+    res.json({ profile: sessionProfile(profiles, req) });
+  });
+
+  app.get('/api/profiles/:id', (req, res) => {
+    if (!profiles) {
+      res.status(503).json({ error: 'Profiles are not enabled on this server.' });
+      return;
+    }
+    const profile = profiles.get(req.params.id);
+    res.json({ profile, games: store.gamesForProfile(profile.id) });
+  });
+
+  app.patch('/api/profiles/:id', (req, res) => {
+    if (!profiles) {
+      res.status(503).json({ error: 'Profiles are not enabled on this server.' });
+      return;
+    }
+    const actor = requireSession(profiles, req);
+    if (actor.id !== req.params.id.trim().toLowerCase()) {
+      throw new AuthError('You can only edit your own profile.', 403);
+    }
+    const body = parseBody(renameProfileSchema, req.body);
+    res.json({ profile: profiles.rename(actor.id, body.name) });
+  });
+
   app.get('/api/games', (_req, res) => {
     res.json({ games: store.list() });
   });
@@ -255,36 +414,64 @@ export function createApp(store: Readonly<GameStore>, options: AppOptions = {}):
     const color: Color | 'none' =
       body.color === 'random' ? (randomInt(2) === 0 ? 'white' : 'black') : body.color;
     const timeControl = parseTimeControl(body.timeControl);
-    const created = store.create({ as: color, name: body.name, kind: 'human', timeControl });
+    const profile =
+      profileFromToken(profiles, body.profileToken) ?? sessionProfile(profiles, req);
+    const created = store.create({
+      as: color,
+      name: profile?.name ?? body.name,
+      kind: 'human',
+      timeControl,
+      profileId: profile?.id ?? null
+    });
     res.status(201).json(created);
   });
 
   app.post('/api/games/:id/join', (req, res) => {
     const body = parseBody(joinSeatSchema, req.body);
-    const joined = store.join(req.params.id, body.seat, body.name, 'human');
+    const profile =
+      profileFromToken(profiles, body.profileToken) ?? sessionProfile(profiles, req);
+    const joined = store.join(
+      req.params.id,
+      body.seat,
+      profile?.name ?? body.name,
+      'human',
+      profile?.id ?? null
+    );
     res.json(joined);
   });
 
   app.post('/api/games/:id/swap-seats', (req, res) => {
     const body = parseBody(swapSeatsSchema, req.body);
-    res.json(store.swapSeats(req.params.id, body.token));
+    const token = actingToken(req, body.token);
+    if (!token) throw new AuthError('Sign in or pass a seat token to swap seats.');
+    res.json(store.swapSeats(req.params.id, token));
   });
 
   app.post('/api/games/:id/moves', (req, res) => {
     const body = parseBody(moveSchema, req.body);
-    const game = store.move(req.params.id, body.move, body.token, body.note);
+    const game = store.move(
+      req.params.id,
+      body.move,
+      actingToken(req, body.token),
+      body.note
+    );
     res.json({ game });
   });
 
   app.post('/api/games/:id/draw', (req, res) => {
     const body = parseBody(drawSchema, req.body);
-    const game = store.draw(req.params.id, body.action, body.token, body.seat);
+    const game = store.draw(
+      req.params.id,
+      body.action,
+      actingToken(req, body.token),
+      body.seat
+    );
     res.json({ game });
   });
 
   app.post('/api/games/:id/resign', (req, res) => {
     const body = parseBody(resignSchema, req.body);
-    const game = store.resign(req.params.id, body.token, body.seat);
+    const game = store.resign(req.params.id, actingToken(req, body.token), body.seat);
     res.json({ game });
   });
 

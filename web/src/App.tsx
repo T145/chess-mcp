@@ -7,8 +7,16 @@ import { MenuIcon } from './components/Icons';
 import { Lobby } from './components/Lobby';
 import { NewCourseDialog } from './components/NewCourseDialog';
 import { NewGameDialog } from './components/NewGameDialog';
+import { AccountDialog } from './components/AccountDialog';
 import { Sidebar } from './components/Sidebar';
 import { ThemesPage } from './components/ThemesPage';
+import { api } from './lib/api';
+import {
+  clearAccount,
+  getAccount,
+  saveAccount,
+  type StoredAccount
+} from './lib/account';
 import { startLive, useLive } from './lib/live';
 import { Link, usePathname } from './lib/router';
 
@@ -19,6 +27,8 @@ export function App() {
   const { connected } = useLive();
   const [newGameOpen, setNewGameOpen] = useState(false);
   const [newCourseOpen, setNewCourseOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [account, setAccount] = useState<StoredAccount | null>(() => getAccount());
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(() => {
     try {
@@ -30,6 +40,28 @@ export function App() {
 
   useEffect(() => {
     startLive();
+  }, []);
+
+  // Refresh the signed-in account from the HttpOnly session cookie on startup.
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      try {
+        const { profile } = await api.getSession();
+        if (!active) return;
+        if (profile) {
+          setAccount(saveAccount(profile));
+        } else {
+          clearAccount();
+          setAccount(null);
+        }
+      } catch {
+        // Keep the cached account when the server is briefly unavailable.
+      }
+    })();
+    return () => {
+      active = false;
+    };
   }, []);
 
   const gameMatch = /^\/game\/([a-f0-9]{8})$/ui.exec(pathname);
@@ -91,7 +123,7 @@ export function App() {
           }
         >
           {gameId ? (
-            <GameView key={gameId.toLowerCase()} gameId={gameId.toLowerCase()} />
+            <GameView key={gameId.toLowerCase()} gameId={gameId.toLowerCase()} account={account} />
           ) : courseId ? (
             <CourseView key={courseId.toLowerCase()} courseId={courseId.toLowerCase()} />
           ) : classroom ? (
@@ -99,7 +131,11 @@ export function App() {
           ) : themesPage ? (
             <ThemesPage />
           ) : (
-            <Lobby onNewGame={() =>{  setNewGameOpen(true); }} />
+            <Lobby
+              account={account}
+              onNewGame={() =>{  setNewGameOpen(true); }}
+              onAccount={() =>{  setAccountOpen(true); }}
+            />
           )}
         </main>
 
@@ -116,8 +152,22 @@ export function App() {
         )}
       </div>
 
-      {newGameOpen && <NewGameDialog open onClose={() =>{  setNewGameOpen(false); }} />}
+      {newGameOpen && (
+        <NewGameDialog
+          open
+          account={account}
+          onClose={() =>{  setNewGameOpen(false); }}
+        />
+      )}
       {newCourseOpen && <NewCourseDialog open onClose={() =>{  setNewCourseOpen(false); }} />}
+      {accountOpen && (
+        <AccountDialog
+          open
+          account={account}
+          onChange={setAccount}
+          onClose={() =>{  setAccountOpen(false); }}
+        />
+      )}
     </div>
   );
 }

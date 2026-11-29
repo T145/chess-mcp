@@ -1,0 +1,188 @@
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+import { describe, expect, it } from 'vitest';
+
+import { ProfileStore } from '../src/profiles/store.js';
+import { GameStore } from '../src/store.js';
+
+function tempDir(): string {
+  return mkdtempSync(path.join(tmpdir(), 'chess-mcp-profiles-'));
+}
+
+describe('ProfileStore accounts', () => {
+  it('signs up, hashes the password, and starts a session', () => {
+    const dir = tempDir();
+    try {
+      const profiles = new ProfileStore({ dataDir: dir });
+      const alice = profiles.signup({ username: ' Alice ', password: 'correct horse', name: 'Alice' });
+
+      expect(alice.profile.id).toMatch(/^[a-f0-9]{8}$/u);
+      expect(alice.profile.username).toBe('alice');
+      expect(alice.profile.name).toBe('Alice');
+      expect(alice.sessionToken).toMatch(/^[a-f0-9]{36}$/u);
+      expect(profiles.sessionProfile(alice.sessionToken)?.id).toBe(alice.profile.id);
+
+      const saved = readFileSync(path.join(dir, 'profiles', `${alice.profile.id}.json`), 'utf8');
+      expect(saved).not.toContain('correct horse');
+      expect(saved).toContain('"salt"');
+      expect(saved).toContain('"hash"');
+      expect(saved).not.toContain(alice.sessionToken);
+
+      expect(() =>
+        profiles.signup({ username: 'ALICE', password: 'another password' })
+      ).toThrow(/already taken/ui);
+      expect(() => profiles.signup({ username: 'a', password: 'long enough' })).toThrow(
+        /username must be/ui
+      );
+      expect(() => profiles.signup({ username: 'bob', password: 'short' })).toThrow(
+        /at least 8/ui
+      );
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('signs in with the password and rejects bad credentials', () => {
+    const profiles = new ProfileStore();
+    profiles.signup({ username: 'alice', password: 'correct horse' });
+
+    const signedIn = profiles.signin('ALICE', 'correct horse');
+    expect(signedIn.profile.username).toBe('alice');
+    expect(profiles.sessionProfile(signedIn.sessionToken)?.id).toBe(signedIn.profile.id);
+
+    expect(() => profiles.signin('alice', 'wrong password')).toThrow(
+      /invalid username or password/ui
+    );
+    expect(() => profiles.signin('nobody', 'correct horse')).toThrow(
+      /invalid username or password/ui
+    );
+
+    profiles.signout(signedIn.sessionToken);
+    expect(profiles.sessionProfile(signedIn.sessionToken)).toBeNull();
+  });
+
+  it('persists accounts and sessions across a restart', () => {
+    const dir = tempDir();
+    try {
+      const profiles = new ProfileStore({ dataDir: dir });
+      const alice = profiles.signup({ username: 'alice', password: 'correct horse' });
+
+      const reloaded = new ProfileStore({ dataDir: dir });
+      expect(reloaded.get(alice.profile.id).name).toBe('alice');
+      // The session cookie keeps working after the server restarts.
+      expect(reloaded.sessionProfile(alice.sessionToken)?.id).toBe(alice.profile.id);
+      // And the password still works for a fresh sign-in.
+      expect(reloaded.signin('alice', 'correct horse').profile.id).toBe(alice.profile.id);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('renames the display name without changing the username', () => {
+    const profiles = new ProfileStore();
+    const alice = profiles.signup({ username: 'alice', password: 'correct horse', name: 'Alice' });
+
+    const renamed = profiles.rename(alice.profile.id, '  Alice B  ');
+    expect(renamed.name).toBe('Alice B');
+    expect(renamed.username).toBe('alice');
+    expect(profiles.signin('alice', 'correct horse').profile.name).toBe('Alice B');
+  });
+
+  it('uses one account session as the seat token across games', () => {
+    const dir = tempDir();
+    try {
+      const profiles = new ProfileStore({ dataDir: dir });
+      const alice = profiles.signup({ username: 'alice', password: 'correct horse', name: 'Alice' });
+      const bob = profiles.signup({ username: 'bob', password: 'correct horse', name: 'Bob' });
+      const store = new GameStore({ dataDir: dir, profiles });
+
+      const first = store.create({
+        as: 'white',
+        name: 'ignored',
+        kind: 'human',
+        profileId: alice.profile.id
+      });
+      expect(first.game.seats.white).toEqual({
+        kind: 'human',
+        name: 'Alice',
+        profileId: alice.profile.id
+      });
+      store.join(first.game.id, 'black', 'ignored', 'human', bob.profile.id);
+
+      // The session token plays White in the first game...
+      expect(store.playerSeat(first.game.id, alice.sessionToken)).toBe('white');
+      store.move(first.game.id, 'e4', alice.sessionToken);
+      store.move(first.game.id, 'e5', bob.sessionToken);
+
+      // ...and Black in a second game, without a new seat token.
+      const second = store.create({
+        as: 'black',
+        name: 'ignored',
+        kind: 'human',
+        profileId: alice.profile.id
+      });
+      store.join(second.game.id, 'white', 'ignored', 'human', bob.profile.id);
+      store.move(second.game.id, 'd4', bob.sessionToken);
+      store.move(second.game.id, 'd5', alice.sessionToken);
+      expect(store.getPublic(second.game.id).moves.map((move) => move.san)).toEqual(['d4', 'd5']);
+
+      expect(store.gamesForProfile(alice.profile.id).map((game) => game.id).toSorted()).toEqual(
+        [first.game.id, second.game.id].toSorted()
+      );
+
+      // Another account's session maps to its own seat, not Alice's.
+      expect(() => store.move(first.game.id, 'Nf3', bob.sessionToken)).toThrow(/white's turn/ui);
+      expect(() => store.move(first.game.id, 'Nf3', 'not-a-token')).toThrow(
+        /invalid seat token/ui
+      );
+
+      // The account link and the session both survive a restart.
+      const restored = new GameStore({ dataDir: dir, profiles: new ProfileStore({ dataDir: dir }) });
+      expect(restored.getPublic(first.game.id).seats.white.profileId).toBe(alice.profile.id);
+      expect(restored.playerSeat(first.game.id, alice.sessionToken)).toBe('white');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('refuses to occupy both seats with the same account', () => {
+    const profiles = new ProfileStore();
+    const alice = profiles.signup({ username: 'alice', password: 'correct horse' });
+    const store = new GameStore({ profiles });
+
+    const created = store.create({
+      as: 'white',
+      name: 'Alice',
+      kind: 'human',
+      profileId: alice.profile.id
+    });
+
+    expect(() => store.join(created.game.id, 'black', 'Alice', 'human', alice.profile.id)).toThrow(
+      /already holds the white seat/ui
+    );
+  });
+
+  it('loads legacy token profiles without credentials', () => {
+    const dir = tempDir();
+    try {
+      const legacy = {
+        version: 1,
+        profile: { id: 'deadbeef', name: 'Legacy', createdAt: 1, updatedAt: 1 },
+        tokenHash: 'a'.repeat(64)
+      };
+      mkdirSync(path.join(dir, 'profiles'), { recursive: true });
+      writeFileSync(path.join(dir, 'profiles', 'deadbeef.json'), JSON.stringify(legacy), 'utf8');
+
+      const reloaded = new ProfileStore({ dataDir: dir });
+      expect(reloaded.get('deadbeef').name).toBe('Legacy');
+      expect(reloaded.get('deadbeef').username).toBeUndefined();
+      expect(() => reloaded.signin('deadbeef', 'anything')).toThrow(
+        /invalid username or password/ui
+      );
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

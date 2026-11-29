@@ -39,14 +39,14 @@
     "@modelcontextprotocol/server": "^2.4.0",
     "chess.js": "^1.4.0",
     "express": "^5.3.0",
-    "ws": "^8.23.0",
+    "ws": "^8.23.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@modelcontextprotocol/client": "^2.4.0",
     "@tailwindcss/vite": "^4.3.5",
     "@types/express": "^5.0.6",
-    "@types/node": "^24.19.4",
+    "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@types/ws": "^8.18.2",
@@ -59,7 +59,7 @@
     "react-dom": "^19.3.1",
     "tailwindcss": "^4.3.5",
     "tsx": "^4.23.15",
-    "typescript": "^5.9.3",
+    "typescript": "^6.0.3",
     "vite": "^8.4.0",
     "vitest": "^5.1.2"
   }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type SubmitEvent } from 'react';
 
 import type { CourseColor } from '../../../src/shared/course';
 import { isMainOpening, openingSide, type OpeningLine } from '../../../src/shared/openings';
@@ -68,7 +68,7 @@ export function NewCourseDialog({ open, onClose }: { open: boolean; onClose: () 
     if (next === 'main' && selected && !isMainOpening(selected)) clearOpening();
   };
 
-  const submit = async (event: FormEvent): Promise<void> => {
+  const submit = async (event: SubmitEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
     setBusy(true);
     setError(null);

@@ -11,6 +11,7 @@
     "unicorn",
     "oxc"
   ],
+  "jsPlugins": ["oxlint-tailwindcss"],
   "env": {
     "browser": true,
     "node": true,
@@ -29,6 +30,9 @@
   "settings": {
     "react": {
       "version": "19.3.1"
+    },
+    "tailwindcss": {
+      "entryPoint": "web/src/styles.css"
     }
   },
   "rules": {
@@ -134,7 +138,33 @@
     "react/jsx-no-target-blank": "error",
     "react/jsx-no-useless-fragment": "error",
     "react/no-unknown-property": "error",
-    "react/rules-of-hooks": "error"
+    "react/rules-of-hooks": "error",
+    "tailwindcss/enforce-canonical": "error",
+    "tailwindcss/no-conflicting-classes": "error",
+    "tailwindcss/no-unnecessary-arbitrary-value": "error",
+    "tailwindcss/no-unknown-classes": [
+      "error",
+      {
+        "allowlist": [
+          "board-shell",
+          "btn",
+          "btn-danger",
+          "btn-ghost",
+          "btn-primary",
+          "btn-secondary",
+          "chip",
+          "chip-llm",
+          "chip-open",
+          "dialog-panel",
+          "dialog-panel-scroll",
+          "fade-up",
+          "input",
+          "live-dot",
+          "panel",
+          "scroll-thin"
+        ]
+      }
+    ]
   },
   "overrides": [
     {

@@ -834,8 +834,8 @@ after that is a new version, for example 1.0.1:
 ```bash
 # 1. Build and publish the package (prepublishOnly runs the build again)
 pnpm run validate
-npm login                     # 2FA/OTP prompt; do not commit any token
-pnpm publish --access public
+npm login                     # web login; 2FA is required to publish
+npm publish --access public   # prompts for the 6-digit OTP, or pass --otp=<code>
 
 # 2. Publish the registry metadata
 #    Windows: download the archive from
@@ -845,6 +845,11 @@ pnpm publish --access public
 ./mcp-publisher login github   # device-code OAuth
 ./mcp-publisher publish        # reads server.json in the current directory
 ```
+
+Use `npm publish` for this first publish: `pnpm publish` can miss the OTP prompt
+and surface the registry's 403 ("two-factor authentication … is required") or a
+bare 404 instead. The non-interactive equivalent is
+`npm publish --access public --otp=<current 6-digit code>`.
 
 Verify the record:
 

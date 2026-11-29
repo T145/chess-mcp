@@ -823,6 +823,14 @@ Trusted publishing is configured on a package that already exists, so the very
 first version (1.0.0 here) is published from your machine; the first CI release
 after that is a new version, for example 1.0.1:
 
+> npm refuses to **create or publish** a package unless the account has
+> two-factor authentication enabled, or the publish uses a granular access token
+> with *bypass 2FA* enabled. Enable 2FA once at npmjs.com → **Account** →
+> **Two-factor authentication** (auth-and-writes), then `npm publish` prompts for
+> the second factor. Without it the registry answers `403 … Two-factor
+> authentication or granular access token with bypass 2fa enabled is required`,
+> which npm's terser error output can show as a bare `404`.
+
 ```bash
 # 1. Build and publish the package (prepublishOnly runs the build again)
 pnpm run validate

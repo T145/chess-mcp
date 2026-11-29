@@ -41,18 +41,27 @@ body {
   box-sizing: border-box;
 }
 
-button,
-input,
-select {
-  font: inherit;
-}
+/*
+ * Keep the control resets in the base layer. Unlayered rules outrank every
+ * cascade layer, so an unlayered `font: inherit` silently beat the typography
+ * `.btn` and `.chip` set from the components layer - which is why chip buttons
+ * such as "Reviewing - exit" rendered larger and lighter than the chip badges
+ * next to them.
+ */
+@layer base {
+  button,
+  input,
+  select {
+    font: inherit;
+  }
 
-button {
-  cursor: pointer;
-}
+  button {
+    cursor: pointer;
+  }
 
-button:disabled {
-  cursor: not-allowed;
+  button:disabled {
+    cursor: not-allowed;
+  }
 }
 
 a {

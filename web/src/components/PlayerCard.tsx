@@ -1,3 +1,5 @@
+import type { CSSProperties } from 'react';
+
 import type { Color, PublicGame, TimeControlCategory } from '../../../src/shared/protocol';
 import type { MaterialPiece } from '../../../src/shared/material';
 import { formatClockTime } from '../../../src/shared/timeControl';
@@ -13,22 +15,48 @@ const PIECE_NAMES: Record<MaterialPiece, string> = {
   p: 'pawn'
 };
 
-function capturedLabel(pieces: readonly MaterialPiece[]): string {
+/**
+ * Display order used by chess.com: pawns first, then the minor pieces, rooks,
+ * and finally queens. Independent of the shared material order, which sorts by
+ * value for the material tally.
+ */
+const CAPTURE_DISPLAY_ORDER: readonly MaterialPiece[] = ['p', 'b', 'n', 'r', 'q'];
+
+/**
+ * Same-kind captured glyphs tuck under one another like on chess.com. Every
+ * glyph after the first is pulled 0.4rem to the left, so roughly half of a
+ * 0.875rem glyph overlaps the one before it while the earlier piece stays visible.
+ */
+const OVERLAP_STYLE: CSSProperties = { marginLeft: '-0.4rem' };
+
+function capturedCounts(pieces: readonly MaterialPiece[]): Map<MaterialPiece, number> {
   const counts = new Map<MaterialPiece, number>();
   for (const piece of pieces) counts.set(piece, (counts.get(piece) ?? 0) + 1);
-  return [...counts]
-    .map(([piece, count]) => `${count} ${PIECE_NAMES[piece]}${count === 1 ? '' : 's'}`)
+  return counts;
+}
+
+function capturedLabel(pieces: readonly MaterialPiece[]): string {
+  const counts = capturedCounts(pieces);
+  return CAPTURE_DISPLAY_ORDER.filter((piece) => counts.has(piece))
+    .map((piece) => {
+      const count = counts.get(piece) ?? 0;
+      return `${count} ${PIECE_NAMES[piece]}${count === 1 ? '' : 's'}`;
+    })
     .join(', ');
 }
 
-/** Stable keys for repeated piece glyphs without relying on array indexes. */
-function capturedGlyphs(pieces: readonly MaterialPiece[]): Array<{ key: string; piece: MaterialPiece }> {
-  const seen = new Map<MaterialPiece, number>();
-  return pieces.map((piece) => {
-    const occurrence = (seen.get(piece) ?? 0) + 1;
-    seen.set(piece, occurrence);
-    return { key: `${piece}${occurrence}`, piece };
-  });
+interface CapturedGroup {
+  piece: MaterialPiece;
+  /** Stable keys for the group's glyphs, in overlap order. */
+  keys: readonly string[];
+}
+
+function capturedGroups(pieces: readonly MaterialPiece[]): CapturedGroup[] {
+  const counts = capturedCounts(pieces);
+  return CAPTURE_DISPLAY_ORDER.filter((piece) => counts.has(piece)).map((piece) => ({
+    piece,
+    keys: Array.from({ length: counts.get(piece) ?? 0 }, (_, index) => `${piece}${index + 1}`)
+  }));
 }
 
 interface PlayerCardProps {
@@ -103,14 +131,19 @@ export function PlayerCard({
           aria-label={label ?? undefined}
           title={label ?? undefined}
         >
-          {capturedGlyphs(captured).map(({ key, piece }) => (
-            <PieceImage
-              key={key}
-              theme={theme}
-              color={capturedColor}
-              kind={piece}
-              className="h-3.5 w-3.5"
-            />
+          {capturedGroups(captured).map(({ piece, keys }) => (
+            <span key={piece} className="flex shrink-0 items-center">
+              {keys.map((key, index) => (
+                <PieceImage
+                  key={key}
+                  theme={theme}
+                  color={capturedColor}
+                  kind={piece}
+                  className="h-3.5 w-3.5 shrink-0"
+                  {...(index > 0 ? { style: OVERLAP_STYLE } : {})}
+                />
+              ))}
+            </span>
           ))}
           {advantage > 0 && (
             <span

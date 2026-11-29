@@ -255,13 +255,11 @@ function GameSession({ game, gameId }: Readonly<{ game: PublicGame; gameId: stri
   }, [bookPlies, game.initialFen, game.moves, opening]);
   const qualities = useMemo(() => {
     const map: Partial<Record<number, MoveQuality>> = {};
-    // Live book labels are available before any review has run.
-    bookPlies.forEach((ply, index) => {
-      if (ply.book) map[index + 1] = 'book';
-    });
+    // Labels come from the finished-game review only: seeding "book" from the
+    // opening dataset would announce theory moves while the game is still live.
     if (review) for (const move of review.moves) map[move.ply] = move.quality;
     return map;
-  }, [bookPlies, review]);
+  }, [review]);
   const displayedQuality = useMemo(() => {
     if (!review || reviewPly === null || reviewPly < 1) return null;
     return review.moves[reviewPly - 1]?.quality ?? null;
@@ -273,11 +271,14 @@ function GameSession({ game, gameId }: Readonly<{ game: PublicGame; gameId: stri
     [openingBook, bookPlies]
   );
   const bookArrow = useMemo(() => {
+    // Theory continuations are review-only; drawing them mid-game would tell the
+    // player on move which book move the position calls for.
+    if (game.status.phase === 'playing') return null;
     if (!openingBook || deviationPly === null || shownPly !== deviationPly) return null;
     const continuation = bookMoveFor(fenAtPly(game, deviationPly - 1), openingBook);
     if (!continuation) return null;
     return { from: continuation.uci.slice(0, 2), to: continuation.uci.slice(2, 4) };
-  }, [openingBook, deviationPly, game, shownPly]);
+  }, [game, openingBook, deviationPly, shownPly]);
   // The book arrow replaces the engine arrow on the deviating ply; two arrows
   // pointing at different "should have played" moves would be confusing.
   const bestArrow = useMemo(

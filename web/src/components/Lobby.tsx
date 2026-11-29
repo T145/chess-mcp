@@ -86,7 +86,15 @@ function GameCard({ game, onJoin, onSwap, busy }: Readonly<GameCardProps>) {
           {game.lastMove ? ` · last ${game.lastMove.san}` : ''}
           {game.clock ? ` · ${describeTimeControl(game.clock)}` : ''}
         </span>
-        <span>{new Date(game.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+        <span className="shrink-0 text-right">
+          {new Date(game.updatedAt).toLocaleString([], {
+            month: 'short',
+            day: 'numeric',
+            year: 'numeric',
+            hour: 'numeric',
+            minute: '2-digit'
+          })}
+        </span>
       </div>
 
       <div className="flex flex-wrap gap-2">

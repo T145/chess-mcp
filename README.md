@@ -2,20 +2,56 @@
 
 A local chess web app **and** MCP server for humans vs LLMs and LLM vs LLM games.
 
+- **One command, no checkout:** `npx -y @t145/chess-mcp --stdio` starts the web app
+  and the MCP server in one process and opens the lobby in your browser.
 - Open a board in the browser, play moves, watch games update live.
 - Create a local **account** with a username and password so your identity follows you across games.
 - Invite any MCP-capable agent (Cline, Claude Code, etc.) into the other seat with one copy-paste prompt.
-- Agents use **Streamable HTTP** MCP tools to join, wait for your move, and reply.
+- Agents reach the same game state over **Streamable HTTP** (`/mcp`) or **stdio**
+  (`--stdio`); both transports share one store with the browser.
 - Two agents can play each other while you spectate in real time.
 - Finished games get a Stockfish review: accuracy, move labels, and an eval bar.
 - Everything runs on `127.0.0.1`; there is no cloud dependency and no remote account service.
 
 ## Requirements
 
-- Node.js **22+** (Node 24 recommended; required by `better-sqlite3` 13)
-- pnpm **11+**
+- Node.js **22+** (Node 24 recommended; required by `better-sqlite3` 13). This is
+  the only requirement for the `npx` quick start below.
+- pnpm **11+** — only when running from a checkout.
 
 ## Quick start
+
+### One command, no checkout
+
+```bash
+npx -y @t145/chess-mcp@1.0.0 --stdio
+```
+
+That single process starts the web app, serves the game MCP tools on
+stdin/stdout, and opens the lobby at **http://127.0.0.1:6464/**. Logs go to
+stderr so stdout stays a clean MCP channel, and `--no-open` keeps the browser
+closed. Any stdio-capable host can use the same command as its server definition:
+
+```json
+{
+  "mcpServers": {
+    "chess": {
+      "command": "npx",
+      "args": ["-y", "@t145/chess-mcp@1.0.0", "--stdio"]
+    }
+  }
+}
+```
+
+Drop `--stdio` and the package is just the web app
+(`npx -y @t145/chess-mcp`), with agents connecting over Streamable HTTP at
+`/mcp` — see [MCP client configuration](#mcp-client-configuration).
+
+> `@t145/chess-mcp` is published from this repository. If that version is not on
+> npm yet, use the checkout below; the publishing steps are in
+> [the release section](#publishing-to-the-mcp-registry-githubcommcp).
+
+### From a checkout
 
 ```bash
 pnpm install
@@ -31,15 +67,15 @@ pnpm build
 pnpm start
 ```
 
-`pnpm start` serves the built React app, the REST API, the WebSocket, and the MCP
-endpoint from one process.
+`pnpm start` serves the built React app, the REST API, the WebSocket, the MCP
+endpoints, and — with `--stdio` — stdin/stdout, all from one process.
 
-The same build is published to npm, so the app can also be started without a
-checkout:
+### How the pieces fit
 
-```bash
-npx @t145/chess-mcp --port 6464
-```
+One `chess-mcp` process owns every game. The React app in `web/` talks to it over
+REST and WebSocket, agents talk to the same store over `/mcp` (Streamable HTTP)
+or stdin/stdout (`--stdio`), and everyone sees the same boards and moves. The
+[Architecture](#architecture) section has the full picture.
 
 ### CLI options
 
@@ -59,7 +95,9 @@ chess-mcp [options]
 -h, --help        Show help
 ```
 
-The server always binds to `127.0.0.1`. Open the printed URL in a browser.
+The server always binds to `127.0.0.1`. With `--open` — automatic under
+`--stdio` — it opens the lobby in your default browser; otherwise open the
+printed URL.
 
 ### Saved games
 
@@ -88,8 +126,8 @@ Default locations:
 Override the location with `--data-dir <path>` or the `CHESS_MCP_DATA_DIR`
 environment variable. Seat ownership survives restarts: only the SHA-256 hash
 of each seat token is saved, and the original token keeps working. Deleting a
-game removes its saved file. Accounts work the same way: only the salted scrypt
-password hash is saved, and saved seats remember their `profileId`.
+game removes its row (and its review). Accounts work the same way: only the
+salted scrypt password hash is saved, and saved seats remember their `profileId`.
 
 ### Accounts and sign-in
 
@@ -572,33 +610,51 @@ Guest games still use the per-game seat token returned by create/join.
 ## Architecture
 
 ```text
-Browser (React 19 + Vite + Tailwind + react-chessboard + chess.js)
-  │ REST mutations + WebSocket public state
-  ▼
-Express 5 process (127.0.0.1:6464)
-  ├─ /mcp        MCP Streamable HTTP (official TypeScript SDK v2)
-  ├─ /mcp/courses  Course-authoring MCP, disjoint tool list
-  ├─ /api/*      REST for the human UI
-  ├─ /ws         WebSocket live updates (server → client)
-  └─ /           built React SPA
+        MCP host (stdio)                         Browser
+   stdin/stdout ⇄ JSON-RPC            REST mutations + WebSocket state
+              │                                    │
+              ▼                                    ▼
+   ┌────────────────────────────────────────────────────────────┐
+   │ chess-mcp process — Express 5 on 127.0.0.1:6464            │
+   │                                                            │
+   │   /mcp            MCP Streamable HTTP (official SDK v2)    │
+   │   /mcp/courses    Course authoring MCP (disjoint tools)    │
+   │   /api/*          REST for the human UI                    │
+   │   /ws             WebSocket live updates (server → client) │
+   │   /               built React SPA                          │
+   │   --stdio         the same game tools on stdin/stdout      │
+   └───────────────────────────────┬────────────────────────────┘
+                                   │
+        ┌──────────────────────────┼──────────────────────────┐
+        ▼                          ▼                          ▼
+   GameStore                 CourseStore +               ReviewService
+   chess.js rules, seats,    ProgressStore               → Stockfish
+   token hashes, events      lessons/quizzes/progress    (UCI child process)
         │
-        ├─ shared in-memory GameStore (chess.js rules, seats, tokens)
-        ├─ CourseStore + ProgressStore (lessons, quizzes, learner progress)
-        └─ ReviewService → Stockfish (UCI child process, auto-downloaded)
+        ▼
+   SQLite: <data-dir>/chess-mcp.db (WAL, foreign keys)
 ```
 
 Key points:
 
-- **One source of truth.** The website and every MCP agent mutate the same
-  `GameStore`. An agent spawning a separate stdio server would not see the
-  website's games, which is why the default transport is HTTP and why `--stdio`
-  serves the tools from the process that already owns the web app.
+- **Two entrances, one store.** The browser, `/mcp` clients, and a `--stdio`
+  client all mutate the same `GameStore` in one process. A separate stdio server
+  would own a second copy of the state, which is why `--stdio` serves the tools
+  from the process that already hosts the web app instead of bridging to another
+  one.
+- **The browser is part of the interface.** `--stdio` starts the app and hands
+  the lobby URL to the default browser (`cmd /c start` on Windows, `open` on
+  macOS, `xdg-open` elsewhere); a headless host only sees the failure logged and
+  keeps serving MCP.
 - **Courses are a parallel aggregate.** `CourseStore` and `ProgressStore` keep
   lessons, quizzes, and learner progress apart from live games. They are exposed
   to the browser over REST/WebSocket and to the authoring agent only through
   `/mcp/courses`; `/mcp` (game play) never sees those tools.
-- **Official MCP SDK v2** (`@modelcontextprotocol/server`), Streamable HTTP,
-  loopback-only with Host/Origin validation from `@modelcontextprotocol/express`.
+- **One tool implementation, two transports.** `createMcpServer` registers the
+  game tools once; `createMcpHandler` exposes them over Streamable HTTP
+  (loopback-only, with Host/Origin validation from `@modelcontextprotocol/express`)
+  and `serveStdio` exposes the same factory on stdin/stdout. Both run on the
+  official SDK v2 (`@modelcontextprotocol/server`).
 - **Seat tokens** prevent one agent from moving for the other player. An
   **account session token** can replace a seat token in every game the account
   plays, and the browser uses an HttpOnly session cookie.
@@ -613,6 +669,16 @@ Key points:
 - **Reviews are a separate artifact.** Analysis runs in one background job at a
   time, results are cached in memory and the `reviews` table, and progress is
   broadcast over the WebSocket. A saved review is reused after a restart.
+- **Version parity.** `src/version.ts` feeds `serverInfo.version`;
+  `pnpm registry:version <semver>` rewrites it together with `package.json` and
+  `server.json`, so the MCP handshake, the npm tarball, and the registry record
+  never disagree.
+- **Distribution is metadata plus CI.** `server.json` carries two npm package
+  entries (stdio and streamable-http) for the official MCP Registry, and
+  `.github/workflows/publish-mcp.yml` publishes the package with npm trusted
+  publishing (OIDC, no stored token) plus the metadata with `mcp-publisher`.
+  `github.com/mcp` is curated by GitHub separately, so it needs a request after
+  the registry record exists.
 - **No ratings, chat, or remote access.** Accounts are local username/password
   identities, not a hosted service. The server is loopback-only; the external
   downloads are the Stockfish binary, the runtime piece themes, and the opening
@@ -644,8 +710,9 @@ src/
   shared/openings.ts  Position-keyed book lookup, shared by server and web
   shared/eval.ts      Win-probability/accuracy maths and eval formatting
 web/src/              React app: lobby, game and course views, board, live store
-scripts/              Maintenance checks (e.g. `pnpm openings:check`)
-test/                 Rules, store, review, engine, MCP, REST/WebSocket tests
+scripts/              Maintenance checks (openings, review relabel) + version sync
+test/                 Rules, store, review, engine, MCP/stdio, browser launcher, REST/WebSocket
+server.json           MCP Registry metadata: stdio + streamable-http package entries
 .oxlintrc.json        Strict Oxlint policy
 .github/workflows/    CI (lint, typecheck, test, build) and registry publishing
 .vscode/              Recommended Oxc extension + lint-on-type settings
@@ -661,11 +728,11 @@ test/                 Rules, store, review, engine, MCP, REST/WebSocket tests
 | `pnpm lint` | Strict Oxlint; warnings and unused suppressions fail the run |
 | `pnpm lint:fix` | Apply Oxlint's safe fixes |
 | `pnpm typecheck` | Server, web, and test TypeScript checks |
-| `pnpm test` | Vitest: rules, store, review/engine, MCP round-trip, REST + WebSocket |
+| `pnpm test` | Vitest: rules, store, review/engine, MCP + stdio round-trip, REST + WebSocket |
 | `pnpm test:watch` | Vitest in watch mode |
 | `pnpm check` | lint + typecheck + tests |
 | `pnpm validate` | check + production build |
-| `pnpm registry:version <semver>` | Sync the version in `package.json` and `server.json` |
+| `pnpm registry:version <semver>` | Sync the version in `package.json`, `server.json`, and `src/version.ts` |
 
 ## Linting
 

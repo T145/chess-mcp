@@ -42,10 +42,10 @@ function broadcast(clients: Iterable<WebSocket>, message: Readonly<WsServerMessa
 }
 
 export interface WebSocketOptions {
-  allowViteHmr?: boolean;
-  review?: ReviewService | null;
-  courses?: CourseStore | null;
-  courseProgress?: ProgressStore | null;
+  readonly allowViteHmr?: boolean;
+  readonly review?: ReviewService | null;
+  readonly courses?: CourseStore | null;
+  readonly courseProgress?: ProgressStore | null;
 }
 
 export function attachWebSocket(
@@ -141,7 +141,13 @@ export function attachWebSocket(
   return wss;
 }
 
-export function closeWebSocketServer(wss: WebSocketServer): Promise<void> {
+/** Minimal structural view used by shutdown code; WebSocketServer satisfies it. */
+export interface CloseableServer {
+  readonly clients: Iterable<{ terminate(): void }>;
+  close(callback: () => void): void;
+}
+
+export function closeWebSocketServer(wss: CloseableServer): Promise<void> {
   for (const client of wss.clients) client.terminate();
   return new Promise((resolve) => {
     wss.close(() => {

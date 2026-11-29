@@ -64,11 +64,11 @@ function MoveCell({ move, ply, quality, selected, onSelect }: Readonly<MoveCellP
 }
 
 interface MoveListProps {
-  game: PublicGame;
+  readonly game: PublicGame;
   /** Move quality keyed by 1-based ply. */
-  qualities?: Partial<Record<number, MoveQuality>>;
-  selectedPly?: number | null;
-  onSelectPly?: (ply: number) => void;
+  readonly qualities?: Readonly<Partial<Record<number, MoveQuality>>>;
+  readonly selectedPly?: number | null;
+  readonly onSelectPly?: (ply: number) => void;
 }
 
 export function MoveList({ game, qualities, selectedPly, onSelectPly }: MoveListProps) {

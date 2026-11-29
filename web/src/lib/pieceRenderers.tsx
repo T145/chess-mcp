@@ -55,11 +55,11 @@ export function createPieceRenderers(theme: ReadonlyPieceTheme): PieceRenderObje
 }
 
 interface PieceImageProps {
-  theme: PieceTheme;
-  color: PieceColor;
-  kind: PieceKind;
-  className?: string;
-  style?: CSSProperties;
+  readonly theme: PieceTheme;
+  readonly color: PieceColor;
+  readonly kind: PieceKind;
+  readonly className?: string;
+  readonly style?: CSSProperties;
 }
 
 /** One themed piece for previews, captured rows, and the promotion chooser. */

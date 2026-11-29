@@ -64,7 +64,8 @@ a {
   background: rgba(127, 166, 80, 0.35);
 }
 
-.panel {
+@layer components {
+  .panel {
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.025), transparent), #151a20;
   border: 1px solid #2a333f;
   border-radius: 1rem;
@@ -255,6 +256,7 @@ a {
 
 .fade-up {
   animation: fade-up 180ms ease-out both;
+}
 }
 
 @media (prefers-reduced-motion: reduce) {

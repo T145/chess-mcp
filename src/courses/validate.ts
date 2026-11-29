@@ -98,9 +98,9 @@ function readFen(value: unknown, label: string): string {
 }
 
 interface ReplayedLine {
-  moves: string[];
+  readonly moves: readonly string[];
   /** fens[i] is the position after i moves; fens[0] is the start position. */
-  fens: string[];
+  readonly fens: readonly string[];
 }
 
 function replayLine(startFen: string, input: unknown, label: string): ReplayedLine {
@@ -272,11 +272,11 @@ export function normalizeLesson(input: unknown): Lesson {
 }
 
 interface QuizBaseFields {
-  id: string;
-  prompt: string;
-  lessonId?: string;
-  explanation?: string;
-  wrongFeedback?: string;
+  readonly id: string;
+  readonly prompt: string;
+  readonly lessonId?: string;
+  readonly explanation?: string;
+  readonly wrongFeedback?: string;
 }
 
 function quizBase(input: Readonly<Record<string, unknown>>): QuizBaseFields {

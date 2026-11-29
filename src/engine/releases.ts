@@ -11,11 +11,11 @@ export const ENGINE_RELEASE = {
 export type ArchiveFormat = 'tar.gz' | 'zip';
 
 export interface ReleaseAsset {
-  file: string;
-  url: string;
-  sha256: string;
-  bytes: number;
-  format: ArchiveFormat;
+  readonly file: string;
+  readonly url: string;
+  readonly sha256: string;
+  readonly bytes: number;
+  readonly format: ArchiveFormat;
 }
 
 const BASE_URL = `https://github.com/official-stockfish/Stockfish/releases/download/${ENGINE_RELEASE.tag}`;

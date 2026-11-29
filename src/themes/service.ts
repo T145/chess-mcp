@@ -13,6 +13,7 @@ import {
   type ThemeCatalogEntry,
   type ThemeCatalogResponse
 } from '../shared/themes.js';
+import type { FetchLike } from '../shared/fetch.js';
 
 const CHESSCOM_BASE = 'https://images.chesscomfiles.com/chess-themes/pieces';
 const LICHESS_BASE = 'https://raw.githubusercontent.com/lichess-org/lila/master/public/piece';
@@ -25,7 +26,7 @@ export interface ThemeAssetServiceOptions {
   dataDir: string;
   /** False when the user disabled automatic downloads. */
   enabled?: boolean;
-  fetchImpl?: typeof fetch;
+  readonly fetchImpl?: FetchLike;
   log?: (message: string) => void;
 }
 
@@ -57,7 +58,7 @@ function sleep(ms: number): Promise<void> {
 export class ThemeAssetService {
   readonly root: string;
   private readonly enabled: boolean;
-  private readonly fetchImpl: typeof fetch;
+  private readonly fetchImpl: FetchLike;
   private readonly log: (message: string) => void;
   private readonly complete = new Set<string>();
   private status: ThemeAssetStatus;

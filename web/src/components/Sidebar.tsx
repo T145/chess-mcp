@@ -15,12 +15,12 @@ import {
 } from './Icons';
 
 interface SidebarLinkProps {
-  to: string;
-  label: string;
-  active: boolean;
-  compact: boolean;
-  children: ReactNode;
-  onClick: () => void;
+  readonly to: string;
+  readonly label: string;
+  readonly active: boolean;
+  readonly compact: boolean;
+  readonly children: ReactNode;
+  readonly onClick: () => void;
 }
 
 function SidebarLink({ to, label, active, compact, children, onClick }: SidebarLinkProps) {

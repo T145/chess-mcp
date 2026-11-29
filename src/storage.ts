@@ -23,9 +23,9 @@ const SNAPSHOT_VERSION = 1;
 const SAFE_ID = /^[\w-]{1,64}$/u;
 
 export interface DataDirOptions {
-  platform?: NodeJS.Platform;
-  homedir?: string;
-  env?: NodeJS.ProcessEnv;
+  readonly platform?: NodeJS.Platform;
+  readonly homedir?: string;
+  readonly env?: Readonly<Record<string, string | undefined>>;
 }
 
 /**

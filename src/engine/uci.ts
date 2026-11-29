@@ -6,25 +6,25 @@ import type { Interface } from 'node:readline';
 
 /** A score line reported by the engine, still from the side-to-move's POV. */
 export interface RawEngineLine {
-  multipv: number;
-  cp: number | null;
-  mate: number | null;
-  pv: string[];
-  depth: number;
-  bound: boolean;
+  readonly multipv: number;
+  readonly cp: number | null;
+  readonly mate: number | null;
+  readonly pv: readonly string[];
+  readonly depth: number;
+  readonly bound: boolean;
 }
 
 export interface PositionEval {
-  bestMoveUci: string | null;
-  lines: RawEngineLine[];
-  depth: number;
+  readonly bestMoveUci: string | null;
+  readonly lines: readonly RawEngineLine[];
+  readonly depth: number;
 }
 
 export interface AnalyzeOptions {
-  depth: number;
-  multipv?: number;
+  readonly depth: number;
+  readonly multipv?: number;
   /** Upper bound for a single search, in milliseconds. */
-  movetimeMs?: number;
+  readonly movetimeMs?: number;
 }
 
 export interface EngineSession {
@@ -34,21 +34,21 @@ export interface EngineSession {
 }
 
 export interface EngineSessionOptions {
-  timeoutMs?: number;
-  threads?: number;
-  hashMb?: number;
-  multipv?: number;
+  readonly timeoutMs?: number;
+  readonly threads?: number;
+  readonly hashMb?: number;
+  readonly multipv?: number;
 }
 
 const DEFAULT_TIMEOUT_MS = 20_000;
 
 interface ParsedInfo {
-  multipv: number;
-  cp: number | null;
-  mate: number | null;
-  pv: string[];
-  depth: number;
-  bound: boolean;
+  readonly multipv: number;
+  readonly cp: number | null;
+  readonly mate: number | null;
+  readonly pv: readonly string[];
+  readonly depth: number;
+  readonly bound: boolean;
 }
 
 /** Parse an engine `info` line, returning null for lines without a score. */

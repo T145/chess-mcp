@@ -7,8 +7,10 @@ import { describe, expect, it } from 'vitest';
 import { createApp, type OpeningsRoutes } from '../src/server/app.js';
 import { CourseStore } from '../src/courses/store.js';
 import { GameStore } from '../src/store.js';
+import { textOf } from './mcpResult.js';
 
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+
 const OPENINGS: OpeningsRoutes = {
   statusInfo: () => ({ phase: 'ready', positions: 1, source: null, error: null }),
   bookText: () => null,
@@ -19,17 +21,6 @@ const OPENINGS: OpeningsRoutes = {
     { eco: 'B10', name: 'Caro-Kann Defense', moves: ['e4', 'c6'] }
   ]
 };
-
-type ToolResult = Awaited<ReturnType<Client['callTool']>>;
-
-// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- reads the MCP result
-function textOf(result: ToolResult): string {
-  const blocks = result.content as { type: string; text?: string }[];
-  return blocks
-    .filter((block) => block.type === 'text')
-    .map((block) => block.text ?? '')
-    .join('\n');
-}
 
 function courseIdFrom(text: string): string {
   const id = /Created course ([a-f0-9]{8})/u.exec(text)?.[1];

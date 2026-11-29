@@ -4,20 +4,20 @@
  * Source: https://github.com/lichess-org/chess-openings (CC0-1.0).
  */
 export interface OpeningSourceFile {
-  name: string;
-  bytes: number;
-  sha256: string;
+  readonly name: string;
+  readonly bytes: number;
+  readonly sha256: string;
 }
 
 export interface OpeningRelease {
   /** Short tag used as the on-disk directory name. */
-  tag: string;
-  commit: string;
-  name: string;
-  license: string;
-  licenseUrl: string;
-  sourceUrl: string;
-  files: readonly OpeningSourceFile[];
+  readonly tag: string;
+  readonly commit: string;
+  readonly name: string;
+  readonly license: string;
+  readonly licenseUrl: string;
+  readonly sourceUrl: string;
+  readonly files: readonly OpeningSourceFile[];
 }
 
 const RAW_BASE = 'https://raw.githubusercontent.com/lichess-org/chess-openings';

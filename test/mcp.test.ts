@@ -4,17 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { createMcpServer } from '../src/mcp.js';
 import { GameStore } from '../src/store.js';
-
-type ToolResult = Awaited<ReturnType<Client['callTool']>>;
-
-// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- reads the MCP result
-function textOf(result: ToolResult): string {
-  const blocks = result.content as { type: string; text?: string }[];
-  return blocks
-    .filter((block) => block.type === 'text')
-    .map((block) => block.text ?? '')
-    .join('\n');
-}
+import { textOf, type ToolCaller } from './mcpResult.js';
 
 function gameIdFrom(text: string): string {
   const id = /Created game ([a-f0-9]{8})/u.exec(text)?.[1];
@@ -60,7 +50,7 @@ function setup(): Harness {
   return { store, connect, close };
 }
 
-async function createSeatedGame(a: Client, b: Client) {
+async function createSeatedGame(a: ToolCaller, b: ToolCaller) {
   const created = await a.callTool({
     name: 'create_game',
     arguments: { as: 'white', name: 'Alice' }

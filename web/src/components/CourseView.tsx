@@ -133,12 +133,12 @@ interface Feedback {
 }
 
 interface QuizResult {
-  id: string;
-  correct: boolean;
-  correctAnswer: string;
-  chosen: string | null;
-  explanation?: string;
-  feedback?: string;
+  readonly id: string;
+  readonly correct: boolean;
+  readonly correctAnswer: string;
+  readonly chosen: string | null;
+  readonly explanation?: string;
+  readonly feedback?: string;
 }
 
 function feedbackClass(kind: Feedback['kind']): string {
@@ -156,13 +156,13 @@ function tabClass(active: boolean): string {
 }
 
 interface QuizCardProps {
-  quiz: QuizItem;
-  summary: QuizAttemptSummary | undefined;
-  result: QuizResult | null;
-  busy: boolean;
-  active: boolean;
-  onStartMove: () => void;
-  onAnswer: (quiz: Readonly<QuizItem>, answer: Readonly<CourseMoveInput>, chosen: string | null) => void;
+  readonly quiz: QuizItem;
+  readonly summary: QuizAttemptSummary | undefined;
+  readonly result: QuizResult | null;
+  readonly busy: boolean;
+  readonly active: boolean;
+  readonly onStartMove: () => void;
+  readonly onAnswer: (quiz: Readonly<QuizItem>, answer: Readonly<CourseMoveInput>, chosen: string | null) => void;
 }
 
 function QuizCard({

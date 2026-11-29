@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { OpeningsInstaller } from '../src/openings/install.js';
 import { OpeningService } from '../src/openings/service.js';
 import type { OpeningRelease } from '../src/openings/release.js';
+import type { FetchLike } from '../src/shared/fetch.js';
 
 const createdDirs: string[] = [];
 
@@ -57,9 +58,9 @@ function fixtureRelease(): OpeningRelease {
   };
 }
 
-function fakeFetch(overrides: Readonly<Record<string, string>> = {}): typeof fetch {
-  return vi.fn<typeof fetch>((input) => {
-    const href = input instanceof Request ? input.url : input instanceof URL ? input.href : input;
+function fakeFetch(overrides: Readonly<Record<string, string>> = {}): FetchLike {
+  return vi.fn<FetchLike>((input) => {
+    const href = input;
     const name = href.split('/').at(-1) ?? '';
     const body = overrides[name] ?? FIXTURES.find((file) => file.name === name)?.text;
     if (body === undefined) return Promise.resolve(new Response('missing', { status: 404 }));

@@ -23,15 +23,15 @@ export interface ReviewEngine {
 }
 
 export interface ReviewServiceOptions {
-  store: GameStore;
-  engine: ReviewEngine;
-  storage: GameStorage | null;
-  depth?: number;
+  readonly store: Pick<GameStore, 'get' | 'subscribe'>;
+  readonly engine: ReviewEngine;
+  readonly storage: Pick<GameStorage, 'loadReview' | 'saveReview'> | null;
+  readonly depth?: number;
   /** Opening book source; reviews skip book labels when it is unavailable. */
-  openings?: ReviewBookSource | null;
+  readonly openings?: ReviewBookSource | null;
   /** Start a review when a game finishes in this process. */
-  autoAnalyze?: boolean;
-  log?: (message: string) => void;
+  readonly autoAnalyze?: boolean;
+  readonly log?: (message: string) => void;
 }
 
 /** The subset of OpeningService the review queue needs. */
@@ -68,9 +68,9 @@ function positionFens(initialFen: string, moves: readonly MoveRecord[]): string[
  * broadcasts progress. Engine installation is awaited automatically.
  */
 export class ReviewService {
-  private readonly store: GameStore;
+  private readonly store: Pick<GameStore, 'get' | 'subscribe'>;
   private readonly engine: ReviewEngine;
-  private readonly storage: GameStorage | null;
+  private readonly storage: Pick<GameStorage, 'loadReview' | 'saveReview'> | null;
   private readonly openings: ReviewBookSource | null;
   private readonly depth: number;
   private readonly log: (message: string) => void;

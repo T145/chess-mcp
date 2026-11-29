@@ -1,4 +1,4 @@
-import type { Game, NoteVisibility } from './game.js';
+import type { GameView, NoteVisibility } from './game.js';
 import { formatEval } from './shared/eval.js';
 import { MOVE_QUALITIES } from './shared/protocol.js';
 import type { Color, PublicGame, ReviewState, ReviewSummary } from './shared/protocol.js';
@@ -39,16 +39,16 @@ function legalMovesLine(game: PublicGame): string {
 }
 
 export interface FormatStateOptions {
-  includePgn?: boolean;
+  readonly includePgn?: boolean;
   /**
    * Which move notes the text state may contain: `true` for all, `false` for
    * none, or a colour for that player's notes only. Defaults to none, so a view
    * never leaks reasoning unless the caller opted in.
    */
-  revealNotes?: NoteVisibility;
+  readonly revealNotes?: NoteVisibility;
 }
 
-export function formatState(game: Game, options: FormatStateOptions = {}): string {
+export function formatState(game: GameView, options: FormatStateOptions = {}): string {
   const state = game.toPublic({ revealNotes: options.revealNotes ?? false });
   const lastMove = state.lastMove
     ? `${state.lastMove.san} (${state.lastMove.from}${state.lastMove.to})`

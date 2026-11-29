@@ -7,24 +7,27 @@ import { UciEngine, probeEngine } from './uci.js';
 import type { EngineSession } from './uci.js';
 
 export interface EngineManagerOptions {
-  dataDir: string | null;
-  explicitPath?: string | null;
+  readonly dataDir: string | null;
+  readonly explicitPath?: string | null;
   /** Download the managed Stockfish release when no local engine is found. */
-  autoInstall?: boolean;
+  readonly autoInstall?: boolean;
   /** Analysis depth reported in the UI/API. */
-  depth?: number;
-  platform?: NodeJS.Platform;
-  arch?: string;
-  env?: NodeJS.ProcessEnv;
-  home?: string;
-  log?: (message: string) => void;
-  probe?: (command: string) => Promise<{ name: string } | null>;
-  createSession?: (command: string) => Promise<EngineSession>;
-  installer?: EngineInstaller | null;
+  readonly depth?: number;
+  readonly platform?: NodeJS.Platform;
+  readonly arch?: string;
+  readonly env?: Readonly<Record<string, string | undefined>>;
+  readonly home?: string;
+  readonly log?: (message: string) => void;
+  readonly probe?: (command: string) => Promise<{ readonly name: string } | null>;
+  readonly createSession?: (command: string) => Promise<EngineSession>;
+  readonly installer?: Pick<
+    EngineInstaller,
+    'asset' | 'targetPath' | 'isInstalled' | 'install'
+  > | null;
   /** Called when a managed Stockfish install begins, e.g. to warm theme assets. */
-  onInstallStart?: () => void | Promise<void>;
+  readonly onInstallStart?: () => void | Promise<void>;
   /** Tests pass false and call start() themselves. */
-  autoStart?: boolean;
+  readonly autoStart?: boolean;
 }
 
 function initialState(depth: number): EngineStatus {
@@ -50,7 +53,10 @@ export class EngineManager {
   private readonly candidates: string[];
   private readonly probe: (command: string) => Promise<{ name: string } | null>;
   private readonly createSession: (command: string) => Promise<EngineSession>;
-  private readonly installer: EngineInstaller | null;
+  private readonly installer: Pick<
+    EngineInstaller,
+    'asset' | 'targetPath' | 'isInstalled' | 'install'
+  > | null;
   private readonly onInstallStart: (() => void | Promise<void>) | undefined;
   private readonly log: (message: string) => void;
   private readonly listeners = new Set<(status: Readonly<EngineStatus>) => void>();

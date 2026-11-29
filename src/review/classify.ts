@@ -16,22 +16,22 @@ import {
 import type { PositionEval, RawEngineLine } from '../engine/uci.js';
 
 export interface ReviewInput {
-  gameId: string;
-  initialFen: string;
-  moves: MoveRecord[];
+  readonly gameId: string;
+  readonly initialFen: string;
+  readonly moves: readonly MoveRecord[];
   /** FEN before each move, plus the final position (length moves.length + 1). */
-  fens: string[];
+  readonly fens: readonly string[];
   /** One engine result per FEN. */
-  analyses: PositionEval[];
-  finalStatus: GameStatus;
-  engineName: string;
-  depth: number;
-  durationMs: number;
+  readonly analyses: readonly PositionEval[];
+  readonly finalStatus: GameStatus;
+  readonly engineName: string;
+  readonly depth: number;
+  readonly durationMs: number;
   /** Opening book used to label theory moves; null/absent disables book labels. */
-  book?: OpeningBook | null;
+  readonly book?: OpeningBook | null;
   /** Identity of that book, recorded on the review so stale labels can be refreshed. */
-  bookKey?: string | null;
-  now?: number;
+  readonly bookKey?: string | null;
+  readonly now?: number;
 }
 
 export const REVIEW_THRESHOLDS = {

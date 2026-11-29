@@ -4,8 +4,8 @@ import { normalizeFen, type OpeningBook, type OpeningLine } from '../shared/open
 import type { OpeningInfo } from '../shared/protocol.js';
 
 export interface OpeningSourceText {
-  name: string;
-  text: string;
+  readonly name: string;
+  readonly text: string;
 }
 
 /** `1.` / `1...` tokens, exactly as they appear in the dataset's PGN column. */

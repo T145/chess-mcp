@@ -11,7 +11,9 @@
     "unicorn",
     "oxc"
   ],
-  "jsPlugins": ["oxlint-tailwindcss"],
+  "jsPlugins": [
+    "oxlint-tailwindcss"
+  ],
   "env": {
     "browser": true,
     "node": true,
@@ -26,7 +28,12 @@
     "restriction": "off",
     "nursery": "off"
   },
-  "ignorePatterns": ["dist/**", "node_modules/**", "coverage/**", "*.tgz"],
+  "ignorePatterns": [
+    "dist/**",
+    "node_modules/**",
+    "coverage/**",
+    "*.tgz"
+  ],
   "settings": {
     "react": {
       "version": "19.3.1"
@@ -39,11 +46,19 @@
     "no-console": "error",
     "eslint/max-lines": [
       "error",
-      { "max": 1100, "skipBlankLines": true, "skipComments": true }
+      {
+        "max": 1100,
+        "skipBlankLines": true,
+        "skipComments": true
+      }
     ],
     "eslint/max-lines-per-function": [
       "error",
-      { "max": 700, "skipBlankLines": true, "skipComments": true }
+      {
+        "max": 700,
+        "skipBlankLines": true,
+        "skipComments": true
+      }
     ],
     "eqeqeq": "error",
     "no-var": "error",
@@ -72,46 +87,20 @@
         "allow": [
           "AnchorHTMLAttributes",
           "AppOptions",
-          "BoardProps",
           "ChildProcessWithoutNullStreams",
-          "Client",
-          "DataDirOptions",
-          "DialogProps",
-          "EngineManagerOptions",
-          "FormatStateOptions",
+          "CSSProperties",
           "Game",
-          "GameInit",
-          "GameSnapshot",
           "IconProps",
           "IncomingMessage",
-          "LiveState",
           "LinkProps",
-          "MoveListProps",
           "MutableCourseProgress",
-          "OpeningRelease",
-          "OpeningServiceOptions",
-          "OpeningSourceText",
-          "OpeningsInstallerOptions",
-          "PieceImageProps",
           "PointerEvent",
-          "PositionEval",
-          "ProgressFile",
-          "QuizCardProps",
-          "RawEngineLine",
-          "ReplayedLine",
+          "ReactNode",
           "Request",
           "RequestInit",
           "Response",
-          "ReviewInput",
-          "ReviewServiceOptions",
-          "SidebarLinkProps",
           "SubmitEvent",
-          "ToolResult",
-          { "from": "file", "name": "ToolResult", "path": "./test/mcp.test.ts" },
-          { "from": "file", "name": "ToolResult", "path": "./test/courseMcp.test.ts" },
-          "WaitResult",
           "WebSocketOptions",
-          "WebSocketServer",
           "ZodType"
         ]
       }
@@ -129,7 +118,14 @@
     "import/no-cycle": "error",
     "import/max-dependencies": "off",
     "import/no-duplicates": "error",
-    "import/no-unassigned-import": ["error", { "allow": ["**/*.css"] }],
+    "import/no-unassigned-import": [
+      "error",
+      {
+        "allow": [
+          "**/*.css"
+        ]
+      }
+    ],
     "unicorn/prefer-node-protocol": "error",
     "promise/param-names": "error",
     "react/self-closing-comp": "error",
@@ -142,39 +138,24 @@
     "tailwindcss/enforce-canonical": "error",
     "tailwindcss/no-conflicting-classes": "error",
     "tailwindcss/no-unnecessary-arbitrary-value": "error",
-    "tailwindcss/no-unknown-classes": [
-      "error",
-      {
-        "allowlist": [
-          "board-shell",
-          "btn",
-          "btn-danger",
-          "btn-ghost",
-          "btn-primary",
-          "btn-secondary",
-          "chip",
-          "chip-llm",
-          "chip-open",
-          "dialog-panel",
-          "dialog-panel-scroll",
-          "fade-up",
-          "input",
-          "live-dot",
-          "panel",
-          "scroll-thin"
-        ]
-      }
-    ]
+    "tailwindcss/no-unknown-classes": "error",
+    "typescript/prefer-readonly": "error"
   },
   "overrides": [
     {
-      "files": ["src/**/*.ts", "test/**/*.ts", "scripts/**/*.ts"],
+      "files": [
+        "src/**/*.ts",
+        "test/**/*.ts",
+        "scripts/**/*.ts"
+      ],
       "rules": {
         "no-console": "off"
       }
     },
     {
-      "files": ["test/**/*.ts"],
+      "files": [
+        "test/**/*.ts"
+      ],
       "rules": {
         "typescript/no-non-null-assertion": "off",
         "typescript/no-unsafe-type-assertion": "off",
@@ -184,4 +165,3 @@
     }
   ]
 }
-

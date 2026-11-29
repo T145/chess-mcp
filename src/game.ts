@@ -16,18 +16,18 @@ import type {
 import { remainingMs } from './shared/timeControl.js';
 
 export interface SeatState {
-  kind: SeatKind;
-  name: string;
-  tokenHash?: string;
+  readonly kind: SeatKind;
+  readonly name: string;
+  readonly tokenHash?: string;
 }
 
 export interface GameInit {
-  id: string;
-  seats: Record<Color, SeatState>;
-  fen?: string;
-  now?: number;
+  readonly id: string;
+  readonly seats: Readonly<Record<Color, SeatState>>;
+  readonly fen?: string;
+  readonly now?: number;
   /** Omit for an untimed game. */
-  clock?: ClockConfig | null;
+  readonly clock?: ClockConfig | null;
 }
 
 /**
@@ -35,16 +35,16 @@ export interface GameInit {
  * games keep their seat ownership after a restart. Never send this to clients.
  */
 export interface GameSnapshot {
-  version: 1;
-  id: string;
-  initialFen: string;
-  seats: Record<Color, SeatState>;
-  moves: MoveRecord[];
-  status: GameStatus;
-  drawOffer: Color | null;
-  clock: GameClock | null;
-  createdAt: number;
-  updatedAt: number;
+  readonly version: 1;
+  readonly id: string;
+  readonly initialFen: string;
+  readonly seats: Readonly<Record<Color, SeatState>>;
+  readonly moves: readonly MoveRecord[];
+  readonly status: GameStatus;
+  readonly drawOffer: Color | null;
+  readonly clock: GameClock | null;
+  readonly createdAt: number;
+  readonly updatedAt: number;
 }
 
 /**
@@ -59,7 +59,24 @@ export interface PublicGameOptions {
    * opt in and a new view cannot leak reasoning by accident. Agents pass their
    * own seat while a game runs; everything may be shown once it ends.
    */
-  revealNotes?: NoteVisibility;
+  readonly revealNotes?: NoteVisibility;
+}
+
+/** Read-only contract for game readers; mutating store methods still take Game. */
+export interface GameView {
+  readonly id: string;
+  readonly createdAt: number;
+  readonly initialFen: string;
+  readonly fen: string;
+  readonly turn: Color;
+  readonly moveCount: number;
+  readonly currentStatus: GameStatus;
+  readonly isPlaying: boolean;
+  readonly bothSeatsClaimed: boolean;
+  legalMoves(): readonly string[];
+  boardAscii(): string;
+  toSnapshot(): GameSnapshot;
+  toPublic(options?: Readonly<PublicGameOptions>): PublicGame;
 }
 
 const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
@@ -187,14 +204,14 @@ function statusFromPosition(chess: Readonly<Chess>): GameStatus {
   return { phase: 'playing', winner: null, reason: '' };
 }
 
-export class Game {
+export class Game implements GameView {
   readonly id: string;
   readonly createdAt: number;
   readonly initialFen: string;
   readonly seats: Record<Color, SeatState>;
 
   private readonly chess: Chess;
-  private moves: MoveRecord[] = [];
+  private readonly moves: MoveRecord[] = [];
   private lastMove: MoveRecord | null = null;
   private status: GameStatus;
   private drawOffer: Color | null = null;

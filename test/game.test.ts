@@ -364,9 +364,12 @@ describe('Game clock', () => {
     expect(game.toPublic().clock?.turnStartedAt).toBeNull();
 
     // A stale snapshot from an older server claims the clock was running.
-    const snapshot = game.toSnapshot();
-    if (!snapshot.clock) throw new Error('expected the game to have a clock');
-    snapshot.clock = { ...snapshot.clock, turnStartedAt: 5_000, whiteMs: 590_000 };
+    const base = game.toSnapshot();
+    if (!base.clock) throw new Error('expected the game to have a clock');
+    const snapshot = {
+      ...base,
+      clock: { ...base.clock, turnStartedAt: 5_000, whiteMs: 590_000 }
+    };
 
     const restored = Game.fromSnapshot(snapshot);
 

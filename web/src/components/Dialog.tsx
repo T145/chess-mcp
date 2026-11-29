@@ -3,17 +3,17 @@ import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { CloseIcon } from './Icons';
 
 interface DialogProps {
-  open: boolean;
-  onClose: () => void;
-  title?: string;
-  children: ReactNode;
-  widthClass?: string;
+  readonly open: boolean;
+  readonly onClose: () => void;
+  readonly title?: string;
+  readonly children: ReactNode;
+  readonly widthClass?: string;
   /** Keep the title for screen readers but hide it visually. */
-  hideTitle?: boolean;
+  readonly hideTitle?: boolean;
   /** Render an X close button in the top-right corner. */
-  closeButton?: boolean;
+  readonly closeButton?: boolean;
   /** Keep the modal frame fixed and scroll its contents in place. */
-  scrollable?: boolean;
+  readonly scrollable?: boolean;
 }
 
 export function Dialog({

@@ -2,14 +2,14 @@ import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync
 import path from 'node:path';
 
 import { UserError } from '../errors.js';
-import type { CourseProgress, QuizAttemptSummary } from '../shared/course.js';
+import type { CourseProgress, ProgressView, QuizAttemptSummary } from '../shared/course.js';
 
 const VERSION = 1;
 const SAFE_ID = /^[\w-]{1,64}$/u;
 
 export interface ProgressStoreOptions {
   /** Directory for saved progress. Omit or pass null to keep it in memory only. */
-  dataDir?: string | null;
+  readonly dataDir?: string | null;
 }
 
 export type ProgressEvent = { type: 'progress'; progress: CourseProgress };
@@ -17,9 +17,9 @@ export type ProgressEvent = { type: 'progress'; progress: CourseProgress };
 type Listener = (event: Readonly<ProgressEvent>) => void;
 
 interface ProgressFile {
-  version: 1;
-  courseId: string;
-  learners: Record<string, CourseProgress>;
+  readonly version: 1;
+  readonly courseId: string;
+  readonly learners: Readonly<Record<string, CourseProgress>>;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -124,7 +124,7 @@ export class ProgressStore {
     };
   }
 
-  get(courseId: string, learnerId: string): CourseProgress {
+  get(courseId: string, learnerId: string): ProgressView {
     const id = checkId(courseId, 'courseId');
     const learner = checkId(learnerId, 'learnerId');
     const progress = this.files.get(id)?.learners[learner];
@@ -137,7 +137,7 @@ export class ProgressStore {
     learnerId: string,
     lessonId: string,
     ply: number
-  ): CourseProgress {
+  ): ProgressView {
     const lesson = checkId(lessonId, 'lessonId');
     if (!Number.isInteger(ply) || ply < 1) {
       throw new UserError('ply must be a positive integer.');
@@ -148,7 +148,7 @@ export class ProgressStore {
     });
   }
 
-  recordQuiz(courseId: string, learnerId: string, quizId: string, correct: boolean): CourseProgress {
+  recordQuiz(courseId: string, learnerId: string, quizId: string, correct: boolean): ProgressView {
     const quiz = checkId(quizId, 'quizId');
     return this.update(courseId, learnerId, (progress) => {
       const summary = progress.quiz[quiz] ?? { attempts: 0, correct: 0 };
@@ -176,7 +176,7 @@ export class ProgressStore {
     courseId: string,
     learnerId: string,
     mutate: (progress: MutableCourseProgress) => void
-  ): CourseProgress {
+  ): ProgressView {
     const id = checkId(courseId, 'courseId');
     const learner = checkId(learnerId, 'learnerId');
 
@@ -189,9 +189,12 @@ export class ProgressStore {
       updatedAt: Date.now()
     };
     mutate(next);
-    file.learners[learner] = next;
-    this.files.set(id, file);
-    this.save(file);
+    const nextFile: ProgressFile = {
+      ...file,
+      learners: { ...file.learners, [learner]: next }
+    };
+    this.files.set(id, nextFile);
+    this.save(nextFile);
 
     const result = structuredClone(next);
     this.emit({ type: 'progress', progress: result });

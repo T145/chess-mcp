@@ -15,6 +15,8 @@ import {
 import { open } from 'node:fs/promises';
 import path from 'node:path';
 
+import type { FetchLike } from '../shared/fetch.js';
+
 import {
   ENGINE_RELEASE,
   selectReleaseAsset,
@@ -39,7 +41,7 @@ export interface EngineInstallerOptions {
   dataDir: string;
   platform?: NodeJS.Platform;
   arch?: string;
-  fetchImpl?: typeof fetch;
+  fetchImpl?: FetchLike;
   probe?: (command: string) => Promise<{ name: string } | null>;
   now?: () => number;
   onProgress?: (progress: Readonly<InstallProgress>) => void;
@@ -153,7 +155,7 @@ function acquireLock(lockPath: string, now: () => number): void {
 }
 
 interface DownloadOptions {
-  fetchImpl: typeof fetch;
+  fetchImpl: FetchLike;
   onProgress?: (progress: Readonly<InstallProgress>) => void;
 }
 
@@ -214,7 +216,7 @@ export class EngineInstaller {
   private readonly engineRoot: string;
   private readonly platform: NodeJS.Platform;
   private readonly arch: string;
-  private readonly fetchImpl: typeof fetch;
+  private readonly fetchImpl: FetchLike;
   private readonly probe: (command: string) => Promise<{ name: string } | null>;
   private readonly now: () => number;
   private readonly onProgress: ((progress: Readonly<InstallProgress>) => void) | undefined;

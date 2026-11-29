@@ -152,11 +152,11 @@ export interface AppBundle {
 }
 
 export interface AppOptions {
-  review?: ReviewService | null;
-  themes?: ThemeAssetService | null;
-  openings?: OpeningsRoutes | null;
-  courses?: CourseStore | null;
-  courseProgress?: ProgressStore | null;
+  readonly review?: ReviewService | null;
+  readonly themes?: ThemeAssetService | null;
+  readonly openings?: OpeningsRoutes | null;
+  readonly courses?: CourseStore | null;
+  readonly courseProgress?: ProgressStore | null;
 }
 
 /** The subset of OpeningService the HTTP API needs (easy to fake in tests). */

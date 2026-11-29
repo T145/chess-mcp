@@ -15,23 +15,23 @@ import { MoveBadge } from './MoveBadge';
 
 interface BoardProps {
   /** Live game position; omit when `position` is supplied (course/lesson mode). */
-  game?: PublicGame;
-  orientation: 'white' | 'black';
-  canMove: boolean;
-  onMove: (move: Readonly<MoveInput>) => void;
+  readonly game?: PublicGame;
+  readonly orientation: 'white' | 'black';
+  readonly canMove: boolean;
+  readonly onMove: (move: Readonly<MoveInput>) => void;
   /** Explicit FEN, used by course lessons and quizzes. */
-  position?: string;
+  readonly position?: string;
   /** Review/course mode: highlight this move instead of the game's last move. */
-  lastMove?: MoveRecord | null;
+  readonly lastMove?: MoveRecord | null;
   /** Review mode: draw a green arrow to the engine's recommended move. */
-  bestMove?: { from: string; to: string } | null;
+  readonly bestMove?: { readonly from: string; readonly to: string } | null;
   /** Review mode: Chess.com-style badge and square colours for this move. */
-  moveQuality?: MoveQuality | null;
+  readonly moveQuality?: MoveQuality | null;
   /**
    * The book continuation to point at when the played move left theory. Drawn
    * in the book colour; when both this and `bestMove` are set, this one wins.
    */
-  bookMove?: { from: string; to: string } | null;
+  readonly bookMove?: { readonly from: string; readonly to: string } | null;
 }
 
 interface PendingPromotion {

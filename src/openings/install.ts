@@ -9,6 +9,7 @@ import {
   type OpeningSourceFile
 } from './release.js';
 import type { OpeningSourceText } from './build.js';
+import type { FetchLike } from '../shared/fetch.js';
 
 const ATTEMPTS = 3;
 const TIMEOUT_MS = 60_000;
@@ -21,13 +22,13 @@ export interface OpeningsProgress {
 }
 
 export interface OpeningsInstallerOptions {
-  dataDir: string;
+  readonly dataDir: string;
   /** Tests pin a fixture release instead of the real upstream dataset. */
-  release?: OpeningRelease;
-  fetchImpl?: typeof fetch;
-  log?: (message: string) => void;
-  onProgress?: (progress: Readonly<OpeningsProgress>) => void;
-  now?: () => number;
+  readonly release?: OpeningRelease;
+  readonly fetchImpl?: FetchLike;
+  readonly log?: (message: string) => void;
+  readonly onProgress?: (progress: Readonly<OpeningsProgress>) => void;
+  readonly now?: () => number;
 }
 
 function sha256(bytes: Readonly<Buffer>): string {
@@ -47,7 +48,7 @@ export class OpeningsInstaller {
   readonly cachePath: string;
   readonly manifestPath: string;
 
-  private readonly fetchImpl: typeof fetch;
+  private readonly fetchImpl: FetchLike;
   private readonly log: (message: string) => void;
   private readonly onProgress: ((progress: Readonly<OpeningsProgress>) => void) | undefined;
   private readonly now: () => number;

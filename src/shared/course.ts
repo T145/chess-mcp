@@ -135,13 +135,16 @@ export interface QuizAttemptSummary {
 }
 
 /** Per-learner progress. `completed` keys are `${lessonId}:${ply}`. */
-export interface CourseProgress {
+export interface ProgressView {
   readonly courseId: string;
   readonly learnerId: string;
   readonly completed: readonly string[];
   readonly quiz: Readonly<Record<string, QuizAttemptSummary>>;
   readonly updatedAt: number;
 }
+
+/** Public read model; mutation happens on an internal MutableCourseProgress. */
+export type CourseProgress = ProgressView;
 
 /** SAN/UCI string, or a from/to object, matching the game API's MoveInput. */
 export type CourseMoveInput =

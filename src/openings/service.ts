@@ -14,16 +14,17 @@ import {
   type OpeningLine
 } from '../shared/openings.js';
 import type { OpeningSource, OpeningStatus } from '../shared/protocol.js';
+import type { FetchLike } from '../shared/fetch.js';
 import { buildOpeningBook, buildOpeningCatalog } from './build.js';
 import { OpeningsInstaller } from './install.js';
 
 export interface OpeningServiceOptions {
-  dataDir: string;
+  readonly dataDir: string;
   /** False when the user disabled automatic downloads. */
-  enabled?: boolean;
-  fetchImpl?: typeof fetch;
-  installer?: OpeningsInstaller;
-  log?: (message: string) => void;
+  readonly enabled?: boolean;
+  readonly fetchImpl?: FetchLike;
+  readonly installer?: OpeningsInstaller;
+  readonly log?: (message: string) => void;
 }
 
 /**

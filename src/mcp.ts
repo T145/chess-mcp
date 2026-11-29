@@ -4,7 +4,7 @@ import * as z from 'zod/v4';
 import { UserError } from './errors.js';
 import { formatGameLine, formatReviewState, formatState, formatTokenNotice } from './format.js';
 import type { Game, NoteVisibility } from './game.js';
-import type { ReviewService } from './review/service.js';
+import type { ReviewRoutes } from './review/service.js';
 import type { Color, ClockConfig } from './shared/protocol.js';
 import { findTimeControlPreset, timeControlIds, toClockConfig } from './shared/timeControl.js';
 import type { GameStore } from './store.js';
@@ -121,7 +121,7 @@ function waitForMove(
   });
 }
 
-export function createMcpServer(store: Readonly<GameStore>, review: Readonly<ReviewService> | null = null): McpServer {
+export function createMcpServer(store: Readonly<GameStore>, review: ReviewRoutes | null = null): McpServer {
   const server = new McpServer({
     name: 'chess-mcp',
     version: '0.1.0'

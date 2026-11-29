@@ -389,3 +389,8 @@ export class ReviewService {
   }
 }
 
+
+export type ReviewRoutes = Pick<
+  ReviewService,
+  'start' | 'waitForCompletion' | 'state' | 'engineStatus' | 'retryEngineInstall' | 'subscribe' | 'subscribeEngine'
+>;

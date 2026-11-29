@@ -257,3 +257,8 @@ export class CourseStore {
     }
   }
 }
+
+export type CourseRoutes = Pick<
+  CourseStore,
+  'list' | 'get' | 'opening' | 'create' | 'addLesson' | 'addQuiz' | 'publish' | 'setHistory' | 'delete' | 'subscribe'
+>;

@@ -7,24 +7,25 @@ import type { Express, NextFunction, Request, Response } from 'express';
 import * as z from 'zod/v4';
 
 import { createCourseMcpServer } from '../courseMcp.js';
-import type { ProgressStore } from '../courses/progress.js';
+import type { ProgressRoutes } from '../courses/progress.js';
 import { evaluateQuiz, evaluateStep } from '../courses/session.js';
-import type { CourseStore } from '../courses/store.js';
+import type { CourseRoutes } from '../courses/store.js';
 import { UserError } from '../errors.js';
 import { createMcpServer } from '../mcp.js';
-import type { ReviewService } from '../review/service.js';
+import type { ReviewRoutes } from '../review/service.js';
 import type {
   CourseMoveInput,
   CreateCourseRequest,
   PublishCourseRequest,
+  ProgressView,
   QuizAnswerRequest,
   StepAttemptRequest
 } from '../shared/course.js';
-import type { OpeningLine } from '../shared/openings.js';
 import { openingSide } from '../shared/openings.js';
+import type { OpeningLine } from '../shared/openings.js';
 import { baseThemeCatalog } from '../shared/themes.js';
 import { firstNonEmpty } from '../shared/text.js';
-import type { ThemeAssetService } from '../themes/service.js';
+import type { ThemeRoutes } from '../themes/service.js';
 import type {
   Color,
   CreateGameRequest,
@@ -152,11 +153,11 @@ export interface AppBundle {
 }
 
 export interface AppOptions {
-  readonly review?: ReviewService | null;
-  readonly themes?: ThemeAssetService | null;
+  readonly review?: ReviewRoutes | null;
+  readonly themes?: ThemeRoutes | null;
   readonly openings?: OpeningsRoutes | null;
-  readonly courses?: CourseStore | null;
-  readonly courseProgress?: ProgressStore | null;
+  readonly courses?: CourseRoutes | null;
+  readonly courseProgress?: ProgressRoutes | null;
 }
 
 /** The subset of OpeningService the HTTP API needs (easy to fake in tests). */
@@ -299,7 +300,7 @@ export function createApp(store: Readonly<GameStore>, options: AppOptions = {}):
       return;
     }
 
-    const progress: Record<string, ReturnType<ProgressStore['get']>> = {};
+    const progress: Record<string, ProgressView> = {};
     for (const course of all) {
       const entry = courseProgress.get(course.id, learnerId);
       if (entry.updatedAt > 0 || entry.completed.length > 0 || Object.keys(entry.quiz).length > 0) {

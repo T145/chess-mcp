@@ -1,7 +1,7 @@
 import { McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod/v4';
 
-import type { CourseStore } from './courses/store.js';
+import type { CourseRoutes } from './courses/store.js';
 import { resolveOpening, searchOpenings } from './courses/catalog.js';
 import { courseWarnings } from './courses/validate.js';
 import { UserError } from './errors.js';
@@ -162,7 +162,7 @@ function requireCatalog(openings: OpeningCatalogSource | null): OpeningLine[] {
  * cannot consult local lesson material mid-game.
  */
 export function createCourseMcpServer(
-  courses: CourseStore,
+  courses: CourseRoutes,
   openings: OpeningCatalogSource | null = null
 ): McpServer {
   const server = new McpServer({

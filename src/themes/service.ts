@@ -217,3 +217,5 @@ export class ThemeAssetService {
     }
   }
 }
+
+export type ThemeRoutes = Pick<ThemeAssetService, 'catalog' | 'assetFile'>;

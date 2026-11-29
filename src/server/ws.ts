@@ -3,9 +3,9 @@ import type { IncomingMessage, Server } from 'node:http';
 import { WebSocket, WebSocketServer } from 'ws';
 
 import type { WsServerMessage } from '../shared/protocol.js';
-import type { ReviewService } from '../review/service.js';
-import type { ProgressStore } from '../courses/progress.js';
-import type { CourseStore } from '../courses/store.js';
+import type { ReviewRoutes } from '../review/service.js';
+import type { ProgressRoutes } from '../courses/progress.js';
+import type { CourseRoutes } from '../courses/store.js';
 import type { GameStore, StoreEvent } from '../store.js';
 
 const ALLOWED_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
@@ -43,9 +43,9 @@ function broadcast(clients: Iterable<WebSocket>, message: Readonly<WsServerMessa
 
 export interface WebSocketOptions {
   readonly allowViteHmr?: boolean;
-  readonly review?: ReviewService | null;
-  readonly courses?: CourseStore | null;
-  readonly courseProgress?: ProgressStore | null;
+  readonly review?: ReviewRoutes | null;
+  readonly courses?: CourseRoutes | null;
+  readonly courseProgress?: ProgressRoutes | null;
 }
 
 export function attachWebSocket(

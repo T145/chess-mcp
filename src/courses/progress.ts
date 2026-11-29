@@ -252,3 +252,8 @@ export class ProgressStore {
     }
   }
 }
+
+export type ProgressRoutes = Pick<
+  ProgressStore,
+  'get' | 'recordStep' | 'recordQuiz' | 'remove' | 'subscribe'
+>;

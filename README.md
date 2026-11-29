@@ -225,7 +225,7 @@ the web app on `http://127.0.0.1:<port>`, sharing one `GameStore`:
   "mcpServers": {
     "chess": {
       "command": "npx",
-      "args": ["-y", "@t145/chess-mcp@0.1.0", "--stdio"]
+      "args": ["-y", "@t145/chess-mcp@1.0.0", "--stdio"]
     }
   }
 }
@@ -625,6 +625,7 @@ src/
   index.ts            CLI, HTTP server, engine/review wiring, static serving
   mcp.ts              MCP tool registration (including review_game)
   stdio.ts            Same game tools over stdin/stdout for npx-style clients
+  version.ts          Package version constant reported as the MCP server info
   openBrowser.ts      Platform launcher for the lobby URL
   game.ts             chess.js wrapper: moves, status, draw/resign, PGN, ASCII board
   database.ts         SQLite connection, pragmas, schema migrations
@@ -710,7 +711,7 @@ applies safe fixes on request. Changes are checked by
 
 The repository ships with:
 
-- Oxlint with type-aware rules: **0 warnings, 0 errors** across 115 files and
+- Oxlint with type-aware rules: **0 warnings, 0 errors** across 116 files and
   409 rules.
 - TypeScript: server, web, and test configs all clean.
 - Rules tests: Fool's mate, castling, en passant, promotion, draws,
@@ -794,7 +795,7 @@ necessary, not sufficient, for an entry at `github.com/mcp`.
 | `server.json` | Registry metadata: name `io.github.T145/chess-mcp` plus two npm package entries — `stdio` (`--stdio`) and `streamable-http` (`--port`) |
 | `package.json` → `mcpName` | Ownership proof, must equal the `server.json` name exactly |
 | `package.json` → `repository` | Ties the record to `https://github.com/T145/chess-mcp` for the GitHub card |
-| `scripts/set-version.ts` | Keeps `package.json` and `server.json` on the release tag's version (`pnpm registry:version <semver>`) |
+| `scripts/set-version.ts` | Keeps `package.json`, `server.json`, and `src/version.ts` on the release tag's version (`pnpm registry:version <semver>`) |
 | `.github/workflows/publish-mcp.yml` | Tag-driven publish of the npm package and the registry record |
 
 Installed from a registry, the **stdio** entry is the zero-setup path: the host
@@ -819,7 +820,8 @@ Two rules drive the naming:
 ### Publish once by hand (bootstrap)
 
 Trusted publishing is configured on a package that already exists, so the very
-first version is published from your machine:
+first version (1.0.0 here) is published from your machine; the first CI release
+after that is a new version, for example 1.0.1:
 
 ```bash
 # 1. Build and publish the package (prepublishOnly runs the build again)
@@ -881,11 +883,12 @@ public package, provenance attestations are attached automatically — no
 The workflow does all of the above:
 
 ```bash
-git tag v0.1.1
-git push origin v0.1.1
+git tag v1.0.1
+git push origin v1.0.1
 ```
 
-It runs `pnpm run validate`, syncs both version fields from the tag, publishes
+It runs `pnpm run validate`, syncs the version in `package.json`, `server.json`,
+and `src/version.ts` from the tag, publishes
 with npm trusted publishing, verifies the pinned `mcp-publisher` release with
 cosign, authenticates to the registry with GitHub OIDC, and publishes
 `server.json`. A published version is immutable, so a corrected `server.json`

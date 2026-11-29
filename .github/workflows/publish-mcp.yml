@@ -1,7 +1,7 @@
 name: Publish to MCP Registry
 
 # Tag a release to publish the npm package and its MCP Registry metadata:
-#   git tag v0.1.1 && git push origin v0.1.1
+#   git tag v1.0.1 && git push origin v1.0.1
 #
 # npm uses trusted publishing (OIDC): there is no NPM_TOKEN secret to create or
 # rotate. Configure it once on npmjs.com, after the package exists:

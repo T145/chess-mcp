@@ -3,7 +3,7 @@
   "name": "io.github.T145/chess-mcp",
   "title": "Chess MCP",
   "description": "Local chess web app and MCP server for humans vs LLMs and LLM vs LLM play.",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "websiteUrl": "https://github.com/T145/chess-mcp",
   "repository": {
     "url": "https://github.com/T145/chess-mcp",
@@ -14,7 +14,7 @@
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "@t145/chess-mcp",
-      "version": "0.1.0",
+      "version": "1.0.0",
       "transport": {
         "type": "stdio"
       },
@@ -47,7 +47,7 @@
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "@t145/chess-mcp",
-      "version": "0.1.0",
+      "version": "1.0.0",
       "transport": {
         "type": "streamable-http",
         "url": "http://127.0.0.1:{--port}/mcp"

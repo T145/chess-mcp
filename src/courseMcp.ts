@@ -8,6 +8,7 @@ import { UserError } from './errors.js';
 import type { Course, PublicCourse } from './shared/course.js';
 import { formatSanLine, openingSide, type OpeningLine } from './shared/openings.js';
 import { firstNonEmpty } from './shared/text.js';
+import { VERSION } from './version.js';
 
 /** The sub-set of OpeningService this server needs (easy to fake in tests). */
 export interface OpeningCatalogSource {
@@ -167,7 +168,7 @@ export function createCourseMcpServer(
 ): McpServer {
   const server = new McpServer({
     name: 'chess-mcp-courses',
-    version: '0.1.0'
+    version: VERSION
   });
 
   server.registerTool(

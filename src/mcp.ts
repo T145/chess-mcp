@@ -9,6 +9,7 @@ import type { ReviewRoutes } from './review/service.js';
 import type { Color, ClockConfig, PublicProfile } from './shared/protocol.js';
 import { findTimeControlPreset, timeControlIds, toClockConfig } from './shared/timeControl.js';
 import type { GameStore } from './store.js';
+import { VERSION } from './version.js';
 
 const GAME_ID = z.string().min(1).describe('Game id, for example "3f9c2a1b".');
 const SEAT_TOKEN = z
@@ -150,7 +151,7 @@ export function createMcpServer(
 ): McpServer {
   const server = new McpServer({
     name: 'chess-mcp',
-    version: '0.1.0'
+    version: VERSION
   });
 
   server.registerTool(

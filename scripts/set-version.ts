@@ -1,14 +1,18 @@
 /**
- * Keep package.json and server.json on the same version as the release tag.
+ * Keep package.json, server.json, and src/version.ts on the same version as the
+ * release tag.
  *
  * The MCP Registry rejects a server.json whose npm package version does not
- * exist, so the publishing workflow runs this before `pnpm publish`.
+ * exist, so the publishing workflow runs this before `pnpm publish`. The MCP
+ * server info also reports the version, so the source constant stays in step.
  *
  * Run with `pnpm registry:version <semver>` (or `tsx scripts/set-version.ts`).
  */
 import { readFile, writeFile } from 'node:fs/promises';
 
 const SEMVER = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u;
+const VERSION_FILE = 'src/version.ts';
+const VERSION_CONSTANT = /(export const VERSION = ')[^']*(';)/u;
 const version = process.argv[2];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -50,3 +54,11 @@ await Promise.all(
     console.log(`${file}: ${version}`);
   })
 );
+
+const source = await readFile(VERSION_FILE, 'utf8');
+const updated = source.replace(VERSION_CONSTANT, `$1${version}$2`);
+if (updated === source && !source.includes(`'${version}'`)) {
+  throw new Error(`${VERSION_FILE}: no \`export const VERSION = '...';\` found`);
+}
+await writeFile(VERSION_FILE, updated);
+console.log(`${VERSION_FILE}: ${version}`);

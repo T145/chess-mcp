@@ -101,7 +101,7 @@ function promotionFromUci(value: string | undefined): PieceSymbol | undefined {
 }
 
 function moveFromUci(chess: Readonly<Chess>, uci: string): ReturnType<Chess['move']> | null {
-  const match = /^([a-h][1-8])([a-h][1-8])([qrbn])?$/i.exec(uci);
+  const match = /^([a-h][1-8])([a-h][1-8])([qrbn])?$/ui.exec(uci);
   const from = match?.[1];
   const to = match?.[2];
   if (!from || !to || !isSquare(from) || !isSquare(to)) return null;

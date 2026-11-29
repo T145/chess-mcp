@@ -5,7 +5,7 @@ import { UserError } from '../errors.js';
 import type { CourseProgress, QuizAttemptSummary } from '../shared/course.js';
 
 const VERSION = 1;
-const SAFE_ID = /^[\w-]{1,64}$/;
+const SAFE_ID = /^[\w-]{1,64}$/u;
 
 export interface ProgressStoreOptions {
   /** Directory for saved progress. Omit or pass null to keep it in memory only. */
@@ -119,7 +119,9 @@ export class ProgressStore {
 
   subscribe(listener: Listener): () => void {
     this.listeners.add(listener);
-    return () => this.listeners.delete(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
   }
 
   get(courseId: string, learnerId: string): CourseProgress {

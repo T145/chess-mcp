@@ -4,7 +4,7 @@ import path from 'node:path';
 import type { CourseSnapshot } from '../shared/course.js';
 import { parseCourseSnapshot } from './validate.js';
 
-const SAFE_ID = /^[\w-]{1,64}$/;
+const SAFE_ID = /^[\w-]{1,64}$/u;
 
 /**
  * One JSON file per course under `<dataDir>/courses`. Like {@link GameStorage},

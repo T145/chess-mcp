@@ -36,7 +36,9 @@ function getServerSnapshot(): null {
 }
 
 function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
 }
 
 async function fetchBook(attempt: number): Promise<void> {

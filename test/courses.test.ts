@@ -73,7 +73,7 @@ describe('CourseStore', () => {
       authorName: 'Coach'
     });
     expect(created.course.status).toBe('draft');
-    expect(created.token).toMatch(/^[a-f0-9]+$/);
+    expect(created.token).toMatch(/^[a-f0-9]+$/u);
 
     const added = store.addLesson(created.course.id, created.token, introLesson());
     expect(added.lesson.moves).toEqual(['e4', 'e5', 'Nf3', 'Nc6', 'Bb5']);
@@ -113,19 +113,19 @@ describe('CourseStore', () => {
 
     const badExpected = introLesson();
     badExpected.steps[0] = { ply: 1, prompt: 'Wrong', expected: ['e5'] };
-    expect(() => store.addLesson(id, token, badExpected)).toThrow(/not legal/i);
+    expect(() => store.addLesson(id, token, badExpected)).toThrow(/not legal/ui);
 
     const badMainline = introLesson('bad-mainline');
     badMainline.moves = ['e5'];
-    expect(() => store.addLesson(id, token, badMainline)).toThrow(/not legal/i);
+    expect(() => store.addLesson(id, token, badMainline)).toThrow(/not legal/ui);
 
-    expect(() => store.addLesson(id, 'deadbeef', introLesson())).toThrow(/author token/i);
+    expect(() => store.addLesson(id, 'deadbeef', introLesson())).toThrow(/author token/ui);
 
     store.addLesson(id, token, introLesson());
-    expect(() => store.addLesson(id, token, introLesson())).toThrow(/already exists/i);
+    expect(() => store.addLesson(id, token, introLesson())).toThrow(/already exists/ui);
 
     const orphanQuiz = { ...choiceQuiz(), id: 'orphan', lessonId: 'missing' };
-    expect(() => store.addQuiz(id, token, orphanQuiz)).toThrow(/unknown lesson/i);
+    expect(() => store.addQuiz(id, token, orphanQuiz)).toThrow(/unknown lesson/ui);
 
     expect(() => store.publish(id, token)).not.toThrow();
   });
@@ -138,7 +138,7 @@ describe('CourseStore', () => {
       authorKind: 'llm',
       authorName: 'Coach'
     });
-    expect(() => store.publish(created.course.id, created.token)).toThrow(/at least one lesson/i);
+    expect(() => store.publish(created.course.id, created.token)).toThrow(/at least one lesson/ui);
   });
 
   it('persists courses and keeps the author token valid across restarts', () => {

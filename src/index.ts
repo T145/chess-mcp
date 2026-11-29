@@ -65,7 +65,7 @@ function parseArgs(argv: readonly string[]): CliOptions {
     dev: false,
     port: Number(process.env.PORT ?? 3000),
     dataDir: resolveDataDir(),
-    enginePath: process.env.CHESS_MCP_ENGINE?.trim() || null,
+    enginePath: process.env.CHESS_MCP_ENGINE?.trim() ?? null,
     engineDepth: Number.isInteger(envDepth) ? envDepth : 14,
     engineDownload: process.env.CHESS_MCP_NO_ENGINE_DOWNLOAD !== '1',
     courses: process.env.CHESS_MCP_NO_COURSES !== '1',
@@ -179,7 +179,7 @@ async function main(): Promise<void> {
     courses,
     courseProgress
   });
-  const server = createHttpServer(app);
+  const server = createHttpServer((req, res) => { app(req, res); });
   const wss = attachWebSocket(server, store, {
     allowViteHmr: options.dev,
     review,
@@ -271,7 +271,9 @@ async function main(): Promise<void> {
   process.on('SIGTERM', () => void shutdown('SIGTERM'));
 }
 
-main().catch((error: unknown) => {
+try {
+  await main();
+} catch (error: unknown) {
   console.error(error instanceof Error ? error.message : error);
   process.exitCode = 1;
-});
+}

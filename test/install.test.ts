@@ -52,7 +52,7 @@ describe('EngineInstaller', () => {
       arch: 'x64',
       probe: () => Promise.resolve(null)
     });
-    await expect(installer.install()).rejects.toThrow(/--engine/);
+    await expect(installer.install()).rejects.toThrow(/--engine/u);
   });
 
   it('rejects a download that does not match the pinned size', async () => {
@@ -64,7 +64,7 @@ describe('EngineInstaller', () => {
       fetchImpl: () => Promise.resolve(new Response(new Uint8Array([1, 2, 3])))
     });
 
-    await expect(installer.install()).rejects.toThrow(/incomplete/);
+    await expect(installer.install()).rejects.toThrow(/incomplete/u);
     expect(installer.asset?.file).toBe(`stockfish-linux-x86-64-universal.tar.gz`);
     expect(ENGINE_RELEASE.tag).toBe('sf_19');
   });

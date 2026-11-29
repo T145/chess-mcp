@@ -24,7 +24,7 @@ function playerKey(gameId: string): string {
 
 export function getPlayerName(): string {
   try {
-    return localStorage.getItem(NAME_KEY)?.trim() || 'Player';
+    return localStorage.getItem(NAME_KEY)?.trim() ?? 'Player';
   } catch {
     return 'Player';
   }

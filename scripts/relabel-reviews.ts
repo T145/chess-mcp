@@ -12,7 +12,7 @@ import { GameStorage, resolveDataDir } from '../src/storage.js';
 const override = process.argv
   .find((value) => value.startsWith('--data-dir='))
   ?.slice('--data-dir='.length);
-const dataDir = override ? override : resolveDataDir();
+const dataDir = override ?? resolveDataDir();
 
 const storage = new GameStorage(dataDir);
 const snapshots = storage.load();

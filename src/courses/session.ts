@@ -36,7 +36,7 @@ export function parseCourseMove(chess: Readonly<Chess>, input: Readonly<CourseMo
     const text = input.trim();
     if (!text) throw new UserError('Move is empty.');
 
-    const uci = /^([a-h][1-8])[\s-]?([a-h][1-8])([qrbnQRBN])?$/.exec(text);
+    const uci = /^([a-h][1-8])[\s-]?([a-h][1-8])([qrbnQRBN])?$/u.exec(text);
     if (uci) {
       const from = uci[1];
       const to = uci[2];

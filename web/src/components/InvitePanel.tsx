@@ -123,7 +123,7 @@ export function InvitePanel({ game, onJoin, joining, embedded = false }: Readonl
   }
 }`}</pre>
         <p className="mt-2 text-[11px] leading-4 text-muted">
-          The "type" is required: without it, clients fall back to the legacy SSE transport and
+          The &quot;type&quot; is required: without it, clients fall back to the legacy SSE transport and
           fail to connect.
         </p>
       </details>

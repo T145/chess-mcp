@@ -25,10 +25,10 @@ interface TestServer {
 async function startServer(options: AppOptions = {}): Promise<TestServer> {
   const store = new GameStore();
   const { app, mcpHandler } = createApp(store, options);
-  const server = createServer(app);
+  const server = createServer((req, res) => { app(req, res); });
   const wss = attachWebSocket(server, store);
 
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve); });
   const port = (server.address() as AddressInfo).port;
 
   return {
@@ -38,7 +38,7 @@ async function startServer(options: AppOptions = {}): Promise<TestServer> {
       await closeWebSocketServer(wss);
       await mcpHandler.close();
       server.closeAllConnections();
-      await new Promise<void>((resolve) => server.close(() =>{  resolve(); }));
+      await new Promise<void>((resolve) => { server.close(() => { resolve(); }); });
     }
   };
 }
@@ -137,7 +137,7 @@ describe('HTTP API and WebSocket', () => {
         { move: 'd4', token: joined.body.token }
       );
       expect(badMove.status).toBe(400);
-      expect(badMove.body.error).toMatch(/white's turn/i);
+      expect(badMove.body.error).toMatch(/white's turn/ui);
 
       const missingToken = await post<{ error: string }>(
         server.base,
@@ -145,7 +145,7 @@ describe('HTTP API and WebSocket', () => {
         { move: 'e4' }
       );
       expect(missingToken.status).toBe(400);
-      expect(missingToken.body.error).toMatch(/seat token/i);
+      expect(missingToken.body.error).toMatch(/seat token/ui);
 
       const played = await post<{ game: PublicGame }>(
         server.base,
@@ -242,7 +242,7 @@ describe('HTTP API and WebSocket', () => {
         timeControl: '99+1'
       });
       expect(invalid.status).toBe(400);
-      expect(invalid.body.error).toMatch(/unknown time control/i);
+      expect(invalid.body.error).toMatch(/unknown time control/ui);
     } finally {
       await server.close();
     }
@@ -287,7 +287,7 @@ describe('HTTP API and WebSocket', () => {
         { token: created.body.token }
       );
       expect(afterMove.status).toBe(400);
-      expect(afterMove.body.error).toMatch(/before the first move/i);
+      expect(afterMove.body.error).toMatch(/before the first move/ui);
     } finally {
       await server.close();
     }
@@ -345,7 +345,7 @@ describe('HTTP API and WebSocket', () => {
         {}
       );
       expect(start.status).toBe(503);
-      expect(start.body.error).toMatch(/not enabled/i);
+      expect(start.body.error).toMatch(/not enabled/ui);
     } finally {
       await server.close();
     }

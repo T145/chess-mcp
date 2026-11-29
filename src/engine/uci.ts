@@ -55,7 +55,7 @@ interface ParsedInfo {
 export function parseInfoLine(line: string): ParsedInfo | null {
   if (!line.startsWith('info ')) return null;
 
-  const tokens = line.trim().split(/\s+/);
+  const tokens = line.trim().split(/\s+/u);
   let depth = 0;
   let multipv = 1;
   let pv: string[] = [];
@@ -116,7 +116,7 @@ export function parseInfoLine(line: string): ParsedInfo | null {
 
 /** Parse a `bestmove` line, returning the UCI move or null. */
 export function parseBestMove(line: string): string | null {
-  const match = /^bestmove\s+(\S+)/.exec(line.trim());
+  const match = /^bestmove\s+(\S+)/u.exec(line.trim());
   const move = match?.[1];
   return move && move !== '(none)' ? move : null;
 }
@@ -319,8 +319,8 @@ export class UciEngine implements EngineSession {
 
     if (this.process.exitCode === null) {
       await Promise.race([
-        once(this.process, 'exit').then(() => {}),
-        new Promise<void>((resolve) => setTimeout(resolve, 1_000).unref())
+        once(this.process, 'exit').then(() => true),
+        new Promise<void>((resolve) => { setTimeout(resolve, 1_000).unref(); })
       ]);
     }
     if (this.process.exitCode === null) this.process.kill();

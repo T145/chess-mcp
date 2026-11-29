@@ -23,6 +23,7 @@ import type {
 import type { OpeningLine } from '../shared/openings.js';
 import { openingSide } from '../shared/openings.js';
 import { baseThemeCatalog } from '../shared/themes.js';
+import { firstNonEmpty } from '../shared/text.js';
 import type { ThemeAssetService } from '../themes/service.js';
 import type {
   Color,
@@ -324,7 +325,10 @@ export function createApp(store: Readonly<GameStore>, options: AppOptions = {}):
     const body = parseBody(createCourseSchema, req.body);
     const opening = body.opening ?? null;
     const created = courses.create({
-      title: body.title?.trim() || opening?.name || 'Untitled',
+      title:
+        body.title === undefined
+          ? firstNonEmpty('Untitled', opening?.name)
+          : firstNonEmpty('Untitled', body.title.trim()),
       side: body.side ?? (opening ? openingSide(opening.name, opening.moves) : 'white'),
       opening,
       authorKind: 'human',

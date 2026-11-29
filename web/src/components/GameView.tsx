@@ -65,7 +65,7 @@ function useFitSquare(reserve = 0) {
 
   useLayoutEffect(() => {
     const element = ref.current;
-    if (!element) return;
+    if (!element) return () => {};
     const measure = (width: number, height: number): void => {
       const next = Math.floor(Math.min(Math.max(0, width - reserve), height));
       setSize((current) => (Math.abs(current - next) > 1 ? next : current));
@@ -291,13 +291,13 @@ function GameSession({ game, gameId }: Readonly<{ game: PublicGame; gameId: stri
   // Load a saved review when the finished game page opens, and keep the engine
   // status fresh even if the WebSocket is not available.
   useEffect(() => {
-    if (game.status.phase === 'playing') return;
+    if (game.status.phase === 'playing') return () => {};
     let active = true;
     void api
       .getReview(game.id)
       .then(({ review: loaded }) => {
         if (active) mergeReview(loaded);
-        return;
+        return true;
       })
       .catch(() => {});
     return () => {
@@ -313,13 +313,13 @@ function GameSession({ game, gameId }: Readonly<{ game: PublicGame; gameId: stri
   }, [game.moves.length, openingBook]);
 
   useEffect(() => {
-    if (engine) return;
+    if (engine) return () => {};
     let active = true;
     void api
       .getEngine()
       .then(({ engine: loaded }) => {
         if (active) mergeEngine(loaded);
-        return;
+        return true;
       })
       .catch(() => {});
     return () => {
@@ -333,7 +333,7 @@ function GameSession({ game, gameId }: Readonly<{ game: PublicGame; gameId: stri
   const clockRunning = clock !== null && game.status.phase === 'playing';
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    if (!clockRunning) return;
+    if (!clockRunning) return () => {};
     const timer = window.setInterval(() =>{  setNow(Date.now()); }, 250);
     return () =>{  window.clearInterval(timer); };
   }, [clockRunning]);
@@ -411,7 +411,7 @@ function GameSession({ game, gameId }: Readonly<{ game: PublicGame; gameId: stri
       .startReview(game.id)
       .then(({ review: started }) => {
         mergeReview(started);
-        return;
+        return true;
       })
       .catch((cause: unknown) => {
         setError(cause instanceof Error ? cause.message : String(cause));
@@ -777,7 +777,7 @@ function GameSession({ game, gameId }: Readonly<{ game: PublicGame; gameId: stri
 
             {game.status.phase === 'playing' ? (
               <div className="flex gap-2">
-                {(mySeat || hotseat) && (
+                {(mySeat !== null || hotseat) && (
                   <button
                     type="button"
                     className="btn btn-secondary flex-1 py-1.5 text-xs"

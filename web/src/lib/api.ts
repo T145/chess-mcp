@@ -26,7 +26,8 @@ import type {
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers);
-  if (init?.body && !headers.has('Content-Type')) {
+  const body = init?.body;
+  if (body !== undefined && body !== null && body !== '' && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
 
@@ -47,7 +48,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
   if (!response.ok) {
     const message =
-      data && typeof data === 'object' && 'error' in data
+      data !== null && data !== undefined && typeof data === 'object' && 'error' in data
         ? String(data.error)
         : `Request failed (${response.status})`;
     throw new Error(message);

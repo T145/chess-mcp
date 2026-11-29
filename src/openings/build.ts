@@ -9,7 +9,7 @@ export interface OpeningSourceText {
 }
 
 /** `1.` / `1...` tokens, exactly as they appear in the dataset's PGN column. */
-const MOVE_NUMBER = /\d+\.(?:\.\.)?/g;
+const MOVE_NUMBER = /\d+\.(?:\.\.)?/ug;
 
 /**
  * Turn the five ECO TSVs (`eco\tname\tpgn`) into a position-keyed book.
@@ -33,7 +33,7 @@ export function buildOpeningBook(sources: readonly OpeningSourceText[]): Opening
       const keys: string[] = [];
       let valid = true;
 
-      for (const token of pgn.replaceAll(MOVE_NUMBER, ' ').split(/\s+/)) {
+      for (const token of pgn.replaceAll(MOVE_NUMBER, ' ').split(/\s+/u)) {
         if (token.length === 0) continue;
         try {
           chess.move(token);
@@ -86,7 +86,7 @@ export function buildOpeningCatalog(sources: readonly OpeningSourceText[]): Open
       const moves: string[] = [];
       let valid = true;
 
-      for (const token of pgn.replaceAll(MOVE_NUMBER, ' ').split(/\s+/)) {
+      for (const token of pgn.replaceAll(MOVE_NUMBER, ' ').split(/\s+/u)) {
         if (token.length === 0) continue;
         try {
           moves.push(chess.move(token).san);

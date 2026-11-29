@@ -168,7 +168,7 @@ describe('ReviewService', () => {
       autoAnalyze: false
     });
     const created = store.create({ as: 'none', name: 'Hotseat', kind: 'human' });
-    expect(() => service.start(created.game.id)).toThrow(/still running/i);
+    expect(() => service.start(created.game.id)).toThrow(/still running/ui);
     service.dispose();
     store.dispose();
   });
@@ -190,7 +190,7 @@ describe('ReviewService', () => {
     service.start(created.game.id);
     const state = await service.waitForCompletion(created.game.id, 2_000);
     expect(state.phase).toBe('failed');
-    expect(state.error).toMatch(/unavailable/);
+    expect(state.error).toMatch(/unavailable/u);
 
     service.dispose();
     store.dispose();
@@ -269,7 +269,7 @@ describe('ReviewService', () => {
     await service.waitForCompletion(created.game.id, 2_000);
 
     store.delete(created.game.id);
-    expect(() => service.state(created.game.id)).toThrow(/not found/i);
+    expect(() => service.state(created.game.id)).toThrow(/not found/ui);
 
     service.dispose();
     store.dispose();

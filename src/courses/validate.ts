@@ -38,7 +38,7 @@ const MAX_SAN = 16;
 const MAX_ECO = 8;
 const MAX_NAME = 160;
 
-const ID_PATTERN = /^[\w-]{1,64}$/;
+const ID_PATTERN = /^[\w-]{1,64}$/u;
 
 /** Strip control characters (keeping newlines and tabs) so text renders predictably. */
 function stripControlChars(value: string): string {
@@ -56,7 +56,7 @@ function cleanText(value: unknown, label: string, max: number, required = false)
   if (typeof value !== 'string') {
     throw new UserError(`${label} must be a string.`);
   }
-  const cleaned = stripControlChars(value).replaceAll(/\r\n?/g, '\n').trim().slice(0, max);
+  const cleaned = stripControlChars(value).replaceAll(/\r\n?/ug, '\n').trim().slice(0, max);
   if (required && cleaned.length === 0) {
     throw new UserError(`${label} must not be empty.`);
   }
@@ -314,11 +314,9 @@ function normalizeChoiceQuiz(input: Readonly<Record<string, unknown>>, base: Rea
     if (ids.has(id)) throw new UserError(`quiz.options has a duplicate id "${id}".`);
     ids.add(id);
     const feedback = optionalText(option.feedback, `quiz.options[${index}].feedback`, MAX_TEXT);
-    const cleaned: ChoiceQuizOption = {
-      id,
-      text: cleanText(option.text, `quiz.options[${index}].text`, MAX_OPTION_TEXT, true),
-      ...(feedback === undefined ? {} : { feedback })
-    };
+    const text = cleanText(option.text, `quiz.options[${index}].text`, MAX_OPTION_TEXT, true);
+    const cleaned: ChoiceQuizOption =
+      feedback === undefined ? { id, text } : { id, text, feedback };
     return cleaned;
   });
 

@@ -102,7 +102,7 @@ function parseMoveInput(chess: Readonly<Chess>, input: Readonly<MoveInput>): Mov
   const text = input.trim();
   if (!text) throw new UserError('Move is empty.');
 
-  const uci = /^([a-h][1-8])[\s-]?([a-h][1-8])([qrbnQRBN])?$/.exec(text);
+  const uci = /^([a-h][1-8])[\s-]?([a-h][1-8])([qrbnQRBN])?$/u.exec(text);
   if (uci) {
     const from = uci[1];
     const to = uci[2];
@@ -134,8 +134,8 @@ function cleanNote(note: string | undefined): string | undefined {
   if (!note) return undefined;
   // PGN comments cannot contain braces or newlines, and notes stay short.
   const cleaned = note
-    .replaceAll(/[{}]/g, '')
-    .replaceAll(/\s+/g, ' ')
+    .replaceAll(/[{}]/ug, '')
+    .replaceAll(/\s+/ug, ' ')
     .trim()
     .slice(0, 500);
   return cleaned.length > 0 ? cleaned : undefined;
@@ -528,7 +528,9 @@ export class Game {
    */
   private pgnWithNotes(revealNotes: NoteVisibility): string {
     const pgn = this.chess.pgn();
-    const visible = this.moves.filter((move) => move.note && maySeeNote(move, revealNotes));
+    const visible = this.moves.filter(
+      (move) => move.note !== undefined && move.note !== '' && maySeeNote(move, revealNotes)
+    );
     if (visible.length === 0) return pgn;
 
     const bodyStart = pgn.indexOf('\n\n');

@@ -164,7 +164,7 @@ export class OpeningsInstaller {
         const message = error instanceof Error ? error.message : String(error);
         throw new Error(`Could not download ${file.name}: ${message}`, { cause: error });
       }
-      await new Promise((resolve) => setTimeout(resolve, 300 * attempt));
+      await new Promise((resolve) => { setTimeout(resolve, 300 * attempt); });
       return this.fetchFile(file, attempt + 1);
     }
   }

@@ -90,7 +90,7 @@ describe('course session grading', () => {
 
   it('rejects attempts on plies without a prompt', () => {
     const { store, id } = seededCourse();
-    expect(() => evaluateStep(store.get(id), 'intro', 2, 'e5')).toThrow(/no prompt/i);
+    expect(() => evaluateStep(store.get(id), 'intro', 2, 'e5')).toThrow(/no prompt/ui);
   });
 
   it('grades move and choice quizzes', () => {
@@ -129,7 +129,7 @@ describe('course session grading', () => {
     expect(evaluateQuiz(fallback, 'c4').feedback).toBe(
       'That square does not pressure the knight.'
     );
-    expect(() => evaluateQuiz(choice, 'nope')).toThrow(/not an option/i);
+    expect(() => evaluateQuiz(choice, 'nope')).toThrow(/not an option/ui);
   });
 });
 
@@ -162,7 +162,7 @@ describe('ProgressStore', () => {
 
   it('validates learner ids', () => {
     const progress = new ProgressStore();
-    expect(() => progress.get('course1', 'not a learner!')).toThrow(/learnerId/);
+    expect(() => progress.get('course1', 'not a learner!')).toThrow(/learnerId/u);
     expect(progress.get('course1', 'learner-1').completed).toEqual([]);
   });
 });

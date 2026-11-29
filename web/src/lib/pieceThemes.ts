@@ -43,7 +43,7 @@ const FALLBACK_THEMES = sortThemes(baseThemeCatalog().themes);
 function readStoredId(): string {
   if (typeof window === 'undefined') return DEFAULT_THEME_ID;
   try {
-    return window.localStorage.getItem(STORAGE_KEY)?.trim() || DEFAULT_THEME_ID;
+    return window.localStorage.getItem(STORAGE_KEY)?.trim() ?? DEFAULT_THEME_ID;
   } catch {
     return DEFAULT_THEME_ID;
   }
@@ -201,7 +201,7 @@ export function setPieceTheme(id: string): void {
 if (typeof window !== 'undefined') {
   window.addEventListener('storage', (event) => {
     if (event.key !== STORAGE_KEY) return;
-    const selectedId = event.newValue?.trim() || DEFAULT_THEME_ID;
+    const selectedId = event.newValue?.trim() ?? DEFAULT_THEME_ID;
     if (selectedId === state.selectedId) return;
     state = { ...state, selectedId };
     emit();

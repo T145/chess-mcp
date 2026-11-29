@@ -52,8 +52,8 @@ const LOCK_STALE_MS = 10 * 60_000;
 /** Reject archive entries that could escape the extraction directory. */
 export function isSafeArchivePath(entry: string): boolean {
   if (!entry || entry.startsWith('/') || entry.startsWith('\\')) return false;
-  if (/^[A-Za-z]:/.test(entry)) return false;
-  return !entry.split(/[\\/]/).includes('..');
+  if (/^[A-Za-z]:/u.test(entry)) return false;
+  return !entry.split(/[\\/]/u).includes('..');
 }
 
 function archiveEntries(archivePath: string): string[] {
@@ -62,7 +62,7 @@ function archiveEntries(archivePath: string): string[] {
     throw new Error(`Could not inspect the engine archive: ${result.stderr.trim()}`);
   }
   return result.stdout
-    .split(/\r?\n/)
+    .split(/\r?\n/u)
     .filter((entry) => entry.length > 0);
 }
 
@@ -238,8 +238,8 @@ export class EngineInstaller {
   }
 
   /** True when the managed binary exists and answers a UCI handshake. */
-  async isInstalled(): Promise<{ name: string } | null> {
-    if (!existsSync(this.targetPath)) return null;
+  isInstalled(): Promise<{ name: string } | null> {
+    if (!existsSync(this.targetPath)) return Promise.resolve(null);
     return this.probe(this.targetPath);
   }
 

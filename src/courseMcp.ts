@@ -7,6 +7,7 @@ import { courseWarnings } from './courses/validate.js';
 import { UserError } from './errors.js';
 import type { Course, PublicCourse } from './shared/course.js';
 import { formatSanLine, openingSide, type OpeningLine } from './shared/openings.js';
+import { firstNonEmpty } from './shared/text.js';
 
 /** The sub-set of OpeningService this server needs (easy to fake in tests). */
 export interface OpeningCatalogSource {
@@ -186,14 +187,14 @@ export function createCourseMcpServer(
       }),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true }
     },
-    async ({ query, limit }) => {
+    ({ query, limit }) => {
       const catalog = requireCatalog(openings);
       const matches = searchOpenings(catalog, query, limit);
 
       const text =
         matches.length === 0
           ? `No openings matched "${query ?? ''}". Try a broader name or an ECO code.`
-          : matches.map(describeOpening).join('\n');
+          : matches.map((match) => describeOpening(match)).join('\n');
       return { content: [{ type: 'text', text }] };
     }
   );
@@ -209,7 +210,7 @@ export function createCourseMcpServer(
       }),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true }
     },
-    async ({ opening }) => {
+    ({ opening }) => {
       const line = resolveOpening(requireCatalog(openings), opening);
       return {
         content: [
@@ -259,11 +260,14 @@ export function createCourseMcpServer(
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false }
     },
-    async ({ opening, side, title, description, history, name }) => {
+    ({ opening, side, title, description, history, name }) => {
       const line = opening ? resolveOpening(requireCatalog(openings), opening) : null;
       const resolvedSide = side ?? (line ? openingSide(line.name, line.moves) : 'white');
       const created = courses.create({
-        title: title?.trim() || line?.name || 'Untitled',
+        title:
+          title === undefined
+            ? firstNonEmpty('Untitled', line?.name)
+            : firstNonEmpty('Untitled', title.trim()),
         side: resolvedSide,
         opening: line ? { eco: line.eco, name: line.name, moves: line.moves } : null,
         authorKind: 'llm',
@@ -302,7 +306,7 @@ export function createCourseMcpServer(
       description: 'Course authoring only. List saved courses with status, opening, and counts.',
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true }
     },
-    async () => {
+    () => {
       const all = courses.list();
       const text =
         all.length === 0
@@ -329,7 +333,7 @@ export function createCourseMcpServer(
       inputSchema: z.object({ course_id: COURSE_ID }),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true }
     },
-    async ({ course_id }) => {
+    ({ course_id }) => {
       const course = courses.get(course_id);
       return {
         content: [
@@ -357,7 +361,7 @@ export function createCourseMcpServer(
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false }
     },
-    async ({ course_id, author_token, lesson }) => {
+    ({ course_id, author_token, lesson }) => {
       const added = courses.addLesson(course_id, author_token, lesson);
       return {
         content: [
@@ -392,7 +396,7 @@ export function createCourseMcpServer(
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false }
     },
-    async ({ course_id, author_token, quiz }) => {
+    ({ course_id, author_token, quiz }) => {
       const added = courses.addQuiz(course_id, author_token, quiz);
       return {
         content: [
@@ -420,7 +424,7 @@ export function createCourseMcpServer(
       inputSchema: z.object({ course_id: COURSE_ID, author_token: AUTHOR_TOKEN }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true }
     },
-    async ({ course_id, author_token }) => {
+    ({ course_id, author_token }) => {
       const course = courses.publish(course_id, author_token);
       return {
         content: [
@@ -447,7 +451,7 @@ export function createCourseMcpServer(
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true }
     },
-    async ({ course_id, author_token, history }) => {
+    ({ course_id, author_token, history }) => {
       const course = courses.setHistory(course_id, author_token, history);
       return {
         content: [
@@ -471,7 +475,7 @@ export function createCourseMcpServer(
       inputSchema: z.object({ course_id: COURSE_ID }),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true }
     },
-    async ({ course_id }) => {
+    ({ course_id }) => {
       const course = courses.get(course_id);
       const warnings = courseWarnings(course);
       const text =

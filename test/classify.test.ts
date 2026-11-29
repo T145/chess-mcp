@@ -172,10 +172,11 @@ describe('review classification', () => {
     }
 
     const keys = fens.map((fen) => normalizeFen(fen));
-    const book = new Map<string, { eco: string; name: string } | null>();
-    book.set(keys[1]!, { eco: 'B00', name: "King's Pawn Game" });
-    book.set(keys[2]!, { eco: 'C20', name: 'Open Game' });
-    book.set(keys[3]!, { eco: 'C44', name: "King's Knight Opening" });
+    const book = new Map<string, { eco: string; name: string } | null>([
+      [keys[1]!, { eco: 'B00', name: "King's Pawn Game" }],
+      [keys[2]!, { eco: 'C20', name: 'Open Game' }],
+      [keys[3]!, { eco: 'C44', name: "King's Knight Opening" }]
+    ]);
 
     const review = buildReview({
       gameId: 'bookgame',
@@ -218,6 +219,6 @@ describe('review classification', () => {
         depth: 14,
         durationMs: 0
       })
-    ).toThrow(/does not match/);
+    ).toThrow(/does not match/u);
   });
 });

@@ -119,8 +119,8 @@ describe('ThemeAssetService', () => {
     await service.ensureAll();
 
     const { app, mcpHandler } = createApp(new GameStore(), { themes: service });
-    const server = createServer(app);
-    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const server = createServer((req, res) => { app(req, res); });
+    await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve); });
     const port = (server.address() as AddressInfo).port;
     const base = `http://127.0.0.1:${port}`;
 
@@ -145,7 +145,7 @@ describe('ThemeAssetService', () => {
     } finally {
       await mcpHandler.close();
       server.closeAllConnections();
-      await new Promise<void>((resolve) => server.close(() =>{  resolve(); }));
+      await new Promise<void>((resolve) => { server.close(() => { resolve(); }); });
     }
   });
 });

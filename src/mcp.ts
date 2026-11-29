@@ -151,7 +151,7 @@ export function createMcpServer(store: Readonly<GameStore>, review: Readonly<Rev
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false }
     },
-    async ({ as, name, time_control }) => {
+    ({ as, name, time_control }) => {
       let timeControl: ClockConfig | null = null;
       if (time_control) {
         const preset = findTimeControlPreset(time_control);
@@ -195,7 +195,7 @@ export function createMcpServer(store: Readonly<GameStore>, review: Readonly<Rev
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false }
     },
-    async ({ game_id, seat, name }) => {
+    ({ game_id, seat, name }) => {
       const joined = store.join(game_id, seat, name, 'llm');
       const game = store.get(joined.game.id);
       return {
@@ -222,12 +222,12 @@ export function createMcpServer(store: Readonly<GameStore>, review: Readonly<Rev
       description: 'List active chess games with players, turn, status, and last move.',
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true }
     },
-    async () => {
+    () => {
       const games = store.list();
       const text =
         games.length === 0
           ? 'No active games. Use create_game to start one.'
-          : games.map(formatGameLine).join('\n');
+          : games.map((game) => formatGameLine(game)).join('\n');
       return { content: [{ type: 'text', text }] };
     }
   );
@@ -242,7 +242,7 @@ export function createMcpServer(store: Readonly<GameStore>, review: Readonly<Rev
       inputSchema: z.object({ game_id: GAME_ID, seat_token: SEAT_TOKEN }),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true }
     },
-    async ({ game_id, seat_token }) => {
+    ({ game_id, seat_token }) => {
       const game = store.get(game_id);
       const viewer = viewerSeat(store, game_id, seat_token);
       return {
@@ -277,7 +277,7 @@ export function createMcpServer(store: Readonly<GameStore>, review: Readonly<Rev
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false }
     },
-    async ({ game_id, move, seat_token, note }) => {
+    ({ game_id, move, seat_token, note }) => {
       const updated = store.move(game_id, move, seat_token, note);
       const played = updated.lastMove?.san ?? move;
       const game = store.get(game_id);
@@ -373,7 +373,7 @@ export function createMcpServer(store: Readonly<GameStore>, review: Readonly<Rev
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false }
     },
-    async ({ game_id, action, seat_token, seat }) => {
+    ({ game_id, action, seat_token, seat }) => {
       const viewer = viewerSeat(store, game_id, seat_token, seat);
       store.draw(game_id, action, seat_token, seat);
       const message =
@@ -412,7 +412,7 @@ export function createMcpServer(store: Readonly<GameStore>, review: Readonly<Rev
       }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false }
     },
-    async ({ game_id, seat_token, seat }) => {
+    ({ game_id, seat_token, seat }) => {
       const viewer = viewerSeat(store, game_id, seat_token, seat);
       store.resign(game_id, seat_token, seat);
       const game = store.get(game_id);

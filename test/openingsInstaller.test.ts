@@ -58,12 +58,12 @@ function fixtureRelease(): OpeningRelease {
 }
 
 function fakeFetch(overrides: Readonly<Record<string, string>> = {}): typeof fetch {
-  return vi.fn<typeof fetch>(async (input) => {
+  return vi.fn<typeof fetch>((input) => {
     const href = input instanceof Request ? input.url : input instanceof URL ? input.href : input;
     const name = href.split('/').at(-1) ?? '';
     const body = overrides[name] ?? FIXTURES.find((file) => file.name === name)?.text;
-    if (body === undefined) return new Response('missing', { status: 404 });
-    return new Response(body, { status: 200 });
+    if (body === undefined) return Promise.resolve(new Response('missing', { status: 404 }));
+    return Promise.resolve(new Response(body, { status: 200 }));
   });
 }
 
@@ -106,7 +106,7 @@ describe('openings installer', () => {
       fetchImpl: fakeFetch({ 'a.tsv': 'eco\tname\tpgn\nB00\tTampered\t1. e4\n' })
     });
 
-    await expect(installer.install()).rejects.toThrow(/SHA-256|expected/);
+    await expect(installer.install()).rejects.toThrow(/SHA-256|expected/u);
     expect(installer.isInstalled()).toBe(false);
     expect(readdirSync(installer.directory).some((file) => file.endsWith('.tmp'))).toBe(false);
   });
@@ -133,7 +133,7 @@ describe('opening service', () => {
     const text = service.bookText();
     expect(text?.startsWith('# chess-mcp openings v1\n')).toBe(true);
     const etag = service.etag();
-    expect(etag).toMatch(/^"[0-9a-f]{32}"$/);
+    expect(etag).toMatch(/^"[0-9a-f]{32}"$/u);
 
     const book = await service.waitForBook();
     expect(book?.size).toBe(status.positions);

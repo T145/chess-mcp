@@ -1,5 +1,5 @@
 const LEARNER_KEY = 'chess-mcp:learner-id';
-const LEARNER_ID = /^[\w-]{1,64}$/;
+const LEARNER_ID = /^[\w-]{1,64}$/u;
 
 let cached: string | null = null;
 

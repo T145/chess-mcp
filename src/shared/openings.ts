@@ -47,7 +47,7 @@ export function parseOpeningCatalog(text: string): OpeningLine[] {
     if (line.length === 0 || line.startsWith('#')) continue;
     const [eco, name, san] = line.split('\t');
     if (!eco || !name || !san) continue;
-    const moves = san.split(/\s+/).filter((move) => move.length > 0);
+    const moves = san.split(/\s+/u).filter((move) => move.length > 0);
     if (moves.length === 0) continue;
     lines.push({ eco, name, moves });
   }
@@ -105,7 +105,7 @@ function openingFamily(name: string): string {
       .split(':')[0]
       ?.trim()
       .normalize('NFD')
-      .replaceAll(/[\u0300-\u036F]/g, '')
+      .replaceAll(/[\u0300-\u036F]/ug, '')
       .toLowerCase() ?? ''
   );
 }
@@ -130,10 +130,10 @@ export function openingSide(name: string, moves: readonly string[]): CourseColor
   }
   if (WHITE_FAMILIES.has(family)) return 'white';
   if (BLACK_GAMBIT_FAMILIES.has(family)) return 'black';
-  if (/(^|[^a-z])(defen[cs]e|countergambit|counter-gambit|indian)([^a-z]|$)/.test(family)) {
+  if (/(^|[^a-z])(defen[cs]e|countergambit|counter-gambit|indian)([^a-z]|$)/u.test(family)) {
     return 'black';
   }
-  if (/(^|[^a-z])(opening|attack|gambit|game|system|formation)([^a-z]|$)/.test(family)) {
+  if (/(^|[^a-z])(opening|attack|gambit|game|system|formation)([^a-z]|$)/u.test(family)) {
     return 'white';
   }
   if (moves.length === 0) return 'white';
@@ -161,12 +161,12 @@ export function formatSanLine(
   return tokens.join(' ');
 }
 
-const FEN_PLACEMENT = /^[1-8pnbrqkPNBRQK/]+$/i;
+const FEN_PLACEMENT = /^[1-8pnbrqkPNBRQK/]+$/ui;
 const STANDARD_START = normalizeFen(DEFAULT_POSITION);
 
 /** Reduce a FEN to its position key, or null when it is not a usable FEN. */
 export function normalizeFen(fen: string): string | null {
-  const parts = fen.trim().split(/\s+/);
+  const parts = fen.trim().split(/\s+/u);
   const [placement, turn, castling, enPassant] = parts;
   if (!placement || !turn || !castling || !enPassant) return null;
   if (!FEN_PLACEMENT.test(placement)) return null;

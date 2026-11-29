@@ -48,7 +48,7 @@ describe('Game rules', () => {
       winner: 'black',
       reason: 'checkmate'
     });
-    expect(() => game.applyMove('Kf2')).toThrow(/game is over/i);
+    expect(() => game.applyMove('Kf2')).toThrow(/game is over/ui);
   });
 
   it('accepts UCI notation and normalizes to SAN', () => {
@@ -63,8 +63,8 @@ describe('Game rules', () => {
 
   it('rejects illegal moves with legal options', () => {
     const game = makeGame();
-    expect(() => game.applyMove('e5')).toThrow(/Illegal move/);
-    expect(() => game.applyMove('e5')).toThrow(/Legal moves:/);
+    expect(() => game.applyMove('e5')).toThrow(/Illegal move/u);
+    expect(() => game.applyMove('e5')).toThrow(/Legal moves:/u);
     expect(game.moveCount).toBe(0);
   });
 
@@ -94,7 +94,7 @@ describe('Game rules', () => {
     const move = game.applyMove('a8=Q');
 
     expect(move.promotion).toBe('q');
-    expect(game.toPublic().fen).toMatch(/^Q7/);
+    expect(game.toPublic().fen).toMatch(/^Q7/u);
   });
 
   it('detects insufficient material on an empty board', () => {
@@ -157,7 +157,7 @@ describe('Game rules', () => {
     expect(game.toPublic().pgn).toContain('[Black "White Player"]');
 
     game.applyMove('e4');
-    expect(() =>{  game.swapSeats(); }).toThrow(/before the first move/i);
+    expect(() =>{  game.swapSeats(); }).toThrow(/before the first move/ui);
   });
 
   it('leaves the PGN result open while the game is running', () => {
@@ -165,7 +165,7 @@ describe('Game rules', () => {
     game.applyMove('e4');
 
     expect(game.toPublic().pgn).toContain('[Result "*"]');
-    expect(game.toPublic().pgn.trimEnd()).toMatch(/\*$/);
+    expect(game.toPublic().pgn.trimEnd()).toMatch(/\*$/u);
   });
 
   it('writes the PGN result when checkmate ends the game', () => {
@@ -175,7 +175,7 @@ describe('Game rules', () => {
     }
 
     expect(game.toPublic().pgn).toContain('[Result "0-1"]');
-    expect(game.toPublic().pgn.trimEnd()).toMatch(/0-1$/);
+    expect(game.toPublic().pgn.trimEnd()).toMatch(/0-1$/u);
   });
 
   it('writes the PGN result when a player resigns', () => {
@@ -184,7 +184,7 @@ describe('Game rules', () => {
     game.resign('black');
 
     expect(game.toPublic().pgn).toContain('[Result "1-0"]');
-    expect(game.toPublic().pgn.trimEnd()).toMatch(/1-0$/);
+    expect(game.toPublic().pgn.trimEnd()).toMatch(/1-0$/u);
   });
 
   it('writes the PGN result when a draw is agreed', () => {
@@ -195,7 +195,7 @@ describe('Game rules', () => {
     game.acceptDraw('black');
 
     expect(game.toPublic().pgn).toContain('[Result "1/2-1/2"]');
-    expect(game.toPublic().pgn.trimEnd()).toMatch(/1\/2-1\/2$/);
+    expect(game.toPublic().pgn.trimEnd()).toMatch(/1\/2-1\/2$/u);
   });
 
   it('keeps the PGN result across a snapshot round trip', () => {
@@ -207,7 +207,7 @@ describe('Game rules', () => {
 
     expect(restored.currentStatus).toEqual(game.currentStatus);
     expect(restored.toPublic().pgn).toContain('[Result "0-1"]');
-    expect(restored.toPublic().pgn.trimEnd()).toMatch(/0-1$/);
+    expect(restored.toPublic().pgn.trimEnd()).toMatch(/0-1$/u);
   });
 });
 
@@ -246,7 +246,7 @@ describe('Game clock', () => {
     const game = timedGame({ baseMs: 10_000, incrementMs: 0 }, 0);
 
     expect(game.settleClock(9_999)).toBe(false);
-    expect(() => game.applyMove('e4', 10_000)).toThrow(/game is over/i);
+    expect(() => game.applyMove('e4', 10_000)).toThrow(/game is over/ui);
 
     expect(game.currentStatus).toEqual({
       phase: 'timeout',

@@ -64,7 +64,7 @@ describe('release selection', () => {
       'stockfish-linux-arm64-universal.tar.gz'
     );
     expect(selectReleaseAsset('freebsd', 'x64')).toBeNull();
-    expect(unsupportedPlatformMessage('freebsd', 'x64')).toMatch(/--engine/);
+    expect(unsupportedPlatformMessage('freebsd', 'x64')).toMatch(/--engine/u);
   });
 
   it('uses the pinned release URL and digest', () => {
@@ -72,7 +72,7 @@ describe('release selection', () => {
     expect(asset?.url).toBe(
       `https://github.com/official-stockfish/Stockfish/releases/download/${ENGINE_RELEASE.tag}/${asset?.file}`
     );
-    expect(asset?.sha256).toMatch(/^[a-f0-9]{64}$/);
+    expect(asset?.sha256).toMatch(/^[a-f0-9]{64}$/u);
     expect(asset?.bytes).toBeGreaterThan(1_000_000);
   });
 });

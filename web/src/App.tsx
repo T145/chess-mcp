@@ -32,9 +32,9 @@ export function App() {
     startLive();
   }, []);
 
-  const gameMatch = /^\/game\/([a-f0-9]{8})$/i.exec(pathname);
+  const gameMatch = /^\/game\/([a-f0-9]{8})$/ui.exec(pathname);
   const gameId = gameMatch?.[1] ?? null;
-  const courseMatch = /^\/course\/([a-f0-9]{8})$/i.exec(pathname);
+  const courseMatch = /^\/course\/([a-f0-9]{8})$/ui.exec(pathname);
   const courseId = courseMatch?.[1] ?? null;
   const classroom = pathname === '/classroom';
   const themesPage = pathname === '/themes';

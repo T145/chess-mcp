@@ -44,7 +44,9 @@ function isAsset(file: string, extension: 'svg' | 'png'): boolean {
 }
 
 function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
 }
 
 /**
@@ -168,7 +170,7 @@ export class ThemeAssetService {
     if (this.isComplete(theme)) this.complete.add(theme.id);
   }
 
-  private async fetchAsset(theme: Readonly<RuntimeThemeDefinition>, code: PieceCode): Promise<Buffer> {
+  private fetchAsset(theme: Readonly<RuntimeThemeDefinition>, code: PieceCode): Promise<Buffer> {
     const source = theme.assetSource;
     const url =
       source.type === 'lichess'

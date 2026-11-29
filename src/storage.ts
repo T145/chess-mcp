@@ -20,7 +20,7 @@ import type {
 } from './shared/protocol.js';
 
 const SNAPSHOT_VERSION = 1;
-const SAFE_ID = /^[\w-]{1,64}$/;
+const SAFE_ID = /^[\w-]{1,64}$/u;
 
 export interface DataDirOptions {
   platform?: NodeJS.Platform;

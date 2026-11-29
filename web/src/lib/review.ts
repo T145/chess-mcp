@@ -118,6 +118,6 @@ export function bestMoveArrow(
 
   const from = move.bestMoveUci.slice(0, 2);
   const to = move.bestMoveUci.slice(2, 4);
-  if (!/^[a-h][1-8]$/.test(from) || !/^[a-h][1-8]$/.test(to)) return null;
+  if (!/^[a-h][1-8]$/u.test(from) || !/^[a-h][1-8]$/u.test(to)) return null;
   return { from, to };
 }

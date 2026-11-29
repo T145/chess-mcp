@@ -97,7 +97,9 @@ export class ReviewService {
 
   subscribe(listener: ReviewListener): () => void {
     this.listeners.add(listener);
-    return () => this.listeners.delete(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
   }
 
   subscribeEngine(listener: (status: Readonly<EngineStatus>) => void): () => void {

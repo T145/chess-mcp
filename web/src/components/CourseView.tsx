@@ -307,7 +307,7 @@ function CourseSession({ course }: Readonly<{ course: Course }>) {
   const initialLessonIndex = useMemo(() => {
     if (!initialResume) return 0;
     const index = course.lessons.findIndex((entry) => entry.id === initialResume.lessonId);
-    return index >= 0 ? index : 0;
+    return Math.max(index, 0);
   }, [course.lessons, initialResume]);
   const initialPly = useMemo(() => {
     const entry = course.lessons[initialLessonIndex];
@@ -410,7 +410,7 @@ function CourseSession({ course }: Readonly<{ course: Course }>) {
       .getCourseProgress(course.id, learnerId)
       .then(({ progress: loaded }) => {
         if (active) mergeCourseProgress(loaded);
-        return;
+        return true;
       })
       .catch(() => {});
     return () => {
@@ -426,8 +426,8 @@ function CourseSession({ course }: Readonly<{ course: Course }>) {
 
   // Play the coach's reply automatically until the next prompt.
   useEffect(() => {
-    if (!lesson || activeQuiz) return;
-    if (ply >= lesson.moves.length || stepByPly.has(ply + 1)) return;
+    if (!lesson || activeQuiz) return () => {};
+    if (ply >= lesson.moves.length || stepByPly.has(ply + 1)) return () => {};
     const timer = window.setTimeout(() => {
       setPly((current) => Math.min(current + 1, lesson.moves.length));
     }, COACH_DELAY_MS);
@@ -522,7 +522,7 @@ function CourseSession({ course }: Readonly<{ course: Course }>) {
       .then(() => {
         setCopied(true);
         window.setTimeout(() =>{  setCopied(false); }, 1_600);
-        return;
+        return true;
       })
       .catch(() =>{  setCopied(false); });
   }, [authorPrompt]);
@@ -535,7 +535,7 @@ function CourseSession({ course }: Readonly<{ course: Course }>) {
       .publishCourse(course.id, token)
       .then(({ course: published }) => {
         mergeCourse(published);
-        return;
+        return true;
       })
       .catch((cause: unknown) => {
         setError(cause instanceof Error ? cause.message : String(cause));
@@ -553,7 +553,7 @@ function CourseSession({ course }: Readonly<{ course: Course }>) {
         removeCourse(course.id);
         clearResume(course.id);
         navigate('/classroom');
-        return;
+        return true;
       })
       .catch((cause: unknown) => {
         setError(cause instanceof Error ? cause.message : String(cause));
@@ -889,7 +889,9 @@ function CourseSession({ course }: Readonly<{ course: Course }>) {
                           <p className="text-xs font-bold uppercase tracking-wider">
                             Lesson questions
                           </p>
-                          <div className="mt-2 space-y-2.5">{lessonQuestions.map(quizCard)}</div>
+                          <div className="mt-2 space-y-2.5">
+            {lessonQuestions.map((quiz) => quizCard(quiz))}
+          </div>
                         </div>
                       ) : (
                         <div className="rounded-xl border border-line bg-panel-2 p-3">
@@ -906,7 +908,9 @@ function CourseSession({ course }: Readonly<{ course: Course }>) {
                     {courseReviewQuizzes.length > 0 && (
                       <div>
                         <p className="text-xs font-bold uppercase tracking-wider">Course review</p>
-                        <div className="mt-2 space-y-2.5">{courseReviewQuizzes.map(quizCard)}</div>
+                        <div className="mt-2 space-y-2.5">
+            {courseReviewQuizzes.map((quiz) => quizCard(quiz))}
+          </div>
                       </div>
                     )}
                   </>

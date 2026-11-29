@@ -75,10 +75,10 @@ async function startServer(): Promise<TestServer> {
     courses,
     courseProgress: progress
   });
-  const server = createServer(app);
+  const server = createServer((req, res) => { app(req, res); });
   const wss = attachWebSocket(server, gameStore, { courses, courseProgress: progress });
 
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve); });
   const port = (server.address() as AddressInfo).port;
 
   return {
@@ -91,7 +91,7 @@ async function startServer(): Promise<TestServer> {
       await mcpHandler.close();
       if (courseMcpHandler) await courseMcpHandler.close();
       server.closeAllConnections();
-      await new Promise<void>((resolve) => server.close(() =>{  resolve(); }));
+      await new Promise<void>((resolve) => { server.close(() => { resolve(); }); });
     }
   };
 }
@@ -167,7 +167,7 @@ describe('course HTTP API and WebSocket', () => {
       expect(created.status).toBe(201);
       const courseId = created.body.course.id;
       expect(created.body.course.opening?.name).toBe('Ruy Lopez');
-      expect(created.body.token).toMatch(/^[a-f0-9]+$/);
+      expect(created.body.token).toMatch(/^[a-f0-9]+$/u);
 
       server.courses.addLesson(courseId, created.body.token, lesson());
       server.courses.addQuiz(courseId, created.body.token, quiz());

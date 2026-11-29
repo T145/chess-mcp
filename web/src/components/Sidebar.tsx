@@ -67,7 +67,7 @@ export function Sidebar({
   const compact = collapsed && !mobileOpen;
 
   useEffect(() => {
-    if (!menuOpen) return;
+    if (!menuOpen) return () => {};
     const onPointerDown = (event: PointerEvent): void => {
       const target = event.target;
       if (target instanceof Node && menuRef.current?.contains(target)) return;

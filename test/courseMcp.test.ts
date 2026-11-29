@@ -22,6 +22,7 @@ const OPENINGS: OpeningsRoutes = {
 
 type ToolResult = Awaited<ReturnType<Client['callTool']>>;
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- reads the MCP result
 function textOf(result: ToolResult): string {
   const blocks = result.content as { type: string; text?: string }[];
   return blocks
@@ -31,13 +32,13 @@ function textOf(result: ToolResult): string {
 }
 
 function courseIdFrom(text: string): string {
-  const id = /Created course ([a-f0-9]{8})/.exec(text)?.[1];
+  const id = /Created course ([a-f0-9]{8})/u.exec(text)?.[1];
   if (!id) throw new Error(`No course id in: ${text}`);
   return id;
 }
 
 function tokenFrom(text: string): string {
-  const token = /Author token: ([a-f0-9]+)/.exec(text)?.[1];
+  const token = /Author token: ([a-f0-9]+)/u.exec(text)?.[1];
   if (!token) throw new Error(`No author token in: ${text}`);
   return token;
 }
@@ -80,8 +81,8 @@ async function setup(): Promise<Harness> {
     courses,
     openings: OPENINGS
   });
-  const server = createServer(app);
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const server = createServer((req, res) => { app(req, res); });
+  await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve); });
   const port = (server.address() as AddressInfo).port;
   const base = `http://127.0.0.1:${port}`;
   const clients: Client[] = [];
@@ -99,7 +100,7 @@ async function setup(): Promise<Harness> {
       await mcpHandler.close();
       if (courseMcpHandler) await courseMcpHandler.close();
       server.closeAllConnections();
-      await new Promise<void>((resolve) => server.close(() =>{  resolve(); }));
+      await new Promise<void>((resolve) => { server.close(() => { resolve(); }); });
     }
   };
 }
@@ -260,8 +261,8 @@ describe('course MCP endpoint', () => {
 
   it('returns 503 on /mcp/courses when courses are disabled', async () => {
     const { app, mcpHandler } = createApp(new GameStore());
-    const server = createServer(app);
-    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const server = createServer((req, res) => { app(req, res); });
+    await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve); });
     const port = (server.address() as AddressInfo).port;
     try {
       const response = await fetch(`http://127.0.0.1:${port}/mcp/courses`, {
@@ -270,14 +271,14 @@ describe('course MCP endpoint', () => {
         body: '{}'
       });
       expect(response.status).toBe(503);
-      expect(await response.text()).toMatch(/not enabled/i);
+      expect(await response.text()).toMatch(/not enabled/ui);
 
       const gameResponse = await fetch(`http://127.0.0.1:${port}/api/health`);
       expect(gameResponse.status).toBe(200);
     } finally {
       await mcpHandler.close();
       server.closeAllConnections();
-      await new Promise<void>((resolve) => server.close(() =>{  resolve(); }));
+      await new Promise<void>((resolve) => { server.close(() => { resolve(); }); });
     }
   });
 
@@ -299,7 +300,7 @@ describe('course MCP endpoint', () => {
         }
       });
       expect(rejected.isError).toBe(true);
-      expect(textOf(rejected)).toMatch(/author token/i);
+      expect(textOf(rejected)).toMatch(/author token/ui);
 
       // The game endpoint cannot edit courses either: the tool does not exist.
       await expect(
@@ -307,7 +308,7 @@ describe('course MCP endpoint', () => {
           name: 'add_lesson',
           arguments: { course_id: courseId, author_token: 'deadbeef', lesson: lessonInput() }
         })
-      ).rejects.toThrow(/not found/i);
+      ).rejects.toThrow(/not found/ui);
     } finally {
       await harness.close();
     }

@@ -7,6 +7,7 @@ import { GameStore } from '../src/store.js';
 
 type ToolResult = Awaited<ReturnType<Client['callTool']>>;
 
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- reads the MCP result
 function textOf(result: ToolResult): string {
   const blocks = result.content as { type: string; text?: string }[];
   return blocks
@@ -16,13 +17,13 @@ function textOf(result: ToolResult): string {
 }
 
 function gameIdFrom(text: string): string {
-  const id = /Created game ([a-f0-9]{8})/.exec(text)?.[1];
+  const id = /Created game ([a-f0-9]{8})/u.exec(text)?.[1];
   if (!id) throw new Error(`No game id in: ${text}`);
   return id;
 }
 
 function tokenFrom(text: string): string {
-  const token = /Seat token: ([a-f0-9]+)/.exec(text)?.[1];
+  const token = /Seat token: ([a-f0-9]+)/u.exec(text)?.[1];
   if (!token) throw new Error(`No token in: ${text}`);
   return token;
 }
@@ -33,7 +34,7 @@ interface Harness {
   close: () => Promise<void>;
 }
 
-async function setup(): Promise<Harness> {
+function setup(): Harness {
   const store = new GameStore();
   const handler = createMcpHandler(() => createMcpServer(store));
   const clients: Client[] = [];
@@ -79,7 +80,7 @@ async function createSeatedGame(a: Client, b: Client) {
 
 describe('MCP tools', () => {
   it('creates, joins, and plays moves with seat tokens', async () => {
-    const harness = await setup();
+    const harness = setup();
     try {
       const a = await harness.connect();
       const b = await harness.connect();
@@ -98,21 +99,21 @@ describe('MCP tools', () => {
         arguments: { game_id: gameId, move: 'e5', seat_token: whiteToken }
       });
       expect(outOfTurn.isError).toBe(true);
-      expect(textOf(outOfTurn)).toMatch(/black's turn/i);
+      expect(textOf(outOfTurn)).toMatch(/black's turn/ui);
 
       const illegal = await b.callTool({
         name: 'make_move',
         arguments: { game_id: gameId, move: 'e9', seat_token: blackToken }
       });
       expect(illegal.isError).toBe(true);
-      expect(textOf(illegal)).toMatch(/illegal move/i);
+      expect(textOf(illegal)).toMatch(/illegal move/ui);
     } finally {
       await harness.close();
     }
   });
 
   it('waits for the opponent and returns the updated board', async () => {
-    const harness = await setup();
+    const harness = setup();
     try {
       const a = await harness.connect();
       const b = await harness.connect();
@@ -133,7 +134,7 @@ describe('MCP tools', () => {
         }
       });
 
-      await new Promise((resolve) => setTimeout(resolve, 30));
+      await new Promise((resolve) => { setTimeout(resolve, 30); });
       const blackMove = await b.callTool({
         name: 'make_move',
         arguments: { game_id: gameId, move: 'e5', seat_token: blackToken }
@@ -151,7 +152,7 @@ describe('MCP tools', () => {
   });
 
   it('returns immediately from wait_for_move when it is the caller’s turn', async () => {
-    const harness = await setup();
+    const harness = setup();
     try {
       const a = await harness.connect();
       const b = await harness.connect();
@@ -171,7 +172,7 @@ describe('MCP tools', () => {
   });
 
   it('lists games and returns full game state', async () => {
-    const harness = await setup();
+    const harness = setup();
     try {
       const a = await harness.connect();
       const b = await harness.connect();
@@ -189,14 +190,14 @@ describe('MCP tools', () => {
 
       const missing = await a.callTool({ name: 'get_game', arguments: { game_id: 'deadbeef' } });
       expect(missing.isError).toBe(true);
-      expect(textOf(missing)).toMatch(/not found/i);
+      expect(textOf(missing)).toMatch(/not found/ui);
     } finally {
       await harness.close();
     }
   });
 
   it('negotiates draws and resignations', async () => {
-    const harness = await setup();
+    const harness = setup();
     try {
       const a = await harness.connect();
       const b = await harness.connect();
@@ -226,7 +227,7 @@ describe('MCP tools', () => {
   });
 
   it('keeps move notes private to their author until the game ends', async () => {
-    const harness = await setup();
+    const harness = setup();
     try {
       const a = await harness.connect();
       const b = await harness.connect();
@@ -290,7 +291,7 @@ describe('MCP tools', () => {
   });
 
   it('creates clocked games from a preset and rejects unknown presets', async () => {
-    const harness = await setup();
+    const harness = setup();
     try {
       const a = await harness.connect();
 
@@ -316,14 +317,14 @@ describe('MCP tools', () => {
         arguments: { as: 'white', name: 'Alice', time_control: '99+1' }
       });
       expect(bad.isError).toBe(true);
-      expect(textOf(bad)).toMatch(/unknown time control/i);
+      expect(textOf(bad)).toMatch(/unknown time control/ui);
     } finally {
       await harness.close();
     }
   });
 
   it('shows a hotseat operator all of its own notes', async () => {
-    const harness = await setup();
+    const harness = setup();
     try {
       const a = await harness.connect();
       const created = await a.callTool({
@@ -353,7 +354,7 @@ describe('MCP tools', () => {
   });
 
   it('supports open hotseat games without tokens', async () => {
-    const harness = await setup();
+    const harness = setup();
     try {
       const a = await harness.connect();
       const created = await a.callTool({

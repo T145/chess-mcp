@@ -143,5 +143,9 @@ export function attachWebSocket(
 
 export function closeWebSocketServer(wss: WebSocketServer): Promise<void> {
   for (const client of wss.clients) client.terminate();
-  return new Promise((resolve) =>{  wss.close(() => resolve()); });
+  return new Promise((resolve) => {
+    wss.close(() => {
+      resolve();
+    });
+  });
 }

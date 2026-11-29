@@ -209,7 +209,7 @@ export function startLive(): void {
     .listGames()
     .then(({ games }) => {
       if (!state.loaded) setState({ ...state, games: toMap(games), loaded: true });
-      return;
+      return true;
     })
     .catch(() => {
       if (!state.loaded) setState({ ...state, loaded: true });
@@ -232,7 +232,7 @@ export function startLive(): void {
         coursesLoaded: true,
         progress: nextProgress
       });
-      return;
+      return true;
     })
     .catch(() => {
       if (!state.coursesLoaded) setState({ ...state, coursesLoaded: true });
@@ -242,7 +242,7 @@ export function startLive(): void {
     .getEngine()
     .then(({ engine }) => {
       setState({ ...state, engine });
-      return;
+      return true;
     })
     .catch(() => {});
 }
@@ -296,7 +296,9 @@ export function removeGame(id: string): void {
 export const live = {
   subscribe: (listener: Listener): (() => void) => {
     listeners.add(listener);
-    return () => listeners.delete(listener);
+    return () => {
+      listeners.delete(listener);
+    };
   },
   getSnapshot: (): LiveState => state
 };

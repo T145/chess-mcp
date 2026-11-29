@@ -99,7 +99,9 @@ export class EngineManager {
 
   subscribe(listener: (status: Readonly<EngineStatus>) => void): () => void {
     this.listeners.add(listener);
-    return () => this.listeners.delete(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
   }
 
   /** Begin discovery/downloading. Safe to call repeatedly. */
@@ -151,7 +153,8 @@ export class EngineManager {
       for (const candidate of this.candidates) {
         // oxlint-disable-next-line no-await-in-loop -- probing spawns processes; do it one at a time
         const probed = await this.probe(candidate);
-        if (probed) return this.activate(candidate, probed.name, false);
+        // oxlint-disable-next-line no-await-in-loop -- candidates are probed one at a time
+        if (probed) return await this.activate(candidate, probed.name, false);
       }
 
       if (this.installer) {

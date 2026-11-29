@@ -49,7 +49,7 @@ interface Point {
   y: number;
 }
 
-const SQUARE_NAME = /^[a-h][1-8]$/;
+const SQUARE_NAME = /^[a-h][1-8]$/u;
 
 function formatPoint(point: Readonly<Point>): string {
   return `${point.x.toFixed(2)},${point.y.toFixed(2)}`;
@@ -62,8 +62,8 @@ function formatPoint(point: Readonly<Point>): string {
  */
 function knightElbow(fromSquare: string, toSquare: string, from: Readonly<Point>, to: Readonly<Point>): Point | null {
   if (!SQUARE_NAME.test(fromSquare) || !SQUARE_NAME.test(toSquare)) return null;
-  const files = Math.abs(fromSquare.charCodeAt(0) - toSquare.charCodeAt(0));
-  const ranks = Math.abs(fromSquare.charCodeAt(1) - toSquare.charCodeAt(1));
+  const files = Math.abs((fromSquare.codePointAt(0) ?? 0) - (toSquare.codePointAt(0) ?? 0));
+  const ranks = Math.abs((fromSquare.codePointAt(1) ?? 0) - (toSquare.codePointAt(1) ?? 0));
   if (!((files === 1 && ranks === 2) || (files === 2 && ranks === 1))) return null;
   return ranks > files ? { x: from.x, y: to.y } : { x: to.x, y: from.y };
 }

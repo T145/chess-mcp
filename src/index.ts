@@ -9,11 +9,13 @@ import type { ViteDevServer } from 'vite';
 import { CourseStore } from './courses/store.js';
 import { ProgressStore } from './courses/progress.js';
 import { EngineManager } from './engine/manager.js';
+import { openInBrowser } from './openBrowser.js';
 import { OpeningService } from './openings/service.js';
 import { ProfileStore } from './profiles/store.js';
 import { ReviewService } from './review/service.js';
 import { createApp } from './server/app.js';
 import { attachWebSocket, closeWebSocketServer } from './server/ws.js';
+import { serveStdioMcp } from './stdio.js';
 import { resolveDataDir } from './storage.js';
 import { GameStore } from './store.js';
 import { ThemeAssetService } from './themes/service.js';
@@ -29,6 +31,10 @@ interface CliOptions {
   engineDownload: boolean;
   /** Serve the separate course-authoring MCP endpoint and course storage. */
   courses: boolean;
+  /** Also serve the game MCP tools over stdin/stdout, for npx-style clients. */
+  stdio: boolean;
+  /** Open the lobby in the default browser; null means "on in stdio mode". */
+  open: boolean | null;
   help: boolean;
 }
 
@@ -37,12 +43,15 @@ function usage(): string {
     'Usage: chess-mcp [options]',
     '',
     'Options:',
-    '  --port <number>  Port to listen on (default: 3000, env: PORT)',
+    '  --port <number>  Port to listen on (default: 6464, env: PORT)',
     '  --data-dir <dir> Directory for saved games, courses, and assets (env: CHESS_MCP_DATA_DIR)',
     '  --engine <path>  Use a local Stockfish binary (env: CHESS_MCP_ENGINE)',
     '  --engine-depth <n>  Analysis depth per position (default: 14)',
     '  --no-engine-download  Never download Stockfish, piece themes, or opening data automatically',
     '  --no-courses     Disable the course-authoring endpoint and course storage',
+    '  --stdio          Also serve the game MCP tools on stdin/stdout (logs move to stderr)',
+    '  --open           Open the lobby in your browser on start (default with --stdio)',
+    '  --no-open        Never open a browser',
     '  --dev            Serve the React app with Vite middleware (no build needed)',
     '  -h, --help       Show this help',
     '',
@@ -53,6 +62,8 @@ function usage(): string {
     'The server always binds to 127.0.0.1. Open the printed URL in a browser.',
     'MCP clients connect to http://127.0.0.1:<port>/mcp (games) and',
     'http://127.0.0.1:<port>/mcp/courses (course authoring).',
+    'With --stdio the same process also speaks MCP on stdin/stdout, so a client',
+    'can launch the app and its MCP server with one command.',
     '',
     'When downloads are enabled, Stockfish, the local-only piece themes, and the',
     'Lichess opening names are fetched into the data directory. Use',
@@ -62,14 +73,17 @@ function usage(): string {
 
 function parseArgs(argv: readonly string[]): CliOptions {
   const envDepth = Number(process.env.CHESS_MCP_ENGINE_DEPTH ?? 14);
+  const envOpen = process.env.CHESS_MCP_OPEN;
   const options: CliOptions = {
     dev: false,
-    port: Number(process.env.PORT ?? 3000),
+    port: Number(process.env.PORT ?? 6464),
     dataDir: resolveDataDir(),
     enginePath: process.env.CHESS_MCP_ENGINE?.trim() ?? null,
     engineDepth: Number.isInteger(envDepth) ? envDepth : 14,
     engineDownload: process.env.CHESS_MCP_NO_ENGINE_DOWNLOAD !== '1',
     courses: process.env.CHESS_MCP_NO_COURSES !== '1',
+    stdio: process.env.CHESS_MCP_STDIO === '1',
+    open: envOpen === '1' ? true : envOpen === '0' ? false : null,
     help: false
   };
 
@@ -116,6 +130,16 @@ function parseArgs(argv: readonly string[]): CliOptions {
       options.engineDownload = false;
     } else if (arg === '--no-courses') {
       options.courses = false;
+    } else if (arg === '--stdio') {
+      options.stdio = true;
+    } else if (arg === '--stdio=true') {
+      options.stdio = true;
+    } else if (arg === '--stdio=false') {
+      options.stdio = false;
+    } else if (arg === '--open' || arg === '--open=true') {
+      options.open = true;
+    } else if (arg === '--no-open' || arg === '--open=false') {
+      options.open = false;
     } else {
       throw new Error(`Unknown option: ${arg}`);
     }
@@ -144,18 +168,24 @@ async function main(): Promise<void> {
 
   const profiles = new ProfileStore({ dataDir: options.dataDir });
   const store = new GameStore({ dataDir: options.dataDir, profiles });
+
+  // stdout is the MCP channel in stdio mode, so every log line goes to stderr.
+  const log: (message: string) => void = options.stdio
+    ? (message) => { console.error(message); }
+    : (message) => { console.log(message); };
+
   const courses = options.courses ? new CourseStore({ dataDir: options.dataDir }) : null;
   const courseProgress = courses ? new ProgressStore({ dataDir: options.dataDir }) : null;
   const themes = new ThemeAssetService({
     dataDir: options.dataDir,
     enabled: options.engineDownload,
-    log: (message) =>{  console.log(message); }
+    log
   });
   if (options.engineDownload) void themes.ensureAll();
   const openings = new OpeningService({
     dataDir: options.dataDir,
     enabled: options.engineDownload,
-    log: (message) =>{  console.log(message); }
+    log
   });
   if (options.engineDownload) void openings.ensure();
   const engine = new EngineManager({
@@ -164,7 +194,7 @@ async function main(): Promise<void> {
     autoInstall: options.engineDownload,
     depth: options.engineDepth,
     onInstallStart: () => themes.ensureAll(),
-    log: (message) =>{  console.log(message); }
+    log
   });
   const review = new ReviewService({
     store,
@@ -172,7 +202,7 @@ async function main(): Promise<void> {
     storage: store.storage,
     depth: options.engineDepth,
     openings,
-    log: (message) =>{  console.log(message); }
+    log
   });
   const { app, mcpHandler, courseMcpHandler } = createApp(store, {
     review,
@@ -190,6 +220,17 @@ async function main(): Promise<void> {
     courseProgress
   });
 
+  // A client that launches the package can speak MCP on stdin/stdout while the
+  // very same process serves the web app, so both share one GameStore.
+  const stdio = options.stdio
+    ? serveStdioMcp({
+        store,
+        review,
+        profiles,
+        onError: (error) => { console.error('MCP stdio error:', error); }
+      })
+    : null;
+
   let vite: ViteDevServer | null = null;
 
   if (options.dev) {
@@ -204,7 +245,8 @@ async function main(): Promise<void> {
     });
     app.use(vite.middlewares);
   } else {
-    const webDist = path.resolve(process.cwd(), 'dist', 'web');
+    // Resolve the SPA next to this module so the npm package works from any cwd.
+    const webDist = path.join(import.meta.dirname, 'web');
     const indexHtml = path.join(webDist, 'index.html');
     if (existsSync(indexHtml)) {
       app.use(express.static(webDist));
@@ -227,6 +269,13 @@ async function main(): Promise<void> {
   }
 
   server.on('error', (error) => {
+    if (options.stdio && 'code' in error && error.code === 'EADDRINUSE') {
+      console.error(
+        `Port ${options.port} is already in use. Stdio mode shares its state with this ` +
+          "process's web app, so stop the other chess-mcp instance or pass --port <number>."
+      );
+      process.exit(1);
+    }
     console.error('Server error:', error);
     process.exitCode = 1;
   });
@@ -234,27 +283,32 @@ async function main(): Promise<void> {
   server.listen(options.port, '127.0.0.1', () => {
     const address = server.address();
     const port = typeof address === 'object' && address ? address.port : options.port;
-    console.log(`Chess MCP is running at http://127.0.0.1:${port}`);
-    console.log(`MCP endpoint: http://127.0.0.1:${port}/mcp (Streamable HTTP)`);
+    log(`Chess MCP is running at http://127.0.0.1:${port}`);
+    log(`MCP endpoint: http://127.0.0.1:${port}/mcp (Streamable HTTP)`);
     if (courseMcpHandler) {
-      console.log(
-        `Course authoring MCP: http://127.0.0.1:${port}/mcp/courses (separate tool list)`
-      );
+      log(`Course authoring MCP: http://127.0.0.1:${port}/mcp/courses (separate tool list)`);
     } else {
-      console.log('Course authoring is disabled (--no-courses).');
+      log('Course authoring is disabled (--no-courses).');
     }
-    console.log(`Saved games, accounts, and courses: ${options.dataDir}`);
-    if (options.dev) console.log('Vite dev middleware is active (HMR enabled).');
+    log(`Saved games, accounts, and courses: ${options.dataDir}`);
+    if (stdio) log('MCP over stdio: ready (logs are written to stderr).');
+    if (options.dev) log('Vite dev middleware is active (HMR enabled).');
+    if (options.open ?? options.stdio) {
+      const url = `http://127.0.0.1:${port}/`;
+      log(`Opening the lobby: ${url}`);
+      openInBrowser(url, log);
+    }
   });
 
   let closing = false;
   const shutdown = async (signal: string): Promise<void> => {
     if (closing) return;
     closing = true;
-    console.log(`\n${signal} received; shutting down...`);
+    log(`\n${signal} received; shutting down...`);
 
     try {
       if (vite) await vite.close();
+      if (stdio) await stdio.close();
       await closeWebSocketServer(wss);
       await mcpHandler.close();
       if (courseMcpHandler) await courseMcpHandler.close();

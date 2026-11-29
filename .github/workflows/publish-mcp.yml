@@ -1,0 +1,95 @@
+name: Publish to MCP Registry
+
+# Tag a release to publish the npm package and its MCP Registry metadata:
+#   git tag v0.1.1 && git push origin v0.1.1
+#
+# npm uses trusted publishing (OIDC): there is no NPM_TOKEN secret to create or
+# rotate. Configure it once on npmjs.com, after the package exists:
+#   Packages -> @t145/chess-mcp -> Settings -> Trusted publishing
+#     provider: GitHub Actions
+#     organization or user: T145
+#     repository: chess-mcp
+#     workflow filename: publish-mcp.yml
+#     allowed actions: also allow "npm publish" (stage publish is on by default)
+# The first successful CI publish must happen within 2 days of creating the
+# configuration, or it expires and has to be recreated.
+#
+# Registry authentication also uses GitHub OIDC; the `name` in server.json must
+# stay under io.github.T145/.
+on:
+  push:
+    tags: ["v*"]
+
+env:
+  MCP_PUBLISHER_VERSION: v1.8.21
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      id-token: write # Required for npm trusted publishing and the registry OIDC login
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11.22.0
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          # No package-manager cache on purpose: npm's trusted-publishing guide
+          # recommends disabling caches for release builds.
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Validate
+        run: pnpm run validate
+
+      - name: Set version from tag
+        run: pnpm registry:version "${GITHUB_REF_NAME#v}"
+
+      - name: Publish package to npm
+        # Trusted publishing: pnpm exchanges GitHub's OIDC token for a
+        # short-lived registry token (it takes precedence over any static
+        # token) and attaches provenance automatically, so no --provenance flag
+        # and no NODE_AUTH_TOKEN.
+        run: pnpm publish --no-git-checks
+
+      # The registry verifies package ownership by reading `mcpName` from the
+      # published package, so this step must run after the npm publish.
+      - name: Install cosign
+        uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+
+      - name: Download and verify mcp-publisher
+        run: |
+          set -euo pipefail
+          archive="mcp-publisher_linux_amd64.tar.gz"
+          base_url="https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}"
+
+          curl --fail --location --silent --show-error --output "$archive" "$base_url/$archive"
+          curl --fail --location --silent --show-error --output "$archive.sigstore.json" "$base_url/$archive.sigstore.json"
+          cosign verify-blob \
+            --bundle "$archive.sigstore.json" \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/${MCP_PUBLISHER_VERSION}" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            "$archive"
+          tar xzf "$archive" mcp-publisher
+          rm -f "$archive" "$archive.sigstore.json"
+
+      - name: Validate server.json
+        run: ./mcp-publisher validate
+
+      - name: Authenticate to MCP Registry
+        run: ./mcp-publisher login github-oidc
+
+      - name: Publish server metadata
+        run: ./mcp-publisher publish

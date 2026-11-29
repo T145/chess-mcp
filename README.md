@@ -22,7 +22,7 @@ pnpm install
 pnpm dev
 ```
 
-Open **http://127.0.0.1:3000**.
+Open **http://127.0.0.1:6464**.
 
 For a production-style run:
 
@@ -34,17 +34,27 @@ pnpm start
 `pnpm start` serves the built React app, the REST API, the WebSocket, and the MCP
 endpoint from one process.
 
+The same build is published to npm, so the app can also be started without a
+checkout:
+
+```bash
+npx @t145/chess-mcp --port 6464
+```
+
 ### CLI options
 
 ```text
 chess-mcp [options]
 
---port <number>   Port to listen on (default: 3000, env: PORT)
+--port <number>   Port to listen on (default: 6464, env: PORT)
 --data-dir <dir>  Directory for saved games, courses, the engine, and runtime assets (env: CHESS_MCP_DATA_DIR)
 --engine <path>   Use a local Stockfish binary (env: CHESS_MCP_ENGINE)
 --engine-depth <n>  Analysis depth per position (default: 14)
 --no-engine-download  Never download Stockfish, piece themes, or opening data automatically
 --no-courses      Disable the course-authoring MCP endpoint and course storage
+--stdio           Also serve the game MCP tools on stdin/stdout (logs move to stderr)
+--open            Open the lobby in your browser on start (default with --stdio)
+--no-open         Never open a browser
 --dev             Serve the React app with Vite middleware (HMR, no build)
 -h, --help        Show help
 ```
@@ -171,11 +181,11 @@ the saved banks after a restart (downtime is not charged).
   "mcpServers": {
     "chess": {
       "type": "streamableHttp",
-      "url": "http://127.0.0.1:3000/mcp"
+      "url": "http://127.0.0.1:6464/mcp"
     },
     "chess-courses": {
       "type": "streamableHttp",
-      "url": "http://127.0.0.1:3000/mcp/courses"
+      "url": "http://127.0.0.1:6464/mcp/courses"
     }
   }
 }
@@ -204,10 +214,37 @@ call the same transport `"http"`. Clients that default to a ~60s tool timeout
 should raise it (for example `"timeout": 150`) because `wait_for_move` can
 long-poll for up to 120 seconds.
 
+### One command: `--stdio`
+
+Most hosts launch an MCP server as a child process and speak stdio to it. Adding
+`--stdio` makes the same process serve the game MCP tools on stdin/stdout **and**
+the web app on `http://127.0.0.1:<port>`, sharing one `GameStore`:
+
+```json
+{
+  "mcpServers": {
+    "chess": {
+      "command": "npx",
+      "args": ["-y", "@t145/chess-mcp@0.1.0", "--stdio"]
+    }
+  }
+}
+```
+
+In this mode every log line goes to **stderr** (stdout carries MCP frames), and
+the lobby opens in your default browser as soon as the port is listening, so the
+player never has to find the URL. `--no-open` (or `CHESS_MCP_OPEN=0`) suppresses
+that; `--open` forces it for a normal `--port` run too.
+
+The port must be free. Stdio mode owns the web app and the MCP tools in one
+process, so a second process would mean a second copy of the state; start it with
+`--port <number>` when 6464 is taken. The course-authoring server on
+`/mcp/courses` stays HTTP-only.
+
 ### Agent loop
 
 ```text
-Use the chess MCP server at http://127.0.0.1:3000/mcp.
+Use the chess MCP server at http://127.0.0.1:6464/mcp.
 Join game <id> as <seat> with a name of your choice, and keep the seat_token
 returned by join_game. Then loop:
   1. wait_for_move(game_id="<id>", seat_token="<token>")
@@ -276,7 +313,7 @@ Courses are authored over the **separate** `/mcp/courses` endpoint:
 Authoring loop for an agent:
 
 ```text
-Use the chess course MCP server at http://127.0.0.1:3000/mcp/courses.
+Use the chess course MCP server at http://127.0.0.1:6464/mcp/courses.
 list_openings(query="Najdorf"), then create_course(opening="...").
 Add 1–3 lessons with add_lesson, each with a mainline, a few prompted steps,
 optional variations, lesson.history, and an optional per-lesson side. Add move
@@ -538,7 +575,7 @@ Guest games still use the per-game seat token returned by create/join.
 Browser (React 19 + Vite + Tailwind + react-chessboard + chess.js)
   │ REST mutations + WebSocket public state
   ▼
-Express 5 process (127.0.0.1:3000)
+Express 5 process (127.0.0.1:6464)
   ├─ /mcp        MCP Streamable HTTP (official TypeScript SDK v2)
   ├─ /mcp/courses  Course-authoring MCP, disjoint tool list
   ├─ /api/*      REST for the human UI
@@ -554,7 +591,8 @@ Key points:
 
 - **One source of truth.** The website and every MCP agent mutate the same
   `GameStore`. An agent spawning a separate stdio server would not see the
-  website's games, which is why HTTP MCP is the product's transport.
+  website's games, which is why the default transport is HTTP and why `--stdio`
+  serves the tools from the process that already owns the web app.
 - **Courses are a parallel aggregate.** `CourseStore` and `ProgressStore` keep
   lessons, quizzes, and learner progress apart from live games. They are exposed
   to the browser over REST/WebSocket and to the authoring agent only through
@@ -586,6 +624,8 @@ Key points:
 src/
   index.ts            CLI, HTTP server, engine/review wiring, static serving
   mcp.ts              MCP tool registration (including review_game)
+  stdio.ts            Same game tools over stdin/stdout for npx-style clients
+  openBrowser.ts      Platform launcher for the lobby URL
   game.ts             chess.js wrapper: moves, status, draw/resign, PGN, ASCII board
   database.ts         SQLite connection, pragmas, schema migrations
   storage.ts          Game + review SQLite repository, directory resolution
@@ -606,7 +646,7 @@ web/src/              React app: lobby, game and course views, board, live store
 scripts/              Maintenance checks (e.g. `pnpm openings:check`)
 test/                 Rules, store, review, engine, MCP, REST/WebSocket tests
 .oxlintrc.json        Strict Oxlint policy
-.github/workflows/    CI: lint, typecheck, test, build
+.github/workflows/    CI (lint, typecheck, test, build) and registry publishing
 .vscode/              Recommended Oxc extension + lint-on-type settings
 ```
 
@@ -614,7 +654,7 @@ test/                 Rules, store, review, engine, MCP, REST/WebSocket tests
 
 | Command | Behavior |
 | --- | --- |
-| `pnpm dev` | tsx watch + Vite middleware on port 3000 (HMR, no build) |
+| `pnpm dev` | tsx watch + Vite middleware on port 6464 (HMR, no build) |
 | `pnpm build` | Typecheck server and web, then build the SPA into `dist/web` |
 | `pnpm start` | Run the built server and SPA |
 | `pnpm lint` | Strict Oxlint; warnings and unused suppressions fail the run |
@@ -624,6 +664,7 @@ test/                 Rules, store, review, engine, MCP, REST/WebSocket tests
 | `pnpm test:watch` | Vitest in watch mode |
 | `pnpm check` | lint + typecheck + tests |
 | `pnpm validate` | check + production build |
+| `pnpm registry:version <semver>` | Sync the version in `package.json` and `server.json` |
 
 ## Linting
 
@@ -669,7 +710,7 @@ applies safe fixes on request. Changes are checked by
 
 The repository ships with:
 
-- Oxlint with type-aware rules: **0 warnings, 0 errors** across 110 files and
+- Oxlint with type-aware rules: **0 warnings, 0 errors** across 115 files and
   409 rules.
 - TypeScript: server, web, and test configs all clean.
 - Rules tests: Fool's mate, castling, en passant, promotion, draws,
@@ -688,6 +729,10 @@ The repository ships with:
 - MCP tests: two in-process clients sign up/sign in, create/join/play,
   `wait_for_move` resolves on the opponent's move, sessions work across games,
   and errors are `isError`.
+- Stdio test: an `InMemoryTransport` client lists and calls the game tools, and
+  the game it creates is visible in the same `GameStore` the web app serves.
+- Browser test: Windows/macOS/Linux launcher commands, plus the detached
+  launch call, without opening a window.
 - API tests: real HTTP server + WebSocket broadcast + validation errors, account
   signup/signin/signout cookies, session-authenticated moves, engine and review
   routes when no engine is configured.
@@ -695,7 +740,7 @@ The repository ships with:
   persistence/tokens, step/quiz grading, progress persistence, REST attempts and
   quiz answers with live `course-progress` broadcasts, and disjoint `tools/list`
   results for `/mcp` vs `/mcp/courses`.
-- **187/187 Vitest tests pass.**
+- **192/192 Vitest tests pass.**
 
 The server was also smoke-tested over the wire with the official MCP client
 (`tools/list`, `create_game`, `join_game`, UCI moves, `get_game`) and the UI was
@@ -724,6 +769,147 @@ checked in a headless browser, including a live WebSocket move update.
 - Stockfish runs as a local child process. Only the configured path is executed;
   no part of an HTTP/MCP request can choose the binary.
 - The MCP server has no resources or prompts; all state is returned by tools.
+
+## Publishing to the MCP Registry (github.com/mcp)
+
+`https://github.com/mcp` is GitHub's **curated** registry, served by
+`https://api.mcp.github.com/v0.1/servers`. Publishing to it is a two-part flow,
+and the second part is manual:
+
+1. publish the package to npm and the server metadata to the **official** open
+   registry at `registry.modelcontextprotocol.io`;
+2. ask GitHub to include it in `https://github.com/mcp` (email
+   `partnerships@github.com` with the server name and repository, as described in
+   GitHub's
+   [registry walkthrough](https://github.blog/ai-and-ml/generative-ai/how-to-find-install-and-manage-mcp-servers-with-the-github-mcp-registry/)).
+
+The open registry is the self-serve half. GitHub pulls from it, but its own
+listing is curated, so a record in `registry.modelcontextprotocol.io` is
+necessary, not sufficient, for an entry at `github.com/mcp`.
+
+### What the repository already ships
+
+| File | Purpose |
+| --- | --- |
+| `server.json` | Registry metadata: name `io.github.T145/chess-mcp` plus two npm package entries — `stdio` (`--stdio`) and `streamable-http` (`--port`) |
+| `package.json` → `mcpName` | Ownership proof, must equal the `server.json` name exactly |
+| `package.json` → `repository` | Ties the record to `https://github.com/T145/chess-mcp` for the GitHub card |
+| `scripts/set-version.ts` | Keeps `package.json` and `server.json` on the release tag's version (`pnpm registry:version <semver>`) |
+| `.github/workflows/publish-mcp.yml` | Tag-driven publish of the npm package and the registry record |
+
+Installed from a registry, the **stdio** entry is the zero-setup path: the host
+runs `npx -y @t145/chess-mcp --stdio`, npm fetches the package, the web app and
+the MCP tools start in one process, and the lobby opens in the default browser.
+The only prerequisite is Node.js 22+ on the user's machine; the first launch also
+downloads Stockfish (~80 MB), the piece themes, and the opening book into the
+data directory unless `CHESS_MCP_NO_ENGINE_DOWNLOAD=1` is set. Headless hosts can
+set `CHESS_MCP_OPEN=0` to keep the browser closed.
+
+Two rules drive the naming:
+
+- `server.json.name` must be `io.github.<github-login>/<server>`. The registry
+  keeps the login's canonical casing (for example `io.github.ChromeDevTools/...`),
+  here `io.github.T145/chess-mcp`.
+- the npm package must be public and carry a matching `mcpName`. Unscoped
+  `chess-mcp` is already taken on npm, so the package is scoped to `@t145`.
+  If your npm account is not `t145`, change `name` in `package.json` **and**
+  every `packages[].identifier` in `server.json` together; `mcpName` stays the
+  registry name.
+
+### Publish once by hand (bootstrap)
+
+Trusted publishing is configured on a package that already exists, so the very
+first version is published from your machine:
+
+```bash
+# 1. Build and publish the package (prepublishOnly runs the build again)
+pnpm run validate
+npm login                     # 2FA/OTP prompt; do not commit any token
+pnpm publish --access public
+
+# 2. Publish the registry metadata
+#    Windows: download the archive from
+#    https://github.com/modelcontextprotocol/registry/releases (mcp-publisher_windows_amd64.tar.gz)
+#    then: tar xzf mcp-publisher_windows_amd64.tar.gz
+./mcp-publisher validate       # schema check against the registry
+./mcp-publisher login github   # device-code OAuth
+./mcp-publisher publish        # reads server.json in the current directory
+```
+
+Verify the record:
+
+```bash
+curl "https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.T145/chess-mcp"
+```
+
+Once it is there, email `partnerships@github.com` to request the GitHub registry
+listing, and include the npm package name and repository URL.
+
+### Trusted publishing (no NPM_TOKEN)
+
+npm recommends OIDC trusted publishing for CI releases: the workflow exchanges
+GitHub's short-lived identity token for a registry token, so there is no
+long-lived secret to leak or rotate. `pnpm` implements the same exchange, so
+`pnpm publish` works unchanged.
+
+1. Open npmjs.com → **Packages** → `@t145/chess-mcp` → **Settings** →
+   **Trusted publishing** → **Add trusted publisher** → **GitHub Actions**.
+2. Fill in:
+   - **Organization or user**: `T145`
+   - **Repository**: `chess-mcp`
+   - **Workflow filename**: `publish-mcp.yml` (filename only, must match)
+   - **Environment name**: leave empty unless you add the same `environment:` to
+     the job in the workflow
+   - **Allowed actions**: also allow **`npm publish`**. Configurations created
+     after 3 Sep 2026 default to staged publishing only, and this project
+     publishes directly.
+3. Make the next CI publish happen **within 2 days**; an unvalidated
+   configuration expires and must be recreated.
+4. After the first successful OIDC release, harden the package under
+   **Settings** → **Publishing access** → *Require two-factor authentication and
+   disallow tokens*.
+
+The workflow already has the two requirements: `permissions: id-token: write`,
+and no `NODE_AUTH_TOKEN`. Keep pnpm at **11.1.3+** (this repo pins 11.22.0),
+because older versions sent the literal `${NODE_AUTH_TOKEN}` placeholder that
+`actions/setup-node` writes into `.npmrc`. On a public repository publishing a
+public package, provenance attestations are attached automatically — no
+`--provenance` flag is needed.
+
+### Publish on every release tag
+
+The workflow does all of the above:
+
+```bash
+git tag v0.1.1
+git push origin v0.1.1
+```
+
+It runs `pnpm run validate`, syncs both version fields from the tag, publishes
+with npm trusted publishing, verifies the pinned `mcp-publisher` release with
+cosign, authenticates to the registry with GitHub OIDC, and publishes
+`server.json`. A published version is immutable, so a corrected `server.json`
+needs a new version.
+
+### Transport caveat
+
+`chess-mcp` is natively a Streamable HTTP server, so the registry record carries
+both shapes and lets the host choose:
+
+- the **stdio** entry runs `npx -y @t145/chess-mcp --stdio`, which starts the web
+  app and the MCP tools in one process. This is the form every host supports;
+- the **streamable-http** entry describes the npm package with
+  `transport.type: "streamable-http"` and the URL
+  `http://127.0.0.1:{--port}/mcp` (the `{--port}` token resolves from the
+  `--port` package argument). Only hosts that can launch a process *and then*
+  connect to its URL use it; others try to speak stdio to a process that is
+  waiting on HTTP.
+
+For a host that does neither, start the server yourself
+(`npx @t145/chess-mcp --port 6464`) and copy the URL configuration from
+[MCP client configuration](#mcp-client-configuration). The course-authoring
+server on `/mcp/courses` is not in `server.json`; add it by hand when an agent
+needs it.
 
 ## License
 

@@ -1,9 +1,28 @@
 {
-  "name": "chess-mcp",
-  "version": "0.1.0",
+  "name": "@t145/chess-mcp",
+  "version": "1.0.0",
+  "mcpName": "io.github.T145/chess-mcp",
   "description": "Local chess web app and MCP server for humans vs LLMs and LLM vs LLM play",
+  "keywords": [
+    "chess",
+    "mcp",
+    "stockfish",
+    "llm",
+    "chess-engine"
+  ],
   "type": "module",
   "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/T145/chess-mcp.git"
+  },
+  "homepage": "https://github.com/T145/chess-mcp#readme",
+  "bugs": {
+    "url": "https://github.com/T145/chess-mcp/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "bin": {
     "chess-mcp": "dist/index.js"
   },
@@ -23,6 +42,7 @@
     "build:server": "tsc -p tsconfig.json",
     "build:web": "tsc -p tsconfig.web.json && vite build",
     "start": "node dist/index.js",
+    "prepublishOnly": "pnpm run build",
     "lint": "oxlint --type-aware --deny-warnings --report-unused-disable-directives .",
     "lint:fix": "oxlint --type-aware --fix .",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.web.json && tsc -p tsconfig.test.json",
@@ -32,7 +52,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "openings:check": "tsx scripts/check-openings.ts",
-    "reviews:relabel": "tsx scripts/relabel-reviews.ts"
+    "reviews:relabel": "tsx scripts/relabel-reviews.ts",
+    "registry:version": "tsx scripts/set-version.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/express": "^2.0.2",

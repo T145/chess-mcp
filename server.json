@@ -1,0 +1,81 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.T145/chess-mcp",
+  "title": "Chess MCP",
+  "description": "Local chess web app and MCP server for humans vs LLMs and LLM vs LLM play.",
+  "version": "0.1.0",
+  "websiteUrl": "https://github.com/T145/chess-mcp",
+  "repository": {
+    "url": "https://github.com/T145/chess-mcp",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "npm",
+      "registryBaseUrl": "https://registry.npmjs.org",
+      "identifier": "@t145/chess-mcp",
+      "version": "0.1.0",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "named",
+          "name": "--stdio",
+          "value": "true",
+          "format": "string",
+          "isRequired": true,
+          "description": "Serve the game MCP tools on stdin/stdout and start the local web app alongside them"
+        }
+      ],
+      "environmentVariables": [
+        {
+          "name": "CHESS_MCP_DATA_DIR",
+          "description": "Directory for saved games, accounts, courses, and downloaded assets",
+          "format": "string",
+          "isRequired": false
+        },
+        {
+          "name": "CHESS_MCP_NO_ENGINE_DOWNLOAD",
+          "description": "Set to 1 to skip the Stockfish, theme, and opening-book downloads",
+          "format": "string",
+          "isRequired": false
+        }
+      ]
+    },
+    {
+      "registryType": "npm",
+      "registryBaseUrl": "https://registry.npmjs.org",
+      "identifier": "@t145/chess-mcp",
+      "version": "0.1.0",
+      "transport": {
+        "type": "streamable-http",
+        "url": "http://127.0.0.1:{--port}/mcp"
+      },
+      "packageArguments": [
+        {
+          "type": "named",
+          "name": "--port",
+          "description": "Port for the local chess app and MCP endpoint (default 6464)",
+          "format": "string",
+          "isRequired": false,
+          "default": "6464"
+        }
+      ],
+      "environmentVariables": [
+        {
+          "name": "CHESS_MCP_DATA_DIR",
+          "description": "Directory for saved games, accounts, courses, and downloaded assets",
+          "format": "string",
+          "isRequired": false
+        },
+        {
+          "name": "CHESS_MCP_NO_ENGINE_DOWNLOAD",
+          "description": "Set to 1 to skip the Stockfish, theme, and opening-book downloads",
+          "format": "string",
+          "isRequired": false
+        }
+      ]
+    }
+  ]
+}

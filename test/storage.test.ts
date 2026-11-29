@@ -1,13 +1,15 @@
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { GameStorage, parseSnapshot, resolveDataDir } from '../src/storage.js';
+import { openDatabase, type SqliteDatabase } from '../src/database.js';
 import { GameStore } from '../src/store.js';
 
 const createdDirs: string[] = [];
+const closers: Array<{ dispose?: () => void; close?: () => void }> = [];
 
 function tempDir(): string {
   const dir = mkdtempSync(path.join(tmpdir(), 'chess-mcp-test-'));
@@ -15,7 +17,38 @@ function tempDir(): string {
   return dir;
 }
 
+function track<T extends { dispose?: () => void; close?: () => void }>(value: T): T {
+  closers.push(value);
+  return value;
+}
+
+function gameStore(dir: string, autoTick = true): GameStore {
+  return track(new GameStore({ dataDir: dir, autoTick }));
+}
+
+function storage(dir: string): GameStorage {
+  return track(new GameStorage(dir));
+}
+
+function sqlite(dir: string): SqliteDatabase {
+  const db = openDatabase(dir);
+  closers.push({
+    close: () => {
+      if (db.open) db.close();
+    }
+  });
+  return db;
+}
+
 afterEach(() => {
+  for (const value of closers.splice(0)) {
+    try {
+      if (value.dispose) value.dispose();
+      else value.close?.();
+    } catch {
+      // Already closed by the test.
+    }
+  }
   for (const dir of createdDirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -67,17 +100,16 @@ describe('resolveDataDir', () => {
 });
 
 describe('GameStorage', () => {
-  it('saves, reloads, and removes games', () => {
+  it('saves, reloads, and removes games in SQLite', () => {
     const dir = tempDir();
-    const store = new GameStore({ dataDir: dir });
+    const store = gameStore(dir);
     const created = store.create({ as: 'white', name: 'Alice', kind: 'human' });
     const joined = store.join(created.game.id, 'black', 'Bob', 'human');
     store.move(created.game.id, 'e4', created.token ?? '', 'King pawn, eyes d5');
 
-    const files = readdirSync(path.join(dir, 'games'));
-    expect(files).toEqual([`${created.game.id}.json`]);
+    expect(existsSync(path.join(dir, 'chess-mcp.db'))).toBe(true);
 
-    const reloaded = new GameStore({ dataDir: dir });
+    const reloaded = gameStore(dir);
     const game = reloaded.getPublic(created.game.id);
     expect(game.moves.map((move) => move.san)).toEqual(['e4']);
     // Notes are saved with the move but stay hidden while the game is live.
@@ -99,13 +131,13 @@ describe('GameStorage', () => {
     ]);
 
     reloaded.delete(created.game.id);
-    expect(readdirSync(path.join(dir, 'games'))).toEqual([]);
-    expect(new GameStore({ dataDir: dir }).list()).toEqual([]);
+    expect(storage(dir).load()).toEqual([]);
+    expect(gameStore(dir).list()).toEqual([]);
   });
 
   it('persists draw offers and finished games', () => {
     const dir = tempDir();
-    const store = new GameStore({ dataDir: dir });
+    const store = gameStore(dir);
 
     const drawn = store.create({ as: 'white', name: 'Alice', kind: 'human' });
     const black = store.join(drawn.game.id, 'black', 'Bob', 'human');
@@ -115,7 +147,7 @@ describe('GameStorage', () => {
     store.join(resigned.game.id, 'white', 'Dave', 'human');
     store.resign(resigned.game.id, resigned.token ?? '');
 
-    const reloaded = new GameStore({ dataDir: dir });
+    const reloaded = gameStore(dir);
     expect(reloaded.getPublic(drawn.game.id).drawOffer).toBe('white');
     reloaded.draw(drawn.game.id, 'accept', black.token);
     expect(reloaded.getPublic(drawn.game.id).status).toEqual({
@@ -133,7 +165,7 @@ describe('GameStorage', () => {
 
   it('persists clocks and resumes them without charging downtime', () => {
     const dir = tempDir();
-    const store = new GameStore({ dataDir: dir, autoTick: false });
+    const store = gameStore(dir, false);
     const created = store.create({
       as: 'white',
       name: 'Alice',
@@ -144,29 +176,26 @@ describe('GameStorage', () => {
     store.join(gameId, 'black', 'Bob', 'human');
     store.move(gameId, 'e4', created.token ?? '');
 
-    const saved = new GameStorage(dir).load()[0];
+    const saved = storage(dir).load()[0];
     expect(saved?.clock?.label).toBe('10 + 5');
     expect(saved?.clock?.whiteMs).toBeGreaterThanOrEqual(600_000);
     expect(saved?.moves[0]?.clocks?.whiteMs).toBeGreaterThan(0);
 
-    const reloaded = new GameStore({ dataDir: dir, autoTick: false });
+    const reloaded = gameStore(dir, false);
     const restored = reloaded.getPublic(gameId);
     expect(restored.clock?.label).toBe('10 + 5');
     expect(restored.clock?.blackMs).toBe(600_000);
     expect(restored.clock?.turnStartedAt).not.toBeNull();
 
-    // Older saved games have no clock field and must still load, untimed.
+    // Older snapshots without a clock still validate as untimed.
     const legacy: Record<string, unknown> = { ...store.get(gameId).toSnapshot() };
     delete legacy.clock;
     expect(parseSnapshot(legacy)?.clock).toBeNull();
-
-    reloaded.dispose();
-    store.dispose();
   });
 
   it('does not start a clock for a saved game with an open seat', () => {
     const dir = tempDir();
-    const store = new GameStore({ dataDir: dir, autoTick: false });
+    const store = gameStore(dir, false);
     const created = store.create({
       as: 'black',
       name: 'Taylor',
@@ -175,7 +204,7 @@ describe('GameStorage', () => {
     });
     expect(created.game.clock?.turnStartedAt).toBeNull();
 
-    const reloaded = new GameStore({ dataDir: dir, autoTick: false });
+    const reloaded = gameStore(dir, false);
     const restored = reloaded.getPublic(created.game.id);
 
     expect(restored.seats.white.kind).toBe('open');
@@ -185,23 +214,23 @@ describe('GameStorage', () => {
 
     reloaded.tick(Date.now() + 3_600_000);
     expect(reloaded.getPublic(created.game.id).status.phase).toBe('playing');
-
-    reloaded.dispose();
-    store.dispose();
   });
 
-  it('skips corrupt or invalid files instead of failing to start', () => {
+  it('skips corrupt rows instead of failing to start', () => {
     const dir = tempDir();
-    const storage = new GameStorage(dir);
-    const gamesDir = path.join(dir, 'games');
-
-    // Saving one valid game creates the directory.
-    const store = new GameStore({ dataDir: dir });
+    const store = gameStore(dir);
     const created = store.create({ as: 'none', name: 'Hotseat', kind: 'human' });
-    writeFileSync(path.join(gamesDir, 'broken.json'), '{ not json');
-    writeFileSync(path.join(gamesDir, 'wrong-shape.json'), JSON.stringify({ version: 99 }));
+    const storeDb = storage(dir);
+    const db = sqlite(dir);
 
-    const loaded = storage.load();
+    db.prepare<[string, string, number, number]>(
+      'INSERT INTO games (id, snapshot, created_at, updated_at) VALUES (?, ?, ?, ?)'
+    ).run('broken', '{ not json', 1, 1);
+    db.prepare<[string, string, number, number]>(
+      'INSERT INTO games (id, snapshot, created_at, updated_at) VALUES (?, ?, ?, ?)'
+    ).run('wrongshape', JSON.stringify({ version: 99 }), 1, 1);
+
+    const loaded = storeDb.load();
     expect(loaded.map((snapshot) => snapshot.id)).toEqual([created.game.id]);
     expect(parseSnapshot({ version: 99 })).toBeNull();
     expect(parseSnapshot(null)).toBeNull();
@@ -209,10 +238,13 @@ describe('GameStorage', () => {
 
   it('saves, reloads, validates, and removes reviews', () => {
     const dir = tempDir();
-    const storage = new GameStorage(dir);
+    const store = gameStore(dir);
+    const game = store.create({ as: 'none', name: 'Hotseat', kind: 'human' }).game;
+    const storeDb = storage(dir);
+    const db = sqlite(dir);
     const review = {
       version: 1 as const,
-      gameId: 'abcdef12',
+      gameId: game.id,
       moveCount: 0,
       engineName: 'Stockfish 19',
       depth: 14,
@@ -249,63 +281,23 @@ describe('GameStorage', () => {
       moves: []
     };
 
-    storage.saveReview(review);
-    expect(storage.loadReview(review.gameId)?.engineName).toBe('Stockfish 19');
+    storeDb.saveReview(review);
+    expect(storeDb.loadReview(review.gameId)?.engineName).toBe('Stockfish 19');
 
-    writeFileSync(path.join(dir, 'reviews', `${review.gameId}.json`), '{"version":1}');
-    expect(storage.loadReview(review.gameId)).toBeNull();
+    db.prepare<[string, string]>('UPDATE reviews SET summary = ? WHERE game_id = ?').run(
+      '{"version":1}',
+      review.gameId
+    );
+    expect(storeDb.loadReview(review.gameId)).toBeNull();
 
-    storage.saveReview(review);
-    storage.removeReview(review.gameId);
-    expect(storage.loadReview(review.gameId)).toBeNull();
-  });
+    storeDb.saveReview(review);
+    storeDb.removeReview(review.gameId);
+    expect(storeDb.loadReview(review.gameId)).toBeNull();
 
-  it('loads reviews saved before the book label existed', () => {
-    const dir = tempDir();
-    const storage = new GameStorage(dir);
-    const legacy = {
-      version: 1,
-      gameId: 'legacy01',
-      moveCount: 0,
-      engineName: 'Stockfish 19',
-      depth: 14,
-      createdAt: 1,
-      durationMs: 10,
-      accuracy: { white: 100, black: 100 },
-      counts: {
-        white: {
-          brilliant: 0,
-          great: 0,
-          best: 0,
-          excellent: 0,
-          good: 0,
-          inaccuracy: 0,
-          mistake: 0,
-          blunder: 0,
-          forced: 0
-        },
-        black: {
-          brilliant: 0,
-          great: 0,
-          best: 0,
-          excellent: 0,
-          good: 0,
-          inaccuracy: 0,
-          mistake: 0,
-          blunder: 0,
-          forced: 0
-        }
-      },
-      evalGraph: [0],
-      moves: []
-    };
-
-    mkdirSync(path.join(dir, 'reviews'), { recursive: true });
-    writeFileSync(path.join(dir, 'reviews', 'legacy01.json'), JSON.stringify(legacy));
-
-    const loaded = storage.loadReview('legacy01');
-    expect(loaded).not.toBeNull();
-    expect(loaded?.counts.white.book).toBe(0);
-    expect(loaded?.opening).toBeNull();
+    // Deleting the game removes its review through the foreign key.
+    storeDb.saveReview(review);
+    store.delete(game.id);
+    expect(storeDb.loadReview(review.gameId)).toBeNull();
   });
 });
+

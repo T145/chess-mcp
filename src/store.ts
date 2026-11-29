@@ -1,7 +1,7 @@
 import { UserError } from './errors.js';
 import { Game, type SeatState } from './game.js';
 import { generateGameId } from './ids.js';
-import { GameStorage } from './storage.js';
+import { GameStorage, type GameStorageView } from './storage.js';
 import { hashToken, newToken } from './tokens.js';
 import type {
   ClockConfig,
@@ -80,7 +80,7 @@ export class GameStore {
   private readonly games = new Map<string, Game>();
   private readonly listeners = new Set<Listener>();
   private readonly profiles: ProfileResolver | null;
-  readonly storage: GameStorage | null;
+  readonly storage: GameStorageView | null;
   private ticker: ReturnType<typeof setInterval> | null = null;
 
   constructor(options: Readonly<GameStoreOptions> = {}) {
@@ -94,12 +94,13 @@ export class GameStore {
     }
   }
 
-  /** Stop the background clock ticker. */
+  /** Stop the background clock ticker and close the database connection. */
   dispose(): void {
     if (this.ticker) {
       clearInterval(this.ticker);
       this.ticker = null;
     }
+    this.storage?.close();
   }
 
   /** Flag any game whose side to move has run out of time. */

@@ -1,10 +1,11 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
 import { ProfileStore } from '../src/profiles/store.js';
+import { openDatabase } from '../src/database.js';
 import { GameStore } from '../src/store.js';
 
 function tempDir(): string {
@@ -14,8 +15,9 @@ function tempDir(): string {
 describe('ProfileStore accounts', () => {
   it('signs up, hashes the password, and starts a session', () => {
     const dir = tempDir();
+    const profiles = new ProfileStore({ dataDir: dir });
+    const db = openDatabase(dir);
     try {
-      const profiles = new ProfileStore({ dataDir: dir });
       const alice = profiles.signup({ username: ' Alice ', password: 'correct horse', name: 'Alice' });
 
       expect(alice.profile.id).toMatch(/^[a-f0-9]{8}$/u);
@@ -24,12 +26,21 @@ describe('ProfileStore accounts', () => {
       expect(alice.sessionToken).toMatch(/^[a-f0-9]{36}$/u);
       expect(profiles.sessionProfile(alice.sessionToken)?.id).toBe(alice.profile.id);
 
-      const saved = readFileSync(path.join(dir, 'profiles', `${alice.profile.id}.json`), 'utf8');
-      expect(saved).not.toContain('correct horse');
-      expect(saved).toContain('"salt"');
-      expect(saved).toContain('"hash"');
-      expect(saved).not.toContain(alice.sessionToken);
+      const saved = db
+        .prepare<[string], { username: string; password_hash: string }>(
+          'SELECT username, password_hash FROM accounts WHERE id = ?'
+        )
+        .get(alice.profile.id);
+      expect(saved?.username).toBe('alice');
+      expect(saved?.password_hash).not.toContain('correct horse');
+      expect(saved?.password_hash).toMatch(/^[a-f0-9]+$/u);
 
+      const sessions = db
+        .prepare<[], { token_hash: string }>('SELECT token_hash FROM sessions')
+        .all();
+      expect(sessions).toHaveLength(1);
+      expect(sessions?.[0]?.token_hash).toMatch(/^[a-f0-9]{64}$/u);
+      expect(sessions?.[0]?.token_hash).not.toBe(alice.sessionToken);
       expect(() =>
         profiles.signup({ username: 'ALICE', password: 'another password' })
       ).toThrow(/already taken/ui);
@@ -40,6 +51,8 @@ describe('ProfileStore accounts', () => {
         /at least 8/ui
       );
     } finally {
+      db.close();
+      profiles.dispose();
       rmSync(dir, { recursive: true, force: true });
     }
   });
@@ -65,17 +78,20 @@ describe('ProfileStore accounts', () => {
 
   it('persists accounts and sessions across a restart', () => {
     const dir = tempDir();
+    const profiles = new ProfileStore({ dataDir: dir });
+    let reloaded: ProfileStore | null = null;
     try {
-      const profiles = new ProfileStore({ dataDir: dir });
       const alice = profiles.signup({ username: 'alice', password: 'correct horse' });
 
-      const reloaded = new ProfileStore({ dataDir: dir });
+      reloaded = new ProfileStore({ dataDir: dir });
       expect(reloaded.get(alice.profile.id).name).toBe('alice');
       // The session cookie keeps working after the server restarts.
       expect(reloaded.sessionProfile(alice.sessionToken)?.id).toBe(alice.profile.id);
       // And the password still works for a fresh sign-in.
       expect(reloaded.signin('alice', 'correct horse').profile.id).toBe(alice.profile.id);
     } finally {
+      profiles.dispose();
+      reloaded?.dispose();
       rmSync(dir, { recursive: true, force: true });
     }
   });
@@ -92,11 +108,13 @@ describe('ProfileStore accounts', () => {
 
   it('uses one account session as the seat token across games', () => {
     const dir = tempDir();
+    const profiles = new ProfileStore({ dataDir: dir });
+    const store = new GameStore({ dataDir: dir, profiles });
+    let restoredProfiles: ProfileStore | null = null;
+    let restoredStore: GameStore | null = null;
     try {
-      const profiles = new ProfileStore({ dataDir: dir });
       const alice = profiles.signup({ username: 'alice', password: 'correct horse', name: 'Alice' });
       const bob = profiles.signup({ username: 'bob', password: 'correct horse', name: 'Bob' });
-      const store = new GameStore({ dataDir: dir, profiles });
 
       const first = store.create({
         as: 'white',
@@ -139,10 +157,15 @@ describe('ProfileStore accounts', () => {
       );
 
       // The account link and the session both survive a restart.
-      const restored = new GameStore({ dataDir: dir, profiles: new ProfileStore({ dataDir: dir }) });
-      expect(restored.getPublic(first.game.id).seats.white.profileId).toBe(alice.profile.id);
-      expect(restored.playerSeat(first.game.id, alice.sessionToken)).toBe('white');
+      restoredProfiles = new ProfileStore({ dataDir: dir });
+      restoredStore = new GameStore({ dataDir: dir, profiles: restoredProfiles });
+      expect(restoredStore.getPublic(first.game.id).seats.white.profileId).toBe(alice.profile.id);
+      expect(restoredStore.playerSeat(first.game.id, alice.sessionToken)).toBe('white');
     } finally {
+      restoredStore?.dispose();
+      restoredProfiles?.dispose();
+      store.dispose();
+      profiles.dispose();
       rmSync(dir, { recursive: true, force: true });
     }
   });
@@ -162,27 +185,5 @@ describe('ProfileStore accounts', () => {
     expect(() => store.join(created.game.id, 'black', 'Alice', 'human', alice.profile.id)).toThrow(
       /already holds the white seat/ui
     );
-  });
-
-  it('loads legacy token profiles without credentials', () => {
-    const dir = tempDir();
-    try {
-      const legacy = {
-        version: 1,
-        profile: { id: 'deadbeef', name: 'Legacy', createdAt: 1, updatedAt: 1 },
-        tokenHash: 'a'.repeat(64)
-      };
-      mkdirSync(path.join(dir, 'profiles'), { recursive: true });
-      writeFileSync(path.join(dir, 'profiles', 'deadbeef.json'), JSON.stringify(legacy), 'utf8');
-
-      const reloaded = new ProfileStore({ dataDir: dir });
-      expect(reloaded.get('deadbeef').name).toBe('Legacy');
-      expect(reloaded.get('deadbeef').username).toBeUndefined();
-      expect(() => reloaded.signin('deadbeef', 'anything')).toThrow(
-        /invalid username or password/ui
-      );
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
   });
 });

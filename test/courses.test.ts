@@ -143,8 +143,9 @@ describe('CourseStore', () => {
 
   it('persists courses and keeps the author token valid across restarts', () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'chess-mcp-courses-'));
+    const first = new CourseStore({ dataDir: dir });
+    let second: CourseStore | null = null;
     try {
-      const first = new CourseStore({ dataDir: dir });
       const created = first.create({
         title: 'Persisted',
         side: 'white',
@@ -153,13 +154,15 @@ describe('CourseStore', () => {
       });
       first.addLesson(created.course.id, created.token, introLesson());
 
-      const second = new CourseStore({ dataDir: dir });
+      second = new CourseStore({ dataDir: dir });
       expect(second.get(created.course.id).lessons).toHaveLength(1);
 
-      // The same author token still works after reloading from disk.
+      // The same author token still works after reloading from SQLite.
       second.addLesson(created.course.id, created.token, introLesson('second'));
       expect(second.get(created.course.id).lessons).toHaveLength(2);
     } finally {
+      second?.dispose();
+      first.dispose();
       rmSync(dir, { recursive: true, force: true });
     }
   });

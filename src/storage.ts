@@ -1,7 +1,7 @@
-import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir as osHomedir } from 'node:os';
 import path from 'node:path';
 
+import { openDatabase, type SqliteDatabase } from './database.js';
 import type { GameSnapshot, SeatState } from './game.js';
 import { MOVE_QUALITIES } from './shared/protocol.js';
 import type {
@@ -409,39 +409,33 @@ export function parseReviewSummary(value: unknown): ReviewSummary | null {
 }
 
 /**
- * Stores one JSON file per game under <dataDir>/games. Failures are logged and
- * swallowed so a read-only disk never takes down the chess server.
+ * Stores games and reviews in the shared SQLite database. Writes are wrapped by
+ * SQLite transactions; a failed write is logged rather than crashing the server.
  */
 export class GameStorage {
   readonly dataDir: string;
-  private readonly gamesDir: string;
-  private readonly reviewsDir: string;
+  private readonly db: SqliteDatabase;
 
   constructor(dataDir: string) {
     this.dataDir = path.resolve(dataDir);
-    this.gamesDir = path.join(this.dataDir, 'games');
-    this.reviewsDir = path.join(this.dataDir, 'reviews');
+    this.db = openDatabase(this.dataDir);
   }
 
   load(): GameSnapshot[] {
-    let entries: string[];
-    try {
-      entries = readdirSync(this.gamesDir);
-    } catch {
-      return [];
-    }
+    const rows = this.db
+      .prepare<[], { id: string; snapshot: string }>(
+        'SELECT id, snapshot FROM games ORDER BY updated_at ASC'
+      )
+      .all();
 
     const snapshots: GameSnapshot[] = [];
-    for (const entry of entries) {
-      if (!entry.endsWith('.json')) continue;
-      const file = path.join(this.gamesDir, entry);
+    for (const row of rows) {
       try {
-        const parsed: unknown = JSON.parse(readFileSync(file, 'utf8'));
-        const snapshot = parseSnapshot(parsed);
+        const snapshot = parseSnapshot(JSON.parse(row.snapshot));
         if (snapshot) snapshots.push(snapshot);
-        else console.warn(`Ignoring saved game with an invalid format: ${file}`);
+        else console.warn(`Ignoring saved game with an invalid format: ${row.id}`);
       } catch (error) {
-        console.warn(`Ignoring unreadable saved game ${file}:`, error);
+        console.warn(`Ignoring unreadable saved game ${row.id}:`, error);
       }
     }
     return snapshots;
@@ -449,11 +443,15 @@ export class GameStorage {
 
   save(snapshot: GameSnapshot): void {
     try {
-      mkdirSync(this.gamesDir, { recursive: true });
-      const file = this.fileFor(snapshot.id);
-      const temporary = `${file}.tmp`;
-      writeFileSync(temporary, `${JSON.stringify(snapshot, null, 2)}\n`, 'utf8');
-      renameSync(temporary, file);
+      this.db
+        .prepare<[string, string, number, number]>(
+          `INSERT INTO games (id, snapshot, created_at, updated_at)
+           VALUES (?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET
+             snapshot = excluded.snapshot,
+             updated_at = excluded.updated_at`
+        )
+        .run(snapshot.id, JSON.stringify(snapshot), snapshot.createdAt, snapshot.updatedAt);
     } catch (error) {
       console.error(`Failed to save game ${snapshot.id} to ${this.dataDir}:`, error);
     }
@@ -461,32 +459,44 @@ export class GameStorage {
 
   remove(id: string): void {
     try {
-      rmSync(this.fileFor(id), { force: true });
-      rmSync(this.reviewFileFor(id), { force: true });
+      this.db.prepare<[string]>('DELETE FROM games WHERE id = ?').run(id);
     } catch (error) {
       console.error(`Failed to delete saved game ${id} from ${this.dataDir}:`, error);
     }
   }
 
   loadReview(gameId: string): ReviewSummary | null {
-    const file = this.reviewFileFor(gameId);
+    const row = this.db
+      .prepare<[string], { summary: string }>('SELECT summary FROM reviews WHERE game_id = ?')
+      .get(gameId);
+    if (!row) return null;
+
     try {
-      const parsed: unknown = JSON.parse(readFileSync(file, 'utf8'));
-      const review = parseReviewSummary(parsed);
-      if (!review) console.warn(`Ignoring saved review with an invalid format: ${file}`);
+      const review = parseReviewSummary(JSON.parse(row.summary));
+      if (!review) console.warn(`Ignoring saved review with an invalid format: ${gameId}`);
       return review;
-    } catch {
+    } catch (error) {
+      console.warn(`Ignoring unreadable saved review ${gameId}:`, error);
       return null;
     }
   }
 
   saveReview(review: Readonly<ReviewSummary>): void {
     try {
-      mkdirSync(this.reviewsDir, { recursive: true });
-      const file = this.reviewFileFor(review.gameId);
-      const temporary = `${file}.tmp`;
-      writeFileSync(temporary, `${JSON.stringify(review, null, 2)}\n`, 'utf8');
-      renameSync(temporary, file);
+      this.db
+        .prepare<[string, string, number, number]>(
+          `INSERT INTO reviews (game_id, summary, created_at, updated_at)
+           VALUES (?, ?, ?, ?)
+           ON CONFLICT(game_id) DO UPDATE SET
+             summary = excluded.summary,
+             updated_at = excluded.updated_at`
+        )
+        .run(
+          review.gameId,
+          JSON.stringify(review),
+          review.createdAt,
+          review.createdAt
+        );
     } catch (error) {
       console.error(`Failed to save review for ${review.gameId} to ${this.dataDir}:`, error);
     }
@@ -494,20 +504,20 @@ export class GameStorage {
 
   removeReview(gameId: string): void {
     try {
-      rmSync(this.reviewFileFor(gameId), { force: true });
+      this.db.prepare<[string]>('DELETE FROM reviews WHERE game_id = ?').run(gameId);
     } catch (error) {
       console.error(`Failed to delete saved review ${gameId} from ${this.dataDir}:`, error);
     }
   }
 
-  private fileFor(id: string): string {
-    const safeId = SAFE_ID.test(id) ? id : encodeURIComponent(id);
-    return path.join(this.gamesDir, `${safeId}.json`);
-  }
-
-  private reviewFileFor(gameId: string): string {
-    const safeId = SAFE_ID.test(gameId) ? gameId : encodeURIComponent(gameId);
-    return path.join(this.reviewsDir, `${safeId}.json`);
+  close(): void {
+    if (this.db.open) this.db.close();
   }
 }
+
+/** The storage surface GameStore and review code depend on. */
+export type GameStorageView = Pick<
+  GameStorage,
+  'dataDir' | 'load' | 'save' | 'remove' | 'loadReview' | 'saveReview' | 'removeReview' | 'close'
+>;
 

@@ -4,12 +4,7 @@ import { generateGameId } from '../ids.js';
 import type { PublicProfile } from '../shared/protocol.js';
 import { hashToken, newToken } from '../tokens.js';
 import { hashPassword, verifyPassword } from './password.js';
-import {
-  ProfileStorage,
-  type ProfileSnapshot,
-  type SessionRecord,
-  type SessionsSnapshot
-} from './storage.js';
+import { ProfileStorage, type StoredProfile } from './storage.js';
 
 export interface ProfileStoreOptions {
   /** Directory for saved accounts and sessions. Omit or null for memory only. */
@@ -35,6 +30,12 @@ const USERNAME_PATTERN = /^[a-z0-9][a-z0-9_.-]{2,23}$/u;
 const PASSWORD_MIN = 8;
 const PASSWORD_MAX = 200;
 
+interface SessionRecord {
+  readonly profileId: string;
+  readonly createdAt: number;
+  readonly expiresAt: number;
+}
+
 function cleanName(name: string | undefined, fallback = 'Player'): string {
   const trimmed = name?.trim().slice(0, 40);
   return trimmed && trimmed.length > 0 ? trimmed : fallback;
@@ -43,7 +44,7 @@ function cleanName(name: string | undefined, fallback = 'Player'): string {
 function copyProfile(profile: Readonly<PublicProfile>): PublicProfile {
   return {
     id: profile.id,
-    ...(profile.username === undefined ? {} : { username: profile.username }),
+    username: profile.username,
     name: profile.name,
     createdAt: profile.createdAt,
     updatedAt: profile.updatedAt
@@ -52,11 +53,11 @@ function copyProfile(profile: Readonly<PublicProfile>): PublicProfile {
 
 /**
  * Local accounts with username/password sign-in. Passwords are salted and
- * scrypt-hashed; only session token hashes are stored. The store also keeps
- * legacy token-only profiles loadable for games saved before accounts existed.
+ * scrypt-hashed. Accounts and sessions are persisted in SQLite; this class
+ * keeps hot in-memory indexes for lookups and broadcasts.
  */
 export class ProfileStore {
-  private readonly profiles = new Map<string, ProfileSnapshot>();
+  private readonly profiles = new Map<string, StoredProfile>();
   private readonly sessions = new Map<string, SessionRecord>();
   readonly storage: ProfileStorage | null;
 
@@ -67,6 +68,11 @@ export class ProfileStore {
 
   get(id: string): PublicProfile {
     return copyProfile(this.entry(id).profile);
+  }
+
+  /** Close the SQLite connection. */
+  dispose(): void {
+    this.storage?.close();
   }
 
   /** Create an account and sign it in. */
@@ -88,8 +94,7 @@ export class ProfileStore {
       createdAt: now,
       updatedAt: now
     };
-    const snapshot: ProfileSnapshot = {
-      version: 2,
+    const snapshot: StoredProfile = {
       profile,
       password: hashPassword(password)
     };
@@ -115,7 +120,8 @@ export class ProfileStore {
   /** End a session. Unknown tokens are ignored so sign-out is idempotent. */
   signout(token: string): void {
     if (!token) return;
-    if (this.sessions.delete(hashToken(token))) this.persistSessions();
+    const key = hashToken(token);
+    if (this.sessions.delete(key)) this.storage?.deleteSession(key);
   }
 
   /** Resolve a session token to the signed-in account. */
@@ -127,7 +133,7 @@ export class ProfileStore {
 
     if (record.expiresAt <= Date.now()) {
       this.sessions.delete(key);
-      this.persistSessions();
+      this.storage?.deleteSession(key);
       return null;
     }
 
@@ -142,36 +148,27 @@ export class ProfileStore {
       name: cleanName(name),
       updatedAt: Date.now()
     };
-    const next: ProfileSnapshot = { ...snapshot, profile };
+    const next: StoredProfile = { ...snapshot, profile };
     this.profiles.set(profile.id, next);
     this.persist(next);
     return copyProfile(profile);
   }
 
-  /**
-   * Resolve a session token, or a legacy profile token, to its profile. This is
-   * the hook GameStore uses, so an account token works as a seat token in every
-   * game where the account holds a seat.
-   */
+  /** Resolve a session token to its account; this is GameStore's token hook. */
   profileForToken(token: string): PublicProfile | null {
-    const session = this.sessionProfile(token);
-    if (session) return session;
-
-    const hash = hashToken(token);
-    for (const snapshot of this.profiles.values()) {
-      if (snapshot.tokenHash === hash) return copyProfile(snapshot.profile);
-    }
-    return null;
+    return this.sessionProfile(token);
   }
 
   private issueSession(profileId: string, now: number = Date.now()): string {
     const token = newToken();
-    this.sessions.set(hashToken(token), {
+    const tokenHash = hashToken(token);
+    const record: SessionRecord = {
       profileId,
       createdAt: now,
       expiresAt: now + SESSION_TTL_MS
-    });
-    this.persistSessions();
+    };
+    this.sessions.set(tokenHash, record);
+    this.storage?.insertSession({ tokenHash, ...record });
     return token;
   }
 
@@ -195,14 +192,14 @@ export class ProfileStore {
     return value;
   }
 
-  private findByUsername(username: string): ProfileSnapshot | null {
+  private findByUsername(username: string): StoredProfile | null {
     for (const snapshot of this.profiles.values()) {
       if (snapshot.profile.username === username) return snapshot;
     }
     return null;
   }
 
-  private entry(id: string): ProfileSnapshot {
+  private entry(id: string): StoredProfile {
     const key = id.trim().toLowerCase();
     const snapshot = this.profiles.get(key);
     if (!snapshot) {
@@ -211,16 +208,8 @@ export class ProfileStore {
     return snapshot;
   }
 
-  private persist(snapshot: Readonly<ProfileSnapshot>): void {
+  private persist(snapshot: Readonly<StoredProfile>): void {
     this.storage?.save(snapshot);
-  }
-
-  private persistSessions(): void {
-    if (!this.storage) return;
-    const sessions: Record<string, SessionRecord> = {};
-    for (const [key, record] of this.sessions) sessions[key] = { ...record };
-    const snapshot: SessionsSnapshot = { version: 1, sessions };
-    this.storage.saveSessions(snapshot);
   }
 
   private restore(): void {
@@ -231,14 +220,15 @@ export class ProfileStore {
     }
 
     const now = Date.now();
-    const saved = this.storage.loadSessions();
-    if (saved) {
-      for (const [key, record] of Object.entries(saved.sessions)) {
-        if (record.expiresAt <= now) continue;
-        if (!this.profiles.has(record.profileId)) continue;
-        this.sessions.set(key, { ...record });
-      }
-      this.persistSessions();
+    this.storage.deleteExpiredSessions(now);
+    for (const saved of this.storage.loadSessions()) {
+      if (saved.expiresAt <= now) continue;
+      if (!this.profiles.has(saved.profileId)) continue;
+      this.sessions.set(saved.tokenHash, {
+        profileId: saved.profileId,
+        createdAt: saved.createdAt,
+        expiresAt: saved.expiresAt
+      });
     }
 
     this.evictIfNeeded();
@@ -252,15 +242,12 @@ export class ProfileStore {
     )[0];
     if (!victim) return;
 
-    this.profiles.delete(victim.profile.id);
-    this.storage?.remove(victim.profile.id);
-    let changed = false;
+    const id = victim.profile.id;
+    this.profiles.delete(id);
+    this.storage?.remove(id);
     for (const [key, record] of this.sessions) {
-      if (record.profileId !== victim.profile.id) continue;
-      this.sessions.delete(key);
-      changed = true;
+      if (record.profileId === id) this.sessions.delete(key);
     }
-    if (changed) this.persistSessions();
   }
 }
 

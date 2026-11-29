@@ -12,7 +12,7 @@ A local chess web app **and** MCP server for humans vs LLMs and LLM vs LLM games
 
 ## Requirements
 
-- Node.js **20.19+** (Node 24 recommended)
+- Node.js **22+** (Node 24 recommended; required by `better-sqlite3` 13)
 - pnpm **11+**
 
 ## Quick start
@@ -53,15 +53,19 @@ The server always binds to `127.0.0.1`. Open the printed URL in a browser.
 
 ### Saved games
 
-Games are written to disk after every change (create, join, move, draw, resign),
-so the lobby is restored the next time the server starts. Each game is a small
-JSON file under `<data-dir>/games/<game-id>.json`; completed reviews are stored
-next to them under `<data-dir>/reviews/<game-id>.json`, accounts under
-`<data-dir>/profiles/<profile-id>.json`, active sessions in
-`<data-dir>/sessions.json`, and authored courses
-under `<data-dir>/courses/<course-id>.json` with learner progress under
-`<data-dir>/course-progress/<course-id>.json`. Downloaded assets live beside them:
-`engine/`, `themes/`, and `openings/`.
+Games are written after every change (create, join, move, draw, resign), so the
+lobby is restored the next time the server starts. All application state lives
+in one SQLite database at `<data-dir>/chess-mcp.db`:
+
+- `games` stores each game snapshot as a JSON document plus `created_at`/`updated_at`;
+- `reviews` stores review summaries, cascading when their game is deleted;
+- `accounts` stores usernames, scrypt password parameters, and name/timestamps;
+- `sessions` stores SHA-256 session-token hashes with an expiry index;
+- `courses` stores validated course snapshots and status;
+- `course_progress` stores per-learner step/quiz progress.
+
+The database runs in WAL mode with foreign keys enabled. Downloaded assets live
+beside it under `engine/`, `themes/`, and `openings/`.
 
 Default locations:
 
@@ -86,7 +90,7 @@ Accounts are local and password-protected. Create one from the lobby
   is never stored, logged, or sent back to the browser.
 - A successful signup/signin creates a 30-day session. The browser receives it
   as an `HttpOnly` cookie (`chess_mcp_session`); only the session token hash is
-  stored in `<data-dir>/sessions.json`, so sessions survive a server restart and
+  stored in the `sessions` table, so sessions survive a server restart and
   a browser restart.
 - Games created or joined while signed in store the account id on the seat.
   The browser does not need a per-game seat token: the session cookie is
@@ -97,8 +101,6 @@ Accounts are local and password-protected. Create one from the lobby
 - Signing out deletes the server session and clears the cookie. Renaming the
   display name changes future seats; seats already claimed keep the name they
   were created with.
-- Profiles created by the older token-only feature still load for their saved
-  games, but they cannot be used for password sign-in.
 
 MCP clients have no cookies, so `signup`/`signin` return a session token. Pass
 it as `profile_token` to `create_game`/`join_game`, or directly as `seat_token`
@@ -297,9 +299,9 @@ complete catalog. When the opening field is left empty, the dialog shows its
 "Learn as" selector so a free-form course can still be authored for either
 colour; selecting a catalog opening hides the selector and infers the side.
 
-Courses are saved as `<data-dir>/courses/<course-id>.json` (atomic writes, like
-games) and reloaded at startup. Only the SHA-256 hash of the author token is
-stored. Agent-authored content is bounded and validated: illegal SAN, bad FENs,
+Courses are stored in the SQLite `courses` table as validated JSON snapshots and
+reloaded at startup. Only the SHA-256 hash of the author token is stored.
+Agent-authored content is bounded and validated: illegal SAN, bad FENs,
 duplicate ids, unknown lesson references, and oversized collections are
 rejected; text is sanitised and capped.
 
@@ -344,7 +346,7 @@ On the course page:
   The author provides lesson history in `add_lesson` and course history with
   `set_course_history`.
 
-Progress is stored per learner at `<data-dir>/course-progress/<course-id>.json`.
+Progress is stored per learner in the SQLite `course_progress` table.
 A stable learner id lives in `localStorage`, so the same browser resumes where it
 left off; the selected lesson and ply are also remembered locally. Attempts are
 idempotent for steps and counted for quizzes. Classroom cards show **Start
@@ -563,13 +565,15 @@ Key points:
   **account session token** can replace a seat token in every game the account
   plays, and the browser uses an HttpOnly session cookie.
 - **Accounts are local identities.** `ProfileStore` keeps usernames, scrypt
-  password hashes, and hashed session tokens under `<data-dir>/profiles/` and
-  `<data-dir>/sessions.json`; games store only the profile id on a seat.
-- **Saved games.** Every mutation rewrites `<data-dir>/games/<game-id>.json`, and
-  saved games are reloaded at startup. The store still caps at 200 in-memory
-  games and evicts the oldest finished ones (their saved files are removed too).
+  password hashes, and hashed session tokens in the SQLite `accounts` and
+  `sessions` tables; games store only the profile id on a seat.
+- **SQLite persistence.** Every mutation writes to `<data-dir>/chess-mcp.db`
+  through `better-sqlite3`; WAL mode and transactions replace per-entity JSON
+  files. Game and course aggregates remain JSON documents inside their tables.
+  Saved games are reloaded at startup. The store still caps at 200 in-memory
+  games and evicts the oldest finished ones (their rows are removed too).
 - **Reviews are a separate artifact.** Analysis runs in one background job at a
-  time, results are cached in memory and `<data-dir>/reviews/`, and progress is
+  time, results are cached in memory and the `reviews` table, and progress is
   broadcast over the WebSocket. A saved review is reused after a restart.
 - **No ratings, chat, or remote access.** Accounts are local username/password
   identities, not a hosted service. The server is loopback-only; the external
@@ -583,11 +587,12 @@ src/
   index.ts            CLI, HTTP server, engine/review wiring, static serving
   mcp.ts              MCP tool registration (including review_game)
   game.ts             chess.js wrapper: moves, status, draw/resign, PGN, ASCII board
-  storage.ts          Game + review JSON persistence, directory resolution
+  database.ts         SQLite connection, pragmas, schema migrations
+  storage.ts          Game + review SQLite repository, directory resolution
   store.ts            GameStore: ids, seats, token hashes, events, limits, restore
   profiles/           Local accounts: scrypt password hashes, sessions, identity lookup
   courseMcp.ts        Course-authoring MCP server (mounted at /mcp/courses)
-  courses/            Course validation, JSON storage, in-memory CourseStore
+  courses/            Course validation, SQLite repositories, in-memory CourseStore
   format.ts           Text formatting for MCP tool results and reviews
   server/app.ts       Express REST routes + MCP mount + error handling
   server/ws.ts        WebSocket server, Origin check, game/course/review broadcast
@@ -664,19 +669,19 @@ applies safe fixes on request. Changes are checked by
 
 The repository ships with:
 
-- Oxlint with type-aware rules: **0 warnings, 0 errors** across 109 files and
+- Oxlint with type-aware rules: **0 warnings, 0 errors** across 110 files and
   409 rules.
 - TypeScript: server, web, and test configs all clean.
 - Rules tests: Fool's mate, castling, en passant, promotion, draws,
   resignation, illegal moves, PGN and ASCII output.
 - Store tests: seat tokens, turn order, hotseat, events, lookup, deletion.
-- Account tests: signup/duplicate-username/password rules, scrypt hashes on disk,
-  sign-in and bad credentials, session persistence across restarts, one session
-  across multiple games, profile ids in saved seats, legacy token profiles, and
-  refusing to occupy both sides with one account.
-- Storage tests: per-platform save directories, save/reload round-trips (including
-  seat tokens, draw offers, and finished games), review round-trips, corrupt-file
-  tolerance, deletion.
+- Account tests: signup/duplicate-username/password rules, scrypt hashes in
+  SQLite, sign-in and bad credentials, session persistence across restarts, one
+  session across multiple games, profile ids in saved seats, and refusing to
+  occupy both sides with one account.
+- Storage tests: per-platform save directories, SQLite save/reload round-trips
+  (including seat tokens, draw offers, and finished games), review round-trips,
+  corrupt-row tolerance, deletion.
 - Review tests: UCI parsing, release selection, checksum/size rejection,
   win-probability bands, brilliant/great detection, mate scores, auto-start on
   game end, engine-unavailable failures, persistence and reuse.
@@ -690,7 +695,7 @@ The repository ships with:
   persistence/tokens, step/quiz grading, progress persistence, REST attempts and
   quiz answers with live `course-progress` broadcasts, and disjoint `tools/list`
   results for `/mcp` vs `/mcp/courses`.
-- **189/189 Vitest tests pass.**
+- **187/187 Vitest tests pass.**
 
 The server was also smoke-tested over the wire with the official MCP client
 (`tools/list`, `create_game`, `join_game`, UCI moves, `get_game`) and the UI was
@@ -701,13 +706,13 @@ checked in a headless browser, including a live WebSocket move update.
 - Binds to `127.0.0.1` only; do not expose it publicly without adding auth and
   TLS. There is no remote access mode.
 - Seat tokens are high-entropy and only their SHA-256 hashes are stored (in
-  memory and in saved game files); public game state never includes them.
+  memory and in the SQLite game snapshots); public game state never includes them.
 - Account passwords are salted and hashed with scrypt; session tokens are stored
   only as SHA-256 hashes and delivered in an `HttpOnly`, `SameSite=Lax` cookie.
-  Session files live in the user's local data directory, unencrypted like games.
+  The SQLite database in the local data directory is not encrypted.
 - Game deletion is available to anyone on the local machine.
-- Saved games and reviews live in the current user's profile (see
-  [Saved games](#saved-games)); the server does not encrypt them.
+- Saved games, reviews, accounts, and progress live in the current user's data
+  directory (see [Saved games](#saved-games)); the server does not encrypt them.
 - The first run downloads the official Stockfish release (~80 MB) into the data
   directory, the runtime piece themes (a few MB) in parallel under
   `<data-dir>/themes/`, and the opening dataset (~410 KB) under

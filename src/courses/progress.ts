@@ -1,10 +1,7 @@
-import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import path from 'node:path';
-
+import { openDatabase, type SqliteDatabase } from '../database.js';
 import { UserError } from '../errors.js';
 import type { CourseProgress, ProgressView, QuizAttemptSummary } from '../shared/course.js';
 
-const VERSION = 1;
 const SAFE_ID = /^[\w-]{1,64}$/u;
 
 export interface ProgressStoreOptions {
@@ -17,7 +14,6 @@ export type ProgressEvent = { type: 'progress'; progress: CourseProgress };
 type Listener = (event: Readonly<ProgressEvent>) => void;
 
 interface ProgressFile {
-  readonly version: 1;
   readonly courseId: string;
   readonly learners: Readonly<Record<string, CourseProgress>>;
 }
@@ -65,21 +61,6 @@ function parseProgress(value: unknown, courseId: string): CourseProgress | null 
   };
 }
 
-function parseFile(value: unknown): ProgressFile | null {
-  if (!isRecord(value) || value.version !== VERSION) return null;
-  const courseId = value.courseId;
-  if (typeof courseId !== 'string' || !SAFE_ID.test(courseId)) return null;
-  if (!isRecord(value.learners)) return null;
-
-  const learners: Record<string, CourseProgress> = {};
-  for (const raw of Object.values(value.learners)) {
-    const parsed = parseProgress(raw, courseId);
-    if (!parsed) return null;
-    learners[parsed.learnerId] = parsed;
-  }
-  return { version: VERSION, courseId, learners };
-}
-
 function checkId(value: string, label: string): string {
   const trimmed = value.trim();
   if (!SAFE_ID.test(trimmed)) {
@@ -103,18 +84,22 @@ interface MutableCourseProgress {
 
 /**
  * Per-learner course progress (completed step keys and quiz attempt counts).
- * One JSON file per course under `<data-dir>/course-progress/`, written
- * atomically and reloaded at startup. Failures never break course playback.
+ * Rows live in SQLite (`course_progress`) and are cached in memory for fast
+ * lookup; writes are write-through and failures never break course playback.
  */
 export class ProgressStore {
   private readonly files = new Map<string, ProgressFile>();
   private readonly listeners = new Set<Listener>();
-  private readonly progressDir: string | null;
+  private readonly db: SqliteDatabase | null;
 
   constructor(options: Readonly<ProgressStoreOptions> = {}) {
-    const dataDir = options.dataDir ? path.resolve(options.dataDir) : null;
-    this.progressDir = dataDir ? path.join(dataDir, 'course-progress') : null;
+    this.db = options.dataDir ? openDatabase(options.dataDir) : null;
     this.restore();
+  }
+
+  /** Close the SQLite connection. */
+  dispose(): void {
+    if (this.db?.open) this.db.close();
   }
 
   subscribe(listener: Listener): () => void {
@@ -163,10 +148,8 @@ export class ProgressStore {
   remove(courseId: string): void {
     const id = checkId(courseId, 'courseId');
     this.files.delete(id);
-    const file = this.fileFor(id);
-    if (!file) return;
     try {
-      rmSync(file, { force: true });
+      this.db?.prepare<[string]>('DELETE FROM course_progress WHERE course_id = ?').run(id);
     } catch (error) {
       console.error(`Failed to delete saved progress for ${id}:`, error);
     }
@@ -180,7 +163,7 @@ export class ProgressStore {
     const id = checkId(courseId, 'courseId');
     const learner = checkId(learnerId, 'learnerId');
 
-    const file = this.files.get(id) ?? { version: VERSION, courseId: id, learners: {} };
+    const file = this.files.get(id) ?? { courseId: id, learners: {} };
     const current = file.learners[learner] ?? emptyProgress(id, learner);
     const next: MutableCourseProgress = {
       ...current,
@@ -194,7 +177,7 @@ export class ProgressStore {
       learners: { ...file.learners, [learner]: next }
     };
     this.files.set(id, nextFile);
-    this.save(nextFile);
+    this.saveProgress(next);
 
     const result = structuredClone(next);
     this.emit({ type: 'progress', progress: result });
@@ -211,43 +194,54 @@ export class ProgressStore {
     }
   }
 
-  private fileFor(courseId: string): string | null {
-    if (!this.progressDir) return null;
-    const safeId = SAFE_ID.test(courseId) ? courseId : encodeURIComponent(courseId);
-    return path.join(this.progressDir, `${safeId}.json`);
-  }
-
-  private save(file: ProgressFile): void {
-    const target = this.fileFor(file.courseId);
-    if (!target) return;
+  private saveProgress(progress: Readonly<CourseProgress>): void {
+    if (!this.db) return;
     try {
-      mkdirSync(path.dirname(target), { recursive: true });
-      const temporary = `${target}.tmp`;
-      writeFileSync(temporary, `${JSON.stringify(file, null, 2)}\n`, 'utf8');
-      renameSync(temporary, target);
+      this.db
+        .prepare<[string, string, string, number]>(
+          `INSERT INTO course_progress (course_id, learner_id, data, updated_at)
+           VALUES (?, ?, ?, ?)
+           ON CONFLICT(course_id, learner_id) DO UPDATE SET
+             data = excluded.data,
+             updated_at = excluded.updated_at`
+        )
+        .run(
+          progress.courseId,
+          progress.learnerId,
+          JSON.stringify(progress),
+          progress.updatedAt
+        );
     } catch (error) {
-      console.error(`Failed to save progress for ${file.courseId}:`, error);
+      console.error(`Failed to save progress for ${progress.courseId}:`, error);
     }
   }
 
   private restore(): void {
-    if (!this.progressDir) return;
-    let entries: string[];
-    try {
-      entries = readdirSync(this.progressDir);
-    } catch {
-      return;
-    }
+    if (!this.db) return;
 
-    for (const entry of entries) {
-      if (!entry.endsWith('.json')) continue;
-      const file = path.join(this.progressDir, entry);
+    const rows = this.db
+      .prepare<[], { course_id: string; data: string }>(
+        'SELECT course_id, data FROM course_progress ORDER BY course_id ASC'
+      )
+      .all();
+
+    for (const row of rows) {
       try {
-        const parsed = parseFile(JSON.parse(readFileSync(file, 'utf8')));
-        if (parsed) this.files.set(parsed.courseId, parsed);
-        else console.warn(`Ignoring saved progress with an invalid format: ${file}`);
+        const progress = parseProgress(JSON.parse(row.data), row.course_id);
+        if (!progress) {
+          console.warn(`Ignoring saved progress with an invalid format: ${row.course_id}`);
+          continue;
+        }
+        const existing = this.files.get(row.course_id) ?? {
+          courseId: row.course_id,
+          learners: {}
+        };
+        this.files.set(row.course_id, {
+          ...existing,
+          learners: { ...existing.learners, [progress.learnerId]: progress }
+        });
       } catch (error) {
-        console.warn(`Ignoring unreadable saved progress ${file}:`, error);
+        console.warn(`Ignoring unreadable saved progress ${row.course_id}:`, error);
       }
     }
   }

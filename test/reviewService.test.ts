@@ -116,7 +116,8 @@ describe('ReviewService', () => {
     expect(done.review?.accuracy.white).toBeGreaterThan(0);
     expect(engine.calls).toHaveLength(3);
 
-    const saved = new GameStorage(dir).loadReview(gameId);
+    const savedStorage = new GameStorage(dir);
+    const saved = savedStorage.loadReview(gameId);
     expect(saved?.moves).toHaveLength(2);
 
     const reloaded = new ReviewService({
@@ -128,8 +129,10 @@ describe('ReviewService', () => {
     expect(reloaded.state(gameId).phase).toBe('complete');
     expect(reloaded.state(gameId).review?.engineName).toBe('Fakefish');
 
+    reloaded.dispose();
     service.dispose();
     store.dispose();
+    savedStorage.close();
   });
 
   it('starts automatically when a game ends', async () => {

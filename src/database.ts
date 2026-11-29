@@ -1,0 +1,101 @@
+import { mkdirSync } from 'node:fs';
+import path from 'node:path';
+
+import Database from 'better-sqlite3';
+
+export type SqliteDatabase = Database.Database;
+
+export const DATABASE_FILE = 'chess-mcp.db';
+
+const SCHEMA_VERSION = 1;
+
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS accounts (
+  id            TEXT PRIMARY KEY,
+  username      TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  name          TEXT NOT NULL,
+  password_salt TEXT NOT NULL,
+  password_hash TEXT NOT NULL,
+  password_n    INTEGER NOT NULL,
+  password_r    INTEGER NOT NULL,
+  password_p    INTEGER NOT NULL,
+  created_at    INTEGER NOT NULL,
+  updated_at    INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+  token_hash TEXT PRIMARY KEY,
+  profile_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS sessions_expiry_idx ON sessions(expires_at);
+
+CREATE TABLE IF NOT EXISTS games (
+  id         TEXT PRIMARY KEY,
+  snapshot   TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS games_updated_idx ON games(updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS reviews (
+  game_id    TEXT PRIMARY KEY REFERENCES games(id) ON DELETE CASCADE,
+  summary    TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS courses (
+  id         TEXT PRIMARY KEY,
+  snapshot   TEXT NOT NULL,
+  status     TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS courses_updated_idx ON courses(updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS course_progress (
+  course_id  TEXT NOT NULL,
+  learner_id TEXT NOT NULL,
+  data       TEXT NOT NULL,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (course_id, learner_id)
+);
+CREATE INDEX IF NOT EXISTS course_progress_learner_idx
+  ON course_progress(learner_id);
+`;
+
+/**
+ * Open the app database under the data directory. One process may open several
+ * connections to the same file; WAL mode keeps readers and the single writer
+ * from blocking each other.
+ */
+export function openDatabase(dataDir: string): SqliteDatabase {
+  const directory = path.resolve(dataDir);
+  mkdirSync(directory, { recursive: true });
+
+  const db = new Database(path.join(directory, DATABASE_FILE));
+  db.pragma('journal_mode = WAL');
+  db.pragma('foreign_keys = ON');
+  db.pragma('busy_timeout = 5000');
+  db.pragma('synchronous = NORMAL');
+  migrate(db);
+  return db;
+}
+
+function migrate(db: Readonly<SqliteDatabase>): void {
+  const current = db.pragma('user_version', { simple: true });
+  const version = typeof current === 'number' ? current : 0;
+  if (version > SCHEMA_VERSION) {
+    throw new Error(
+      `Database schema version ${version} is newer than this server supports (${SCHEMA_VERSION}).`
+    );
+  }
+  if (version >= SCHEMA_VERSION) return;
+
+  db.transaction(() => {
+    db.exec(SCHEMA);
+    db.pragma(`user_version = ${SCHEMA_VERSION}`);
+  })();
+}

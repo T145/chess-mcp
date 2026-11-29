@@ -260,6 +260,9 @@ async function main(): Promise<void> {
       if (courseMcpHandler) await courseMcpHandler.close();
       review.dispose();
       await engine.dispose();
+      courseProgress?.dispose();
+      courses?.dispose();
+      profiles.dispose();
       store.dispose();
     } catch (error) {
       console.error('Shutdown error:', error);

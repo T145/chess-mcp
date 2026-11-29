@@ -84,6 +84,11 @@ export class CourseStore {
       .toSorted((a, b) => b.updatedAt - a.updatedAt);
   }
 
+  /** Close the SQLite connection. */
+  dispose(): void {
+    this.storage?.close();
+  }
+
   get(id: string): PublicCourse {
     return this.entry(id).course;
   }

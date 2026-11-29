@@ -136,8 +136,9 @@ describe('course session grading', () => {
 describe('ProgressStore', () => {
   it('records steps and quiz attempts idempotently and persists them', () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'chess-mcp-progress-'));
+    const progress = new ProgressStore({ dataDir: dir });
+    let reloaded: ProgressStore | null = null;
     try {
-      const progress = new ProgressStore({ dataDir: dir });
       let events = 0;
       progress.subscribe(() => {
         events += 1;
@@ -153,9 +154,11 @@ describe('ProgressStore', () => {
       expect(current.quiz['find-nf3']).toEqual({ attempts: 2, correct: 1 });
       expect(events).toBe(4);
 
-      const reloaded = new ProgressStore({ dataDir: dir });
+      reloaded = new ProgressStore({ dataDir: dir });
       expect(reloaded.get('course1', 'learner-1')).toEqual(current);
     } finally {
+      reloaded?.dispose();
+      progress.dispose();
       rmSync(dir, { recursive: true, force: true });
     }
   });

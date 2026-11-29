@@ -294,7 +294,9 @@ On the course page:
   a course review. Move quizzes are answered on the board, multiple-choice
   answers are graded in the panel, and the result (the correct explanation, or
   the author's feedback for a wrong option) appears inside the answered
-  question. The correct option/answer is highlighted.
+  question. The correct option/answer is highlighted, and a move answer stays
+  on the board with its from/to squares lit so you can see exactly which move
+  was graded. **Try another move** returns the board to the question position.
 - **History** shows per-lesson historical context and the course-level history.
   The author provides lesson history in `add_lesson` and course history with
   `set_course_history`.

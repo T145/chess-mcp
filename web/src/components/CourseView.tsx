@@ -1,4 +1,4 @@
-import { Chess } from 'chess.js';
+import { Chess, SQUARES, type Square } from 'chess.js';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import type {
@@ -23,6 +23,11 @@ import { CheckIcon, CopyIcon, HistoryIcon, SkipBackIcon, SkipForwardIcon, TrashI
 
 const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 const COACH_DELAY_MS = 550;
+const SQUARE_SET = new Set<string>(SQUARES);
+
+function isSquare(value: string): value is Square {
+  return SQUARE_SET.has(value);
+}
 
 function positions(startFen: string, moves: readonly string[]): string[] {
   try {
@@ -66,6 +71,38 @@ function moveRecord(startFen: string, moves: readonly string[], ply: number): Mo
       to: played.to,
       color: played.color === 'w' ? 'white' : 'black',
       ...(played.promotion ? { promotion: played.promotion } : {})
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Apply one quiz answer to its FEN so the board can show the learner's move
+ * instead of snapping straight back to the question position.
+ */
+function appliedMove(
+  fen: string,
+  input: Readonly<CourseMoveInput>
+): { fen: string; lastMove: MoveRecord } | null {
+  try {
+    const chess = new Chess(fen);
+    let played;
+    if (typeof input === 'string') {
+      played = chess.move(input.replaceAll('0', 'O'));
+    } else {
+      if (!isSquare(input.from) || !isSquare(input.to)) return null;
+      played = chess.move({ from: input.from, to: input.to, promotion: input.promotion });
+    }
+    return {
+      fen: chess.fen(),
+      lastMove: {
+        san: played.san,
+        from: played.from,
+        to: played.to,
+        color: played.color === 'w' ? 'white' : 'black',
+        ...(played.promotion ? { promotion: played.promotion } : {})
+      }
     };
   } catch {
     return null;
@@ -137,8 +174,27 @@ interface QuizResult {
   readonly correct: boolean;
   readonly correctAnswer: string;
   readonly chosen: string | null;
+  /** SAN of the move the learner actually played, for move quizzes. */
+  readonly playedSan?: string;
   readonly explanation?: string;
   readonly feedback?: string;
+}
+
+/** The move a learner just played on a move quiz, kept so the board shows it. */
+interface QuizPlay {
+  readonly quizId: string;
+  readonly fen: string;
+  readonly lastMove: MoveRecord;
+}
+
+/** Drop a quiz's stored result so a new attempt never inherits an old verdict. */
+function clearQuizResult(
+  results: Readonly<Record<string, QuizResult>>,
+  quizId: string
+): Record<string, QuizResult> {
+  const next = { ...results };
+  delete next[quizId];
+  return next;
 }
 
 function feedbackClass(kind: Feedback['kind']): string {
@@ -162,6 +218,7 @@ interface QuizCardProps {
   readonly busy: boolean;
   readonly active: boolean;
   readonly onStartMove: () => void;
+  readonly onRetry: () => void;
   readonly onAnswer: (quiz: Readonly<QuizItem>, answer: Readonly<CourseMoveInput>, chosen: string | null) => void;
 }
 
@@ -172,6 +229,7 @@ function QuizCard({
   busy,
   active,
   onStartMove,
+  onRetry,
   onAnswer
 }: QuizCardProps) {
   const correctOption =
@@ -179,6 +237,7 @@ function QuizCard({
       ? quiz.options.find((option) => option.id === result.correctAnswer)
       : null;
   const answerText = correctOption?.text ?? result?.correctAnswer ?? '';
+  const playedSan = quiz.kind === 'move' ? (result?.playedSan ?? null) : null;
 
   return (
     <div className="rounded-xl border border-line bg-panel-2 p-3.5">
@@ -194,9 +253,20 @@ function QuizCard({
 
       {quiz.kind === 'move' ? (
         active ? (
-          <p className="mt-2 text-sm font-medium text-accent-strong">
-            Play your answer on the board.
-          </p>
+          result ? (
+            <button
+              type="button"
+              className="btn btn-secondary mt-3 w-full py-1.5 text-sm"
+              disabled={busy}
+              onClick={onRetry}
+            >
+              Try another move
+            </button>
+          ) : (
+            <p className="mt-2 text-sm font-medium text-accent-strong">
+              Play your answer on the board.
+            </p>
+          )
         ) : (
           <button
             type="button"
@@ -246,6 +316,11 @@ function QuizCard({
           }`}
         >
           <p className="font-semibold">{result.correct ? 'Correct!' : 'Not quite.'}</p>
+          {playedSan && (
+            <p className="mt-0.5">
+              You played <span className="font-semibold">{playedSan}</span>.
+            </p>
+          )}
           {result.correct ? (
             result.explanation && <p className="mt-0.5">{result.explanation}</p>
           ) : (
@@ -261,6 +336,45 @@ function QuizCard({
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+function HistoryTab({ lesson, course }: Readonly<{ lesson: Lesson | null; course: Course }>) {
+  return (
+    <div className="space-y-4">
+      <section>
+        <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider">
+          <HistoryIcon className="h-3.5 w-3.5" />
+          Lesson history
+        </p>
+        {lesson?.history ? (
+          <p className="mt-2 whitespace-pre-line text-sm leading-6 text-ink">
+            {lesson.history}
+          </p>
+        ) : (
+          <p className="mt-2 text-sm">
+            No lesson history yet. The author can add it when writing the lesson.
+          </p>
+        )}
+      </section>
+
+      <section>
+        <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider">
+          <HistoryIcon className="h-3.5 w-3.5" />
+          Course history
+        </p>
+        {course.history ? (
+          <p className="mt-2 whitespace-pre-line text-sm leading-6 text-ink">
+            {course.history}
+          </p>
+        ) : (
+          <p className="mt-2 text-sm">
+            No course history yet. The author can set it with set_course_history on the course
+            MCP endpoint.
+          </p>
+        )}
+      </section>
     </div>
   );
 }
@@ -316,6 +430,7 @@ function CourseSession({ course }: Readonly<{ course: Course }>) {
   const [lessonIndex, setLessonIndex] = useState(initialLessonIndex);
   const [ply, setPly] = useState(initialPly);
   const [activeQuizId, setActiveQuizId] = useState<string | null>(null);
+  const [quizPlay, setQuizPlay] = useState<QuizPlay | null>(null);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [quizResults, setQuizResults] = useState<Record<string, QuizResult>>({});
   const [hint, setHint] = useState(false);
@@ -340,6 +455,7 @@ function CourseSession({ course }: Readonly<{ course: Course }>) {
     setTrackedLessonId(lessonId);
     setPly(0);
     setActiveQuizId(null);
+    setQuizPlay(null);
     setFeedback(null);
     setHint(false);
     setOrientation(lesson?.side ?? course.side);
@@ -359,12 +475,16 @@ function CourseSession({ course }: Readonly<{ course: Course }>) {
 
   const currentStep = activeQuiz ? null : (stepByPly.get(ply + 1) ?? null);
   const quizFen = activeQuiz?.kind === 'move' ? activeQuiz.fen : null;
-  const boardFen = quizFen ?? fens[ply] ?? fens[0] ?? START_FEN;
+  // A quiz answer stays on the board (with its last-move highlight) until the
+  // learner retries, so they can see exactly which move was graded.
+  const activeQuizPlay = activeQuiz && quizPlay?.quizId === activeQuiz.id ? quizPlay : null;
+  const boardFen = activeQuizPlay?.fen ?? quizFen ?? fens[ply] ?? fens[0] ?? START_FEN;
 
   const boardLastMove = useMemo(() => {
+    if (activeQuizPlay) return activeQuizPlay.lastMove;
     if (activeQuiz) return null;
     return lesson ? moveRecord(lesson.startFen, lesson.moves, ply) : null;
-  }, [activeQuiz, lesson, ply]);
+  }, [activeQuiz, activeQuizPlay, lesson, ply]);
 
   const hintArrow = useMemo(() => {
     if (!hint || !currentStep) return null;
@@ -374,7 +494,10 @@ function CourseSession({ course }: Readonly<{ course: Course }>) {
   }, [currentStep, fens, hint, ply]);
 
   const canMove =
-    !busy && (activeQuiz ? activeQuiz.kind === 'move' : tab === 'lessons' && Boolean(currentStep));
+    !busy &&
+    (activeQuiz
+      ? activeQuiz.kind === 'move' && !activeQuizPlay
+      : tab === 'lessons' && Boolean(currentStep));
   const mainlineComplete = Boolean(lesson && ply >= lesson.moves.length);
 
   const completed = useMemo(() => new Set(progress.completed), [progress.completed]);
@@ -439,6 +562,7 @@ function CourseSession({ course }: Readonly<{ course: Course }>) {
       if (!lesson) return;
       setBusy(true);
       setError(null);
+      setFeedback(null);
       setHint(false);
       try {
         const result = await api.attemptStep(course.id, lesson.id, {
@@ -477,6 +601,13 @@ function CourseSession({ course }: Readonly<{ course: Course }>) {
       setError(null);
       setFeedback(null);
       setHint(false);
+      // Show the played move on the board immediately, and do not let an old
+      // result (or a historical green card) linger over the new attempt.
+      const applied = quiz.kind === 'move' ? appliedMove(quiz.fen, answer) : null;
+      if (applied) {
+        setQuizPlay({ quizId: quiz.id, fen: applied.fen, lastMove: applied.lastMove });
+      }
+      setQuizResults((current) => clearQuizResult(current, quiz.id));
       try {
         const result = await api.answerQuiz(course.id, quiz.id, { learnerId, answer });
         mergeCourseProgress(result.progress);
@@ -487,14 +618,15 @@ function CourseSession({ course }: Readonly<{ course: Course }>) {
             correct: result.correct,
             correctAnswer: result.correctAnswer,
             chosen,
+            ...(applied ? { playedSan: applied.lastMove.san } : {}),
             ...(result.explanation ? { explanation: result.explanation } : {}),
             ...(result.feedback ? { feedback: result.feedback } : {})
           }
         }));
-        // A quiz answer is never committed to the board, so snap back even when
-        // it was correct (the question card shows what happened).
-        if (quiz.kind === 'move') setEpoch((value) => value + 1);
       } catch (cause) {
+        // The move was not graded: return the board to the question position so
+        // the learner can try again.
+        if (applied) setQuizPlay(null);
         setError(cause instanceof Error ? cause.message : String(cause));
       } finally {
         setBusy(false);
@@ -507,13 +639,23 @@ function CourseSession({ course }: Readonly<{ course: Course }>) {
     (move: Readonly<MoveInput>): void => {
       if (busy) return;
       if (activeQuiz?.kind === 'move') {
+        if (activeQuizPlay) return;
         void submitQuiz(activeQuiz, move, null);
         return;
       }
       if (tab === 'lessons' && currentStep) void submitStep(currentStep, move);
     },
-    [activeQuiz, busy, currentStep, submitQuiz, submitStep, tab]
+    [activeQuiz, activeQuizPlay, busy, currentStep, submitQuiz, submitStep, tab]
   );
+
+  /** A drop the board rejected (illegal or wrong side) must not leave stale feedback. */
+  const handleIllegalMove = useCallback((): void => {
+    setFeedback({
+      kind: 'info',
+      title: 'That move is not legal here.',
+      detail: 'Try a different move from this position.'
+    });
+  }, []);
 
   const copyPrompt = useCallback((): void => {
     if (!authorPrompt) return;
@@ -572,7 +714,10 @@ function CourseSession({ course }: Readonly<{ course: Course }>) {
       setFeedback(null);
       setHint(false);
       setOrientation(lesson?.side ?? course.side);
-      if (next !== 'lessons') setActiveQuizId(null);
+      if (next !== 'lessons') {
+        setActiveQuizId(null);
+        setQuizPlay(null);
+      }
     },
     [course.side, lesson]
   );
@@ -598,9 +743,12 @@ function CourseSession({ course }: Readonly<{ course: Course }>) {
 
   const quizCard = (quiz: Readonly<QuizItem>) => {
     const summary = progress.quiz[quiz.id];
+    const isActive = activeQuiz?.id === quiz.id;
     let result: QuizResult | null = quizResults[quiz.id] ?? null;
-    // Keep the green result visible for questions answered in an earlier session.
-    if (!result && summary && summary.correct > 0) {
+    // Keep a green result for questions answered in an earlier session, but not
+    // while a fresh attempt is in progress: that would look like the new move
+    // had already been accepted.
+    if (!result && !isActive && summary && summary.correct > 0) {
       result = {
         id: quiz.id,
         correct: true,
@@ -616,11 +764,18 @@ function CourseSession({ course }: Readonly<{ course: Course }>) {
         summary={summary}
         result={result}
         busy={busy}
-        active={activeQuiz?.id === quiz.id}
+        active={isActive}
         onStartMove={() => {
           setActiveQuizId(quiz.id);
+          setQuizPlay(null);
+          setQuizResults((current) => clearQuizResult(current, quiz.id));
           setFeedback(null);
           setHint(false);
+        }}
+        onRetry={() => {
+          setQuizPlay(null);
+          setQuizResults((current) => clearQuizResult(current, quiz.id));
+          setEpoch((value) => value + 1);
         }}
         onAnswer={(item, answer, chosen) => void submitQuiz(item, answer, chosen)}
       />
@@ -716,6 +871,7 @@ function CourseSession({ course }: Readonly<{ course: Course }>) {
               orientation={orientation}
               canMove={canMove}
               onMove={handleMove}
+              onIllegalMove={handleIllegalMove}
               lastMove={boardLastMove}
               bestMove={hintArrow}
             />
@@ -855,6 +1011,7 @@ function CourseSession({ course }: Readonly<{ course: Course }>) {
                                 onClick={() => {
                                   setPly(Math.max(0, step.ply - 1));
                                   setActiveQuizId(null);
+                                  setQuizPlay(null);
                                   setFeedback(null);
                                   setHint(false);
                                 }}
@@ -916,40 +1073,7 @@ function CourseSession({ course }: Readonly<{ course: Course }>) {
                   </>
                 ) : null
               ) : (
-                <div className="space-y-4">
-                  <section>
-                    <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider">
-                      <HistoryIcon className="h-3.5 w-3.5" />
-                      Lesson history
-                    </p>
-                    {lesson?.history ? (
-                      <p className="mt-2 whitespace-pre-line text-sm leading-6 text-ink">
-                        {lesson.history}
-                      </p>
-                    ) : (
-                      <p className="mt-2 text-sm">
-                        No lesson history yet. The author can add it when writing the lesson.
-                      </p>
-                    )}
-                  </section>
-
-                  <section>
-                    <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider">
-                      <HistoryIcon className="h-3.5 w-3.5" />
-                      Course history
-                    </p>
-                    {course.history ? (
-                      <p className="mt-2 whitespace-pre-line text-sm leading-6 text-ink">
-                        {course.history}
-                      </p>
-                    ) : (
-                      <p className="mt-2 text-sm">
-                        No course history yet. The author can set it with set_course_history on the
-                        course MCP endpoint.
-                      </p>
-                    )}
-                  </section>
-                </div>
+                <HistoryTab lesson={lesson} course={course} />
               )}
             </div>
           </div>
@@ -959,7 +1083,9 @@ function CourseSession({ course }: Readonly<{ course: Course }>) {
               <div className="flex items-center gap-2">
                 <span className="min-w-0 flex-1 truncate text-sm text-muted">
                   {activeQuiz.kind === 'move'
-                    ? `Play on the board: ${activeQuiz.prompt}`
+                    ? activeQuizPlay
+                      ? `Your move: ${activeQuizPlay.lastMove.san}`
+                      : `Play on the board: ${activeQuiz.prompt}`
                     : 'Choose an option in the question.'}
                 </span>
                 <button
@@ -967,6 +1093,7 @@ function CourseSession({ course }: Readonly<{ course: Course }>) {
                   className="btn btn-secondary px-3 py-1.5 text-sm"
                   onClick={() => {
                     setActiveQuizId(null);
+                    setQuizPlay(null);
                     setFeedback(null);
                   }}
                 >

@@ -1,3 +1,4 @@
+import { Chess } from 'chess.js';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -55,6 +56,25 @@ function quiz() {
     ],
     answerId: 'b5',
     explanation: 'Bb5 pins the knight.',
+    lessonId: 'intro'
+  };
+}
+
+function fenAfter(moves: readonly string[]): string {
+  const chess = new Chess();
+  for (const move of moves) chess.move(move);
+  return chess.fen();
+}
+
+function moveQuiz() {
+  return {
+    kind: 'move',
+    id: 'find-nf3',
+    prompt: 'White to move: develop the knight.',
+    fen: fenAfter(['e4', 'e5']),
+    accepted: ['Nf3'],
+    explanation: 'Nf3 attacks e5.',
+    wrongFeedback: 'That move does not develop a piece or fight for e5.',
     lessonId: 'intro'
   };
 }
@@ -171,6 +191,7 @@ describe('course HTTP API and WebSocket', () => {
 
       server.courses.addLesson(courseId, created.body.token, lesson());
       server.courses.addQuiz(courseId, created.body.token, quiz());
+      server.courses.addQuiz(courseId, created.body.token, moveQuiz());
 
       const progressUpdate = nextMessage(socket, (message) => message.type === 'course-progress');
 
@@ -195,6 +216,24 @@ describe('course HTTP API and WebSocket', () => {
       expect(rejected.body.accepted).toBe(false);
       expect(rejected.body.expected).toEqual(['Nf3']);
       expect(rejected.body.progress.completed).toEqual(['intro:1']);
+
+      const wrongMove = await post<QuizAnswerResult>(
+        server.base,
+        `/api/courses/${courseId}/quizzes/find-nf3/answer`,
+        { learnerId: 'learner-1', answer: { from: 'f1', to: 'b5' } }
+      );
+      expect(wrongMove.body.correct).toBe(false);
+      expect(wrongMove.body.feedback).toBe(
+        'That move does not develop a piece or fight for e5.'
+      );
+
+      const rightMove = await post<QuizAnswerResult>(
+        server.base,
+        `/api/courses/${courseId}/quizzes/find-nf3/answer`,
+        { learnerId: 'learner-1', answer: { from: 'g1', to: 'f3' } }
+      );
+      expect(rightMove.body.correct).toBe(true);
+      expect(rightMove.body.progress.quiz['find-nf3']).toEqual({ attempts: 2, correct: 1 });
 
       const wrongQuiz = await post<QuizAnswerResult>(
         server.base,

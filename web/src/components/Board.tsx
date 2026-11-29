@@ -19,6 +19,8 @@ interface BoardProps {
   readonly orientation: 'white' | 'black';
   readonly canMove: boolean;
   readonly onMove: (move: Readonly<MoveInput>) => void;
+  /** Called when a dragged piece is dropped on an illegal destination. */
+  readonly onIllegalMove?: () => void;
   /** Explicit FEN, used by course lessons and quizzes. */
   readonly position?: string;
   /** Review/course mode: highlight this move instead of the game's last move. */
@@ -201,6 +203,7 @@ export function Board({
   orientation,
   canMove,
   onMove,
+  onIllegalMove,
   position,
   lastMove: lastMoveOverride,
   bestMove,
@@ -320,7 +323,17 @@ export function Board({
     targetSquare: string | null;
   }>): boolean => {
     if (!targetSquare) return false;
-    return attemptMove(sourceSquare, targetSquare);
+    const moved = attemptMove(sourceSquare, targetSquare);
+    if (
+      !moved &&
+      canMove &&
+      isSquare(sourceSquare) &&
+      isSquare(targetSquare) &&
+      !needsPromotion(sourceSquare, targetSquare)
+    ) {
+      onIllegalMove?.();
+    }
+    return moved;
   };
 
   const onSquareClick = ({

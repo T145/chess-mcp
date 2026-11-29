@@ -65,6 +65,7 @@ export function parseInfoLine(line: string): ParsedInfo | null {
 
   for (let index = 1; index < tokens.length; index += 1) {
     const token = tokens[index];
+    if (token === undefined) continue;
     switch (token) {
       case 'depth': {
         depth = Number(tokens[index + 1] ?? 0);

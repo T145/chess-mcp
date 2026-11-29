@@ -106,7 +106,7 @@ function moveFromUci(chess: Chess, uci: string): ReturnType<Chess['move']> | nul
   const to = match?.[2];
   if (!from || !to || !isSquare(from) || !isSquare(to)) return null;
   try {
-    return chess.move({ from, to, promotion: promotionFromUci(match?.[3]) });
+    return chess.move({ from, to, promotion: promotionFromUci(match[3]) });
   } catch {
     return null;
   }

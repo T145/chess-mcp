@@ -179,9 +179,9 @@ async function downloadAsset(
   try {
     for (;;) {
       // oxlint-disable-next-line no-await-in-loop -- the response stream is consumed sequentially
-      const { done, value } = await reader.read();
-      if (done) break;
-      const chunk = Buffer.from(value);
+      const read = await reader.read();
+      if (read.done) break;
+      const chunk = Buffer.from(read.value);
       hash.update(chunk);
       received += chunk.length;
       // oxlint-disable-next-line no-await-in-loop -- sequential file writes keep the hash order

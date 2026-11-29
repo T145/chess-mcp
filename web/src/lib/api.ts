@@ -36,7 +36,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   });
 
   const text = await response.text();
-  let data = null;
+  let data: unknown = null;
   if (text) {
     try {
       data = JSON.parse(text);
@@ -53,7 +53,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     throw new Error(message);
   }
 
-  return data;
+  // The API is same-origin; its response shapes are defined by the server.
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- untyped JSON is the boundary contract
+  return data as T;
 }
 
 export const api = {

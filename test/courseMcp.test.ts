@@ -23,7 +23,7 @@ const OPENINGS: OpeningsRoutes = {
 type ToolResult = Awaited<ReturnType<Client['callTool']>>;
 
 function textOf(result: ToolResult): string {
-  const blocks = (result.content ?? []) as Array<{ type: string; text?: string }>;
+  const blocks = result.content as { type: string; text?: string }[];
   return blocks
     .filter((block) => block.type === 'text')
     .map((block) => block.text ?? '')

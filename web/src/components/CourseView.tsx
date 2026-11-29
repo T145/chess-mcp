@@ -622,7 +622,7 @@ function CourseSession({ course }: { course: Course }) {
           setFeedback(null);
           setHint(false);
         }}
-        onAnswer={submitQuiz}
+        onAnswer={(item, answer, chosen) => void submitQuiz(item, answer, chosen)}
       />
     );
   };

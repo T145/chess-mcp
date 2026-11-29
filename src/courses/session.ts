@@ -25,7 +25,7 @@ function promotionSymbol(value: string | undefined): PieceSymbol | undefined {
 /** Normalize any accepted move input to canonical SAN, or throw a UserError. */
 export function parseCourseMove(chess: Chess, input: CourseMoveInput): string {
   try {
-    if (typeof input === 'object' && input !== null) {
+    if (typeof input === 'object') {
       const { from, to } = input;
       if (!isSquare(from) || !isSquare(to)) {
         throw new UserError('A move object needs valid "from" and "to" squares.');

@@ -343,7 +343,7 @@ function GameSession({ game, gameId }: { game: PublicGame; gameId: string }) {
     const gameClock = game.clock;
     if (!gameClock) return null;
     if (!isReviewing) return remainingMs(gameClock, color, now);
-    if (selectedPly === null || selectedPly === 0) return gameClock.baseMs;
+    if (selectedPly === 0) return gameClock.baseMs;
     const snapshot = game.moves[selectedPly - 1]?.clocks;
     if (!snapshot) return remainingMs(gameClock, color, now);
     return color === 'white' ? snapshot.whiteMs : snapshot.blackMs;

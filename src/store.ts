@@ -74,7 +74,7 @@ export class GameStore {
     if (options.autoTick !== false) {
       this.ticker = setInterval(() => this.tick(), 1_000);
       // Never keep the process (or a test run) alive just for the clock.
-      this.ticker.unref?.();
+      this.ticker.unref();
     }
   }
 

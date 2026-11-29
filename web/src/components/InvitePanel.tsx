@@ -16,11 +16,14 @@ function agentPrompt(game: Readonly<PublicGame>, seat: Color, origin: string): s
   return [
     `Use the chess MCP server at ${origin}/mcp (Streamable HTTP).`,
     `Join game ${game.id} as ${seat} with a name of your choice, and keep the seat_token returned by join_game.`,
-    `Then loop: call wait_for_move(game_id="${game.id}", seat_token="<your token>"), and when it is your turn call `,
-    `make_move(game_id="${game.id}", move="<SAN or UCI>", seat_token="<your token>", note="<your reasoning>").`,
-    `Always pass note: check the opponent's threats and the lines your move opens before playing, `,
-    `and write that reasoning down — it is your private record (call get_game with your seat_token to `,
-    `read it back) and it joins the PGN once the game ends. Your opponent cannot see it while you play.`,
+    `Then loop: call wait_for_move(game_id="${game.id}", seat_token="<your token>"), and when it is your turn call`,
+    `make_move(game_id="${game.id}", move="<SAN or UCI>", seat_token="<your token>", note="<your board check>").`,
+    `Always pass note as a check you actually ran, not a plan: quote the FEN you are moving from,`,
+    `name the defender behind every "this is safe" claim, and for a capture or a pawn move name the`,
+    `squares it vacates plus any enemy slider that now sees through them. If you cannot fill those in,`,
+    `re-read the board before moving.`,
+    `The note is your private record (call get_game with your seat_token to read it back), it joins the`,
+    `PGN once the game ends, and your opponent cannot see it while you play.`,
     game.clock
       ? `This game is clocked (${game.clock.label}) — reply promptly or you will be flagged.`
       : '',

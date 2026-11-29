@@ -270,9 +270,11 @@ export function createMcpServer(store: Readonly<GameStore>, review: ReviewRoutes
           .max(500)
           .optional()
           .describe(
-            'Optional reasoning for this move. It is saved with the move, written into the PGN ' +
-              'as a {comment}, and returned back to YOU by wait_for_move/get_game — your ' +
-              'opponent cannot read it while the game is running.'
+            'Reasoning saved with the move: it is written into the PGN as a {comment} and returned ' +
+              'back to YOU by wait_for_move/get_game — your opponent cannot read it while the game ' +
+              'is running. Make it a check you actually ran rather than a plan: quote the FEN you ' +
+              'moved from, name the defender behind every "this is safe" claim, and for a capture ' +
+              'or pawn move name the squares it vacates plus any enemy slider that now sees through them.'
           )
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false }

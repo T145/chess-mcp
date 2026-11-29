@@ -47,9 +47,8 @@ Drop `--stdio` and the package is just the web app
 (`npx -y @t145/chess-mcp`), with agents connecting over Streamable HTTP at
 `/mcp` — see [MCP client configuration](#mcp-client-configuration).
 
-> `@t145/chess-mcp` is published from this repository. If that version is not on
-> npm yet, use the checkout below; the publishing steps are in
-> [the release section](#publishing-to-the-mcp-registry-githubcommcp).
+> `@t145/chess-mcp` is published from this repository; the release and registry
+> steps are in [the release section](#publishing-to-the-mcp-registry-githubcommcp).
 
 ### From a checkout
 

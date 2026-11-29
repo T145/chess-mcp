@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { serveStdioMcp } from '../src/stdio.js';
 import { GameStore } from '../src/store.js';
+import { VERSION } from '../src/version.js';
 import { textOf } from './mcpResult.js';
 
 describe('stdio MCP transport', () => {
@@ -18,6 +19,9 @@ describe('stdio MCP transport', () => {
 
     try {
       await client.connect(clientSide);
+
+      // The MCP server info reports the package version, not a stale copy.
+      expect(client.getServerVersion()?.version).toBe(VERSION);
 
       const tools = await client.listTools();
       const names = tools.tools.map((tool) => tool.name);

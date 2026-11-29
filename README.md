@@ -863,6 +863,7 @@ necessary, not sufficient, for an entry at `github.com/mcp`.
 | `package.json` → `repository` | Ties the record to `https://github.com/T145/chess-mcp` for the GitHub card |
 | `scripts/set-version.ts` | Keeps `package.json`, `server.json`, and `src/version.ts` on the release tag's version (`pnpm registry:version <semver>`) |
 | `.github/workflows/publish-mcp.yml` | Tag-driven publish of the npm package and the registry record |
+| `.github/workflows/publish-registry.yml` | Metadata-only registry publish (`workflow_dispatch`), no npm release |
 
 Installed from a registry, the **stdio** entry is the zero-setup path: the host
 runs `npx -y @t145/chess-mcp --stdio`, npm fetches the package, the web app and
@@ -972,6 +973,13 @@ with npm trusted publishing, verifies the pinned `mcp-publisher` release with
 cosign, authenticates to the registry with GitHub OIDC, and publishes
 `server.json`. A published version is immutable, so a corrected `server.json`
 needs a new version.
+
+The registry verifies ownership by fetching that exact version from npm, so a
+fresh release can return "version was not found" for a moment; the workflow
+retries that case five times. To re-publish metadata without cutting a package
+release — for example after a transient failure — run the **Publish MCP Registry
+metadata** workflow (`workflow_dispatch`). It performs the same cosign check and
+OIDC login and skips npm entirely.
 
 ### Transport caveat
 

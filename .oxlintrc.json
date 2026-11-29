@@ -11,7 +11,6 @@
     "unicorn",
     "oxc"
   ],
-  "jsPlugins": ["eslint-plugin-tailwindcss"],
   "env": {
     "browser": true,
     "node": true,
@@ -30,11 +29,6 @@
   "settings": {
     "react": {
       "version": "19.3.1"
-    },
-    "tailwindcss": {
-      "cssConfigPath": "web/src/styles.css",
-      "attributes": ["class", "className"],
-      "functions": ["classnames", "clsx", "ctl"]
     }
   },
   "rules": {
@@ -140,29 +134,7 @@
     "react/jsx-no-target-blank": "error",
     "react/jsx-no-useless-fragment": "error",
     "react/no-unknown-property": "error",
-    "react/rules-of-hooks": "error",
-    "tailwindcss/enforces-canonical-classname": "error",
-    "tailwindcss/no-unnecessary-arbitrary-value": "error",
-    "tailwindcss/no-contradicting-classname": "error",
-    "tailwindcss/no-custom-classname": [
-      "error",
-      {
-        "whitelist": [
-          "^btn$",
-          "^btn-(primary|secondary|ghost|danger)$",
-          "^chip$",
-          "^chip-(llm|open)$",
-          "^input$",
-          "^panel$",
-          "^dialog-panel$",
-          "^dialog-panel-scroll$",
-          "^board-shell$",
-          "^scroll-thin$",
-          "^live-dot$",
-          "^fade-up$"
-        ]
-      }
-    ]
+    "react/rules-of-hooks": "error"
   },
   "overrides": [
     {

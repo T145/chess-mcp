@@ -17,7 +17,7 @@ import { buildReview } from './classify.js';
 /** The subset of EngineManager the review queue needs (easy to fake in tests). */
 export interface ReviewEngine {
   status(): EngineStatus;
-  subscribe(listener: (status: EngineStatus) => void): () => void;
+  subscribe(listener: (status: Readonly<EngineStatus>) => void): () => void;
   retry(): void;
   waitForEngine(): Promise<EngineSession>;
 }
@@ -40,9 +40,9 @@ export interface ReviewBookSource {
   loadedBook(): LoadedBook | null;
 }
 
-type ReviewListener = (gameId: string, state: ReviewState) => void;
+type ReviewListener = (gameId: string, state: Readonly<ReviewState>) => void;
 
-function completeState(review: ReviewSummary): ReviewState {
+function completeState(review: Readonly<ReviewSummary>): ReviewState {
   return {
     gameId: review.gameId,
     phase: 'complete',
@@ -88,11 +88,11 @@ export class ReviewService {
     this.storage = options.storage;
     this.openings = options.openings ?? null;
     this.depth = options.depth ?? 14;
-    this.log = options.log ?? (() => undefined);
+    this.log = options.log ?? (() => {});
     this.unsubscribeStore =
       options.autoAnalyze === false
-        ? () => undefined
-        : this.store.subscribe((event) => this.onStoreEvent(event));
+        ? () => {}
+        : this.store.subscribe((event) =>{  this.onStoreEvent(event); });
   }
 
   subscribe(listener: ReviewListener): () => void {
@@ -100,7 +100,7 @@ export class ReviewService {
     return () => this.listeners.delete(listener);
   }
 
-  subscribeEngine(listener: (status: EngineStatus) => void): () => void {
+  subscribeEngine(listener: (status: Readonly<EngineStatus>) => void): () => void {
     return this.engine.subscribe(listener);
   }
 
@@ -189,7 +189,7 @@ export class ReviewService {
 
     return new Promise<ReviewState>((resolve) => {
       let settled = false;
-      const finish = (state: ReviewState): void => {
+      const finish = (state: Readonly<ReviewState>): void => {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
@@ -225,8 +225,8 @@ export class ReviewService {
    * dataset. Re-label it from its stored engine data; no Stockfish run is needed.
    */
   private withBookLabels(
-    review: ReviewSummary,
-    game: { initialFen: string; moves: readonly MoveRecord[] }
+    review: Readonly<ReviewSummary>,
+    game: Readonly<{ initialFen: string; moves: readonly MoveRecord[] }>
   ): ReviewSummary {
     const loaded = this.openings?.loadedBook() ?? null;
     if (!loaded || review.book === loaded.key || review.moveCount !== game.moves.length) {
@@ -246,7 +246,7 @@ export class ReviewService {
     return annotated;
   }
 
-  private onStoreEvent(event: StoreEvent): void {
+  private onStoreEvent(event: Readonly<StoreEvent>): void {
     if (event.type === 'deleted') {
       this.cancelled.add(event.id);
       this.states.delete(event.id);
@@ -285,7 +285,7 @@ export class ReviewService {
     this.running = true;
     this.queued.delete(gameId);
     void this.analyze(gameId)
-      .catch((error: unknown) => this.fail(gameId, error))
+      .catch((error: unknown) =>{  this.fail(gameId, error); })
       .finally(() => {
         this.running = false;
         this.pump();
@@ -371,12 +371,12 @@ export class ReviewService {
     this.log(`Review failed for ${gameId}: ${message}`);
   }
 
-  private set(state: ReviewState): void {
+  private set(state: Readonly<ReviewState>): void {
     this.states.set(state.gameId, state);
     this.emit(state);
   }
 
-  private emit(state: ReviewState): void {
+  private emit(state: Readonly<ReviewState>): void {
     for (const listener of this.listeners) {
       try {
         listener(state.gameId, state);

@@ -15,7 +15,7 @@ import { OpeningService } from '../src/openings/service.js';
 import { bookForFens, deepestOpening } from '../src/shared/openings.js';
 
 const dataDir = mkdtempSync(path.join(tmpdir(), 'chess-mcp-openings-check-'));
-const service = new OpeningService({ dataDir, log: (message) => console.log(message) });
+const service = new OpeningService({ dataDir, log: (message) =>{  console.log(message); } });
 
 try {
   await service.ensure();

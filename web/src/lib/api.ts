@@ -67,15 +67,15 @@ export const api = {
     return request(`/api/games/${encodeURIComponent(id)}`);
   },
 
-  createGame(body: {
+  createGame(body: Readonly<{
     name: string;
     color: CreateGameColor;
     timeControl?: string | null;
-  }): Promise<CreateGameResponse> {
+  }>): Promise<CreateGameResponse> {
     return request('/api/games', { method: 'POST', body: JSON.stringify(body) });
   },
 
-  joinGame(id: string, body: { name: string; seat: Color }): Promise<JoinGameResponse> {
+  joinGame(id: string, body: Readonly<{ name: string; seat: Color }>): Promise<JoinGameResponse> {
     return request(`/api/games/${encodeURIComponent(id)}/join`, {
       method: 'POST',
       body: JSON.stringify(body)
@@ -89,7 +89,7 @@ export const api = {
     });
   },
 
-  move(id: string, move: MoveInput, token?: string, note?: string): Promise<{ game: PublicGame }> {
+  move(id: string, move: Readonly<MoveInput>, token?: string, note?: string): Promise<{ game: PublicGame }> {
     return request(`/api/games/${encodeURIComponent(id)}/moves`, {
       method: 'POST',
       body: JSON.stringify({ move, token, note })
@@ -172,7 +172,7 @@ export const api = {
     return request(`/api/courses/${encodeURIComponent(id)}`);
   },
 
-  createCourse(body: CreateCourseRequest): Promise<CreateCourseResponse> {
+  createCourse(body: Readonly<CreateCourseRequest>): Promise<CreateCourseResponse> {
     return request('/api/courses', { method: 'POST', body: JSON.stringify(body) });
   },
 
@@ -195,7 +195,7 @@ export const api = {
   attemptStep(
     id: string,
     lessonId: string,
-    body: StepAttemptRequest
+    body: Readonly<StepAttemptRequest>
   ): Promise<StepAttemptResult> {
     return request(
       `/api/courses/${encodeURIComponent(id)}/lessons/${encodeURIComponent(lessonId)}/attempt`,
@@ -203,7 +203,7 @@ export const api = {
     );
   },
 
-  answerQuiz(id: string, quizId: string, body: QuizAnswerRequest): Promise<QuizAnswerResult> {
+  answerQuiz(id: string, quizId: string, body: Readonly<QuizAnswerRequest>): Promise<QuizAnswerResult> {
     return request(
       `/api/courses/${encodeURIComponent(id)}/quizzes/${encodeURIComponent(quizId)}/answer`,
       { method: 'POST', body: JSON.stringify(body) }

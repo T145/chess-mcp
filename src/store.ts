@@ -49,7 +49,7 @@ export type StoreEvent =
   | { type: 'game'; game: PublicGame }
   | { type: 'deleted'; id: string };
 
-type Listener = (event: StoreEvent) => void;
+type Listener = (event: Readonly<StoreEvent>) => void;
 
 const MAX_GAMES = 200;
 
@@ -68,11 +68,11 @@ export class GameStore {
   readonly storage: GameStorage | null;
   private ticker: ReturnType<typeof setInterval> | null = null;
 
-  constructor(options: GameStoreOptions = {}) {
+  constructor(options: Readonly<GameStoreOptions> = {}) {
     this.storage = options.dataDir ? new GameStorage(options.dataDir) : null;
     if (this.storage) this.restore();
     if (options.autoTick !== false) {
-      this.ticker = setInterval(() => this.tick(), 1_000);
+      this.ticker = setInterval(() =>{  this.tick(); }, 1_000);
       // Never keep the process (or a test run) alive just for the clock.
       this.ticker.unref();
     }
@@ -136,7 +136,7 @@ export class GameStore {
     return seat;
   }
 
-  create(options: CreateGameOptions): CreatedGame {
+  create(options: Readonly<CreateGameOptions>): CreatedGame {
     this.evictIfNeeded();
 
     const id = generateGameId((candidate) => this.games.has(candidate));
@@ -204,7 +204,7 @@ export class GameStore {
     return { game: this.publicGame(game), seat: before === 'white' ? 'black' : 'white' };
   }
 
-  move(id: string, move: MoveInput, token?: string, note?: string): PublicGame {
+  move(id: string, move: Readonly<MoveInput>, token?: string, note?: string): PublicGame {
     const game = this.get(id);
     const seat = this.resolveMoveSeat(game, token);
 
@@ -305,7 +305,7 @@ export class GameStore {
     }
   }
 
-  private emit(event: StoreEvent): void {
+  private emit(event: Readonly<StoreEvent>): void {
     for (const listener of this.listeners) {
       try {
         listener(event);

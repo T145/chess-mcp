@@ -61,20 +61,20 @@ export function Sidebar({
   onCloseMobile,
   onNewGame,
   onNewCourse
-}: SidebarProps) {
+}: Readonly<SidebarProps>) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const compact = collapsed && !mobileOpen;
 
   useEffect(() => {
-    if (!menuOpen) return undefined;
+    if (!menuOpen) return;
     const onPointerDown = (event: PointerEvent): void => {
       const target = event.target;
       if (target instanceof Node && menuRef.current?.contains(target)) return;
       setMenuOpen(false);
     };
     window.addEventListener('pointerdown', onPointerDown);
-    return () => window.removeEventListener('pointerdown', onPointerDown);
+    return () =>{  window.removeEventListener('pointerdown', onPointerDown); };
   }, [menuOpen]);
 
   const closeAll = (): void => {
@@ -191,7 +191,7 @@ export function Sidebar({
             <button
               type="button"
               className={`btn btn-primary w-full py-2 text-xs ${compact ? 'justify-center px-0' : ''}`}
-              onClick={() => setMenuOpen((open) => !open)}
+              onClick={() =>{  setMenuOpen((open) => !open); }}
               aria-expanded={menuOpen}
               aria-haspopup="menu"
               title="New"
@@ -209,7 +209,7 @@ export function Sidebar({
                   type="button"
                   role="menuitem"
                   className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs text-ink hover:bg-white/10"
-                  onClick={() => startNew(onNewGame)}
+                  onClick={() =>{  startNew(onNewGame); }}
                 >
                   <PlusIcon className="h-4 w-4 text-muted" />
                   New game
@@ -218,7 +218,7 @@ export function Sidebar({
                   type="button"
                   role="menuitem"
                   className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs text-ink hover:bg-white/10"
-                  onClick={() => startNew(onNewCourse)}
+                  onClick={() =>{  startNew(onNewCourse); }}
                 >
                   <BookIcon className="h-4 w-4 text-muted" />
                   New course

@@ -9,7 +9,7 @@ interface EvalBarProps {
 }
 
 /** Vertical evaluation bar, white advantage growing from White's side. */
-export function EvalBar({ cp, orientation, height }: EvalBarProps) {
+export function EvalBar({ cp, orientation, height }: Readonly<EvalBarProps>) {
   const whitePercent = Math.max(0, Math.min(100, winProbability(cp)));
   const whiteAtBottom = orientation === 'white';
   const label = formatEval(cp);

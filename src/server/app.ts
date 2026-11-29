@@ -203,7 +203,7 @@ function unavailableReviewState(gameId: string, moveCount: number): ReviewState 
   };
 }
 
-export function createApp(store: GameStore, options: AppOptions = {}): AppBundle {
+export function createApp(store: Readonly<GameStore>, options: AppOptions = {}): AppBundle {
   const app = createMcpExpressApp();
 
   const mcpHandler = createMcpHandler(() => createMcpServer(store, options.review ?? null));

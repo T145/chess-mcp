@@ -10,9 +10,9 @@ export function usePathname(): string {
   const [pathname, setPathname] = useState(() => window.location.pathname);
 
   useEffect(() => {
-    const onPopState = (): void => setPathname(window.location.pathname);
+    const onPopState = (): void =>{  setPathname(window.location.pathname); };
     window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
+    return () =>{  window.removeEventListener('popstate', onPopState); };
   }, []);
 
   return pathname;

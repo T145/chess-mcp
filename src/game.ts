@@ -86,7 +86,7 @@ function promotionSymbol(value: string | undefined): PieceSymbol | undefined {
   throw new UserError(`Invalid promotion piece "${value}". Use q, r, b, or n.`);
 }
 
-function parseMoveInput(chess: Chess, input: MoveInput): Move {
+function parseMoveInput(chess: Readonly<Chess>, input: Readonly<MoveInput>): Move {
   if (typeof input === 'object') {
     const { from, to } = input;
     if (!isSquare(from) || !isSquare(to)) {
@@ -116,14 +116,14 @@ function parseMoveInput(chess: Chess, input: MoveInput): Move {
     });
   }
 
-  return chess.move(text.replace(/0/g, 'O'));
+  return chess.move(text.replaceAll('0', 'O'));
 }
 
 /**
  * PGN Result tag value for a game status. `*` means the game is still running,
  * otherwise it is the standard `1-0`, `0-1`, or `1/2-1/2` score.
  */
-function pgnResult(status: GameStatus): string {
+function pgnResult(status: Readonly<GameStatus>): string {
   if (status.phase === 'playing') return '*';
   if (status.winner === 'white') return '1-0';
   if (status.winner === 'black') return '0-1';
@@ -134,22 +134,22 @@ function cleanNote(note: string | undefined): string | undefined {
   if (!note) return undefined;
   // PGN comments cannot contain braces or newlines, and notes stay short.
   const cleaned = note
-    .replace(/[{}]/g, '')
-    .replace(/\s+/g, ' ')
+    .replaceAll(/[{}]/g, '')
+    .replaceAll(/\s+/g, ' ')
     .trim()
     .slice(0, 500);
   return cleaned.length > 0 ? cleaned : undefined;
 }
 
 /** True when a viewer with this visibility setting may read the move's note. */
-function maySeeNote(move: MoveRecord, revealNotes: NoteVisibility): boolean {
+function maySeeNote(move: Readonly<MoveRecord>, revealNotes: NoteVisibility): boolean {
   if (revealNotes === true) return true;
   if (revealNotes === false) return false;
   return move.color === revealNotes;
 }
 
 /** Copy a move record, keeping its note only when the caller may see it. */
-function publicMoveRecord(move: MoveRecord, revealNotes: NoteVisibility): MoveRecord {
+function publicMoveRecord(move: Readonly<MoveRecord>, revealNotes: NoteVisibility): MoveRecord {
   return {
     san: move.san,
     from: move.from,
@@ -161,7 +161,7 @@ function publicMoveRecord(move: MoveRecord, revealNotes: NoteVisibility): MoveRe
   };
 }
 
-function statusFromPosition(chess: Chess): GameStatus {
+function statusFromPosition(chess: Readonly<Chess>): GameStatus {
   if (chess.isCheckmate()) {
     return {
       phase: 'checkmate',
@@ -215,7 +215,7 @@ export class Game {
         label: init.clock.label,
         baseMs: init.clock.baseMs,
         incrementMs: init.clock.incrementMs,
-        ...(init.clock.bankCapMs !== undefined ? { bankCapMs: init.clock.bankCapMs } : {}),
+        ...(init.clock.bankCapMs === undefined ? {} : { bankCapMs: init.clock.bankCapMs }),
         whiteMs: init.clock.baseMs,
         blackMs: init.clock.baseMs,
         turn: this.turn,
@@ -384,7 +384,7 @@ export class Game {
     this.updatedAt = Date.now();
   }
 
-  applyMove(input: MoveInput, now: number = Date.now(), note?: string): MoveRecord {
+  applyMove(input: Readonly<MoveInput>, now: number = Date.now(), note?: string): MoveRecord {
     this.settleClock(now);
     this.startClock(now);
     if (!this.isPlaying) {
@@ -413,17 +413,17 @@ export class Game {
       ...(cleanedNote ? { note: cleanedNote } : {})
     };
 
-    this.moves.push(record);
-    this.lastMove = record;
     this.drawOffer = null;
     this.status = statusFromPosition(this.chess);
     this.settleTurnClock(record.color, now);
-    if (this.clock) {
-      record.clocks = { whiteMs: this.clock.whiteMs, blackMs: this.clock.blackMs };
-    }
+    const stored: MoveRecord = this.clock
+      ? { ...record, clocks: { whiteMs: this.clock.whiteMs, blackMs: this.clock.blackMs } }
+      : record;
+    this.moves.push(stored);
+    this.lastMove = stored;
     this.syncPgnHeaders();
     this.updatedAt = now;
-    return { ...record };
+    return { ...stored };
   }
 
   /** Bank the mover's remaining time, add the increment, and start the next turn. */
@@ -548,7 +548,7 @@ export class Game {
     return output;
   }
 
-  toPublic(options: PublicGameOptions = {}): PublicGame {
+  toPublic(options: Readonly<PublicGameOptions> = {}): PublicGame {
     const revealNotes = options.revealNotes ?? false;
     const seats: Record<Color, PublicSeat> = {
       white: { kind: this.seats.white.kind, name: this.seats.white.name },
@@ -585,8 +585,7 @@ export class Game {
       });
       lines.push(`${rank} | ${cells.join(' ')} |`);
     });
-    lines.push('  +------------------------+');
-    lines.push('    a b c d e f g h');
+    lines.push('  +------------------------+', '    a b c d e f g h');
     return lines.join('\n');
   }
 }

@@ -44,7 +44,7 @@ export class CourseStorage {
     return snapshots;
   }
 
-  save(snapshot: CourseSnapshot): void {
+  save(snapshot: Readonly<CourseSnapshot>): void {
     try {
       mkdirSync(this.coursesDir, { recursive: true });
       const file = this.fileFor(snapshot.course.id);

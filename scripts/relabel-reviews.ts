@@ -24,7 +24,7 @@ if (snapshots.length === 0) {
   process.exit(0);
 }
 
-const openings = new OpeningService({ dataDir, log: (message) => console.log(message) });
+const openings = new OpeningService({ dataDir, log: (message) =>{  console.log(message); } });
 await openings.ensure();
 
 const loaded = openings.loadedBook();

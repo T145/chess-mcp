@@ -17,6 +17,7 @@ export type { PieceCode, PieceColor, PieceKind, ThemeCatalogEntry } from '../../
 
 export type PieceTheme = ThemeCatalogEntry;
 export type AssetPieceTheme = Exclude<ThemeCatalogEntry, { kind: 'builtin' }>;
+export type ReadonlyPieceTheme = Readonly<BuiltinCatalogEntry> | Readonly<AssetPieceTheme>;
 
 const builtinEntry = themeEntry(BUILTIN_THEME);
 if (builtinEntry.kind !== 'builtin') throw new Error('Built-in theme metadata is invalid');
@@ -99,12 +100,14 @@ export function usePieceTheme(): ThemeCatalogEntry {
   return useSyncExternalStore(subscribe, getSelectedSnapshot, getFallbackSelectedSnapshot);
 }
 
-export function isBuiltinPieceTheme(theme: ThemeCatalogEntry): theme is BuiltinCatalogEntry {
+export function isBuiltinPieceTheme(
+  theme: ReadonlyPieceTheme
+): theme is Readonly<BuiltinCatalogEntry> {
   return theme.kind === 'builtin';
 }
 
 /** Build the static URL for one piece in a runtime theme. */
-export function pieceUrl(theme: AssetPieceTheme, color: PieceColor, kind: PieceKind): string {
+export function pieceUrl(theme: Readonly<AssetPieceTheme>, color: PieceColor, kind: PieceKind): string {
   const code = pieceKey(color, kind);
   return `${theme.baseUrl}/${code}.${theme.extension}`;
 }

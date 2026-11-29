@@ -21,7 +21,7 @@ import {
 import { describeTimeControl } from '../../../src/shared/timeControl';
 import { ChevronRightIcon, PlusIcon, SwapIcon } from './Icons';
 
-function SeatRow({ game, color }: { game: PublicGame; color: Color }) {
+function SeatRow({ game, color }: Readonly<{ game: PublicGame; color: Color }>) {
   const seat = game.seats[color];
   const active = activeColor(game) === color;
   return (
@@ -49,12 +49,12 @@ function SeatRow({ game, color }: { game: PublicGame; color: Color }) {
 
 interface GameCardProps {
   game: PublicGame;
-  onJoin: (game: PublicGame, seat: Color) => void;
-  onSwap: (game: PublicGame, identity: PlayerIdentity) => void;
+  onJoin: (game: Readonly<PublicGame>, seat: Color) => void;
+  onSwap: (game: Readonly<PublicGame>, identity: Readonly<PlayerIdentity>) => void;
   busy: boolean;
 }
 
-function GameCard({ game, onJoin, onSwap, busy }: GameCardProps) {
+function GameCard({ game, onJoin, onSwap, busy }: Readonly<GameCardProps>) {
   const openSeats = (['white', 'black'] as const).filter(
     (color) => game.seats[color].kind === 'open'
   );
@@ -96,7 +96,7 @@ function GameCard({ game, onJoin, onSwap, busy }: GameCardProps) {
             type="button"
             className="btn btn-secondary flex-1 py-1.5 text-xs"
             disabled={busy}
-            onClick={() => onJoin(game, seat)}
+            onClick={() =>{  onJoin(game, seat); }}
           >
             Join {seat}
           </button>
@@ -107,7 +107,7 @@ function GameCard({ game, onJoin, onSwap, busy }: GameCardProps) {
             className="btn btn-ghost py-1.5 text-xs"
             disabled={busy}
             title="Swap seats before the first move"
-            onClick={() => onSwap(game, identity)}
+            onClick={() =>{  onSwap(game, identity); }}
           >
             <SwapIcon className="h-3.5 w-3.5" />
             Swap colors
@@ -122,7 +122,7 @@ function GameCard({ game, onJoin, onSwap, busy }: GameCardProps) {
   );
 }
 
-export function Lobby({ onNewGame }: { onNewGame: () => void }) {
+export function Lobby({ onNewGame }: Readonly<{ onNewGame: () => void }>) {
   const { games } = useLive();
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -130,7 +130,7 @@ export function Lobby({ onNewGame }: { onNewGame: () => void }) {
   const sorted = Object.values(games).toSorted((a, b) => b.updatedAt - a.updatedAt);
   const active = sorted.filter((game) => game.status.phase === 'playing').length;
 
-  const join = async (game: PublicGame, seat: Color): Promise<void> => {
+  const join = async (game: Readonly<PublicGame>, seat: Color): Promise<void> => {
     setPending(game.id);
     setError(null);
     try {
@@ -145,7 +145,7 @@ export function Lobby({ onNewGame }: { onNewGame: () => void }) {
     }
   };
 
-  const swap = async (game: PublicGame, identity: PlayerIdentity): Promise<void> => {
+  const swap = async (game: Readonly<PublicGame>, identity: Readonly<PlayerIdentity>): Promise<void> => {
     setPending(game.id);
     setError(null);
     try {

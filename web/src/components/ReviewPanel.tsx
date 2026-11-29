@@ -26,7 +26,7 @@ interface ReviewPanelProps {
   onSelectPly: (ply: number | null) => void;
 }
 
-function ProgressBar({ percent, label }: { percent: number; label: string }) {
+function ProgressBar({ percent, label }: Readonly<{ percent: number; label: string }>) {
   return (
     <div>
       <div className="mb-1 flex items-center justify-between text-[11px] text-muted">
@@ -43,7 +43,7 @@ function ProgressBar({ percent, label }: { percent: number; label: string }) {
   );
 }
 
-function AccuracyCard({ color, value }: { color: 'white' | 'black'; value: number }) {
+function AccuracyCard({ color, value }: Readonly<{ color: 'white' | 'black'; value: number }>) {
   return (
     <div className="rounded-lg border border-line bg-panel-2 px-3 py-2">
       <p className="text-[10px] font-bold uppercase tracking-wider text-muted">{color}</p>
@@ -57,11 +57,11 @@ function EvalGraph({
   review,
   selectedPly,
   onSelectPly
-}: {
+}: Readonly<{
   review: ReviewSummary;
   selectedPly: number | null;
   onSelectPly: (ply: number | null) => void;
-}) {
+}>) {
   const last = review.evalGraph.length - 1;
   const xFor = (index: number): number => (last > 0 ? (index / last) * 100 : 0);
   const points = review.evalGraph
@@ -103,7 +103,7 @@ function EvalGraph({
   );
 }
 
-function QualityCounts({ review, color }: { review: ReviewSummary; color: 'white' | 'black' }) {
+function QualityCounts({ review, color }: Readonly<{ review: ReviewSummary; color: 'white' | 'black' }>) {
   const counts = review.counts[color];
   const shown = MOVE_QUALITIES.filter(
     (quality: MoveQuality) => quality !== 'forced' && counts[quality] > 0
@@ -134,11 +134,11 @@ function ReviewMoveCell({
   move,
   selected,
   onSelect
-}: {
+}: Readonly<{
   move: MoveReview | undefined;
   selected: boolean;
   onSelect: (ply: number) => void;
-}) {
+}>) {
   if (!move) return <span />;
 
   const style = QUALITY_STYLES[move.quality];
@@ -152,7 +152,7 @@ function ReviewMoveCell({
       data-active={selected ? 'true' : undefined}
       title={detail}
       aria-label={`${move.san}, ${detail}`}
-      onClick={() => onSelect(move.ply)}
+      onClick={() =>{  onSelect(move.ply); }}
       className={`flex min-w-0 items-center gap-0.5 rounded px-1 py-0.5 text-left font-mono text-xs transition-colors ${
         selected ? 'bg-accent/20' : 'hover:bg-white/5'
       }`}
@@ -172,11 +172,11 @@ function ReviewMoveList({
   review,
   selectedPly,
   onSelectPly
-}: {
+}: Readonly<{
   review: ReviewSummary;
   selectedPly: number | null;
   onSelectPly: (ply: number | null) => void;
-}) {
+}>) {
   const listRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -231,7 +231,7 @@ export function ReviewPanel({
   onStart,
   onRetryInstall,
   onSelectPly
-}: ReviewPanelProps) {
+}: Readonly<ReviewPanelProps>) {
   const review = state?.review ?? null;
 
   if (review) {

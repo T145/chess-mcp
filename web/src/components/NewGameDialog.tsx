@@ -32,7 +32,7 @@ function presetClass(active: boolean): string {
   }`;
 }
 
-export function NewGameDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function NewGameDialog({ open, onClose }: Readonly<{ open: boolean; onClose: () => void }>) {
   const [name, setName] = useState(getPlayerName());
   const [color, setColor] = useState<CreateGameColor>('white');
   const [timeControl, setTimeControl] = useState<string | null>(DEFAULT_TIME_CONTROL);
@@ -70,7 +70,7 @@ export function NewGameDialog({ open, onClose }: { open: boolean; onClose: () =>
           <input
             className="input"
             value={name}
-            onChange={(event) => setName(event.target.value)}
+            onChange={(event) =>{  setName(event.target.value); }}
             maxLength={40}
             placeholder="Player"
           />
@@ -85,7 +85,7 @@ export function NewGameDialog({ open, onClose }: { open: boolean; onClose: () =>
               <button
                 key={option.value}
                 type="button"
-                onClick={() => setColor(option.value)}
+                onClick={() =>{  setColor(option.value); }}
                 className={`rounded-xl border px-3 py-2.5 text-left transition-colors ${
                   color === option.value
                     ? 'border-accent/70 bg-accent/10'
@@ -117,7 +117,7 @@ export function NewGameDialog({ open, onClose }: { open: boolean; onClose: () =>
                         key={preset.id}
                         type="button"
                         className={presetClass(timeControl === preset.id)}
-                        onClick={() => setTimeControl(preset.id)}
+                        onClick={() =>{  setTimeControl(preset.id); }}
                         aria-pressed={timeControl === preset.id}
                       >
                         {preset.label}
@@ -130,7 +130,7 @@ export function NewGameDialog({ open, onClose }: { open: boolean; onClose: () =>
             <button
               type="button"
               className={`w-full ${presetClass(timeControl === null)}`}
-              onClick={() => setTimeControl(null)}
+              onClick={() =>{  setTimeControl(null); }}
               aria-pressed={timeControl === null}
             >
               No clock

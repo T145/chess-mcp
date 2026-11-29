@@ -49,7 +49,7 @@ export function getIdentity(gameId: string): PlayerIdentity | null {
   }
 }
 
-export function saveIdentity(gameId: string, identity: PlayerIdentity): void {
+export function saveIdentity(gameId: string, identity: Readonly<PlayerIdentity>): void {
   try {
     localStorage.setItem(playerKey(gameId), JSON.stringify(identity));
   } catch {

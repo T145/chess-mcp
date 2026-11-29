@@ -108,7 +108,7 @@ export interface BestMoveArrow {
  * null when the move was good, or when the engine's choice is the played move.
  */
 export function bestMoveArrow(
-  review: ReviewSummary | null,
+  review: Readonly<ReviewSummary> | null,
   ply: number | null
 ): BestMoveArrow | null {
   if (!review || ply === null || ply < 1) return null;

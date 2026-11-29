@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { GameStore } from '../src/store.js';
 
-function seatedGame(store: GameStore) {
+function seatedGame(store: Readonly<GameStore>) {
   const white = store.create({ as: 'white', name: 'Alice', kind: 'human' });
   const black = store.join(white.game.id, 'black', 'Bob', 'human');
   return { id: white.game.id, whiteToken: white.token ?? '', blackToken: black.token };

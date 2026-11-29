@@ -63,7 +63,7 @@ class FakeEngine implements ReviewEngine {
   }
 
   subscribe(): () => void {
-    return () => undefined;
+    return () => {};
   }
 
   retry(): void {
@@ -84,7 +84,7 @@ class FakeEngine implements ReviewEngine {
   }
 }
 
-function finishedGame(store: GameStore): string {
+function finishedGame(store: Readonly<GameStore>): string {
   const created = store.create({ as: 'none', name: 'Hotseat', kind: 'human' });
   store.move(created.game.id, 'e4');
   store.move(created.game.id, 'e5');

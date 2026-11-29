@@ -3,7 +3,7 @@ import { homedir } from 'node:os';
 import path from 'node:path';
 
 /** Split a PATH-like environment variable, matching Windows' case-insensitive keys. */
-function pathEntries(env: NodeJS.ProcessEnv): string[] {
+function pathEntries(env: Readonly<NodeJS.ProcessEnv>): string[] {
   const raw =
     (env.PATH ?? env.Path ?? Object.entries(env).find(([key]) => key.toLowerCase() === 'path')?.[1]) ??
     '';
@@ -13,7 +13,7 @@ function pathEntries(env: NodeJS.ProcessEnv): string[] {
 /** Look for a binary by name on PATH without spawning anything. */
 export function findOnPath(
   names: readonly string[],
-  env: NodeJS.ProcessEnv = process.env,
+  env: Readonly<NodeJS.ProcessEnv> = process.env,
   platform: NodeJS.Platform = process.platform
 ): string[] {
   const found: string[] = [];
@@ -52,7 +52,7 @@ function scanDirectory(directory: string, platform: NodeJS.Platform): string[] {
 /** Well-known install locations that are not always on PATH. */
 export function commonEnginePaths(
   platform: NodeJS.Platform = process.platform,
-  env: NodeJS.ProcessEnv = process.env,
+  env: Readonly<NodeJS.ProcessEnv> = process.env,
   home: string = homedir()
 ): string[] {
   if (platform === 'win32') {
@@ -83,12 +83,12 @@ export function commonEnginePaths(
  * Ordered candidates for a local engine: an explicit path wins, then PATH, then
  * common install folders. Duplicates are removed; the list may be empty.
  */
-export function engineCandidates(options: {
-  explicitPath?: string | null;
-  env?: NodeJS.ProcessEnv;
-  platform?: NodeJS.Platform;
-  home?: string;
-}): string[] {
+export function engineCandidates(options: Readonly<{
+  readonly explicitPath?: string | null;
+  readonly env?: Readonly<Record<string, string | undefined>>;
+  readonly platform?: NodeJS.Platform;
+  readonly home?: string;
+}>): string[] {
   const platform = options.platform ?? process.platform;
   const env = options.env ?? process.env;
   const home = options.home ?? homedir();

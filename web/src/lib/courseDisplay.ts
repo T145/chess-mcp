@@ -5,7 +5,7 @@ import type { PublicCourse } from '../../../src/shared/course';
  * course" for free-form studies). Show the clean title without rewriting the
  * stored value, so agent references to the original title still work.
  */
-export function displayCourseTitle(course: PublicCourse): string {
+export function displayCourseTitle(course: Readonly<PublicCourse>): string {
   if (course.opening && course.title === `${course.opening.name} course`) {
     return course.opening.name;
   }

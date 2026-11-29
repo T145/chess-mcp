@@ -59,7 +59,7 @@ function usage(): string {
   ].join('\n');
 }
 
-function parseArgs(argv: string[]): CliOptions {
+function parseArgs(argv: readonly string[]): CliOptions {
   const envDepth = Number(process.env.CHESS_MCP_ENGINE_DEPTH ?? 14);
   const options: CliOptions = {
     dev: false,
@@ -147,13 +147,13 @@ async function main(): Promise<void> {
   const themes = new ThemeAssetService({
     dataDir: options.dataDir,
     enabled: options.engineDownload,
-    log: (message) => console.log(message)
+    log: (message) =>{  console.log(message); }
   });
   if (options.engineDownload) void themes.ensureAll();
   const openings = new OpeningService({
     dataDir: options.dataDir,
     enabled: options.engineDownload,
-    log: (message) => console.log(message)
+    log: (message) =>{  console.log(message); }
   });
   if (options.engineDownload) void openings.ensure();
   const engine = new EngineManager({
@@ -162,7 +162,7 @@ async function main(): Promise<void> {
     autoInstall: options.engineDownload,
     depth: options.engineDepth,
     onInstallStart: () => themes.ensureAll(),
-    log: (message) => console.log(message)
+    log: (message) =>{  console.log(message); }
   });
   const review = new ReviewService({
     store,
@@ -170,7 +170,7 @@ async function main(): Promise<void> {
     storage: store.storage,
     depth: options.engineDepth,
     openings,
-    log: (message) => console.log(message)
+    log: (message) =>{  console.log(message); }
   });
   const { app, mcpHandler, courseMcpHandler } = createApp(store, {
     review,

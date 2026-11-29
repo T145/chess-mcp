@@ -33,7 +33,7 @@ export function buildOpeningBook(sources: readonly OpeningSourceText[]): Opening
       const keys: string[] = [];
       let valid = true;
 
-      for (const token of pgn.replace(MOVE_NUMBER, ' ').split(/\s+/)) {
+      for (const token of pgn.replaceAll(MOVE_NUMBER, ' ').split(/\s+/)) {
         if (token.length === 0) continue;
         try {
           chess.move(token);
@@ -86,7 +86,7 @@ export function buildOpeningCatalog(sources: readonly OpeningSourceText[]): Open
       const moves: string[] = [];
       let valid = true;
 
-      for (const token of pgn.replace(MOVE_NUMBER, ' ').split(/\s+/)) {
+      for (const token of pgn.replaceAll(MOVE_NUMBER, ' ').split(/\s+/)) {
         if (token.length === 0) continue;
         try {
           moves.push(chess.move(token).san);

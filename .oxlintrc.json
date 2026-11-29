@@ -21,7 +21,7 @@
     "correctness": "error",
     "suspicious": "error",
     "perf": "error",
-    "pedantic": "off",
+    "pedantic": "error",
     "style": "off",
     "restriction": "off",
     "nursery": "off"
@@ -39,6 +39,14 @@
   },
   "rules": {
     "no-console": "error",
+    "eslint/max-lines": [
+      "error",
+      { "max": 1100, "skipBlankLines": true, "skipComments": true }
+    ],
+    "eslint/max-lines-per-function": [
+      "error",
+      { "max": 400, "skipBlankLines": true, "skipComments": true }
+    ],
     "eqeqeq": "error",
     "no-var": "error",
     "prefer-const": "error",
@@ -46,6 +54,69 @@
     "typescript/no-non-null-assertion": "error",
     "typescript/consistent-type-imports": "error",
     "typescript/no-deprecated": "error",
+    "typescript/strict-boolean-expressions": [
+      "error",
+      {
+        "allowString": true,
+        "allowNumber": true,
+        "allowNullableString": true,
+        "allowNullableNumber": true,
+        "allowNullableBoolean": true,
+        "allowNullableEnum": true,
+        "allowNullableObject": true
+      }
+    ],
+    "typescript/prefer-readonly-parameter-types": [
+      "error",
+      {
+        "ignoreInferredTypes": true,
+        "treatMethodsAsReadonly": true,
+        "allow": [
+          "AnchorHTMLAttributes",
+          "AppOptions",
+          "BoardProps",
+          "ChildProcessWithoutNullStreams",
+          "Client",
+          "DataDirOptions",
+          "DialogProps",
+          "EngineManagerOptions",
+          "FormatStateOptions",
+          "Game",
+          "GameInit",
+          "GameSnapshot",
+          "IconProps",
+          "IncomingMessage",
+          "LiveState",
+          "MoveListProps",
+          "MutableCourseProgress",
+          "OpeningRelease",
+          "OpeningServiceOptions",
+          "OpeningSourceText",
+          "OpeningsInstallerOptions",
+          "PieceImageProps",
+          "PointerEvent",
+          "PositionEval",
+          "ProgressFile",
+          "QuizCardProps",
+          "RawEngineLine",
+          "ReplayedLine",
+          "Request",
+          "RequestInit",
+          "Response",
+          "ReviewInput",
+          "ReviewServiceOptions",
+          "SidebarLinkProps",
+          "SubmitEvent",
+          "ToolResult",
+          { "from": "file", "name": "ToolResult", "path": "./test/mcp.test.ts" },
+          { "from": "file", "name": "ToolResult", "path": "./test/courseMcp.test.ts" },
+          "WaitResult",
+          "WebSocketOptions",
+          "WebSocketServer",
+          "ZodType"
+        ]
+      }
+    ],
     "typescript/no-misused-promises": "error",
     "typescript/no-unsafe-argument": "error",
     "typescript/no-unsafe-assignment": "error",
@@ -57,6 +128,7 @@
     "typescript/switch-exhaustiveness-check": "error",
     "typescript/use-unknown-in-catch-callback-variable": "error",
     "import/no-cycle": "error",
+    "import/max-dependencies": "off",
     "import/no-duplicates": "error",
     "import/no-unassigned-import": ["error", { "allow": ["**/*.css"] }],
     "unicorn/prefer-node-protocol": "error",
@@ -95,7 +167,8 @@
     {
       "files": ["src/**/*.ts", "test/**/*.ts", "scripts/**/*.ts"],
       "rules": {
-        "no-console": "off"
+        "no-console": "off",
+        "vitest/no-conditional-in-test": "off"
       }
     },
     {
@@ -108,3 +181,4 @@
     }
   ]
 }
+

@@ -13,7 +13,7 @@ const PIECE_NAMES: Record<MaterialPiece, string> = {
   p: 'pawn'
 };
 
-function capturedLabel(pieces: MaterialPiece[]): string {
+function capturedLabel(pieces: readonly MaterialPiece[]): string {
   const counts = new Map<MaterialPiece, number>();
   for (const piece of pieces) counts.set(piece, (counts.get(piece) ?? 0) + 1);
   return [...counts]
@@ -22,7 +22,7 @@ function capturedLabel(pieces: MaterialPiece[]): string {
 }
 
 /** Stable keys for repeated piece glyphs without relying on array indexes. */
-function capturedGlyphs(pieces: MaterialPiece[]): Array<{ key: string; piece: MaterialPiece }> {
+function capturedGlyphs(pieces: readonly MaterialPiece[]): Array<{ key: string; piece: MaterialPiece }> {
   const seen = new Map<MaterialPiece, number>();
   return pieces.map((piece) => {
     const occurrence = (seen.get(piece) ?? 0) + 1;
@@ -35,7 +35,7 @@ interface PlayerCardProps {
   color: Color;
   game: PublicGame;
   /** Pieces this player has captured, most valuable first. */
-  captured: MaterialPiece[];
+  captured: readonly MaterialPiece[];
   /** This player's net material lead in pawns; only shown when positive. */
   advantage: number;
   /** Remaining clock time in ms, or null for an untimed game. */
@@ -56,7 +56,7 @@ export function PlayerCard({
   clockActive,
   isActive,
   isYou
-}: PlayerCardProps) {
+}: Readonly<PlayerCardProps>) {
   const seat = game.seats[color];
   const theme = usePieceTheme();
   const initial = seatLabel(seat).charAt(0).toUpperCase();

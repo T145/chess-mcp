@@ -41,7 +41,7 @@ function positions(startFen: string, moves: readonly string[]): string[] {
 function sanArrow(fen: string, san: string): { from: string; to: string } | null {
   try {
     const chess = new Chess(fen);
-    const played = chess.move(san.replace(/0/g, 'O'));
+    const played = chess.move(san.replaceAll('0', 'O'));
     return { from: played.from, to: played.to };
   } catch {
     return null;
@@ -162,7 +162,7 @@ interface QuizCardProps {
   busy: boolean;
   active: boolean;
   onStartMove: () => void;
-  onAnswer: (quiz: QuizItem, answer: CourseMoveInput, chosen: string | null) => void;
+  onAnswer: (quiz: Readonly<QuizItem>, answer: Readonly<CourseMoveInput>, chosen: string | null) => void;
 }
 
 function QuizCard({
@@ -228,7 +228,7 @@ function QuizCard({
                 type="button"
                 className={`rounded-lg border px-3 py-2 text-left text-sm transition-colors ${tone}`}
                 disabled={busy}
-                onClick={() => onAnswer(quiz, option.id, option.id)}
+                onClick={() =>{  onAnswer(quiz, option.id, option.id); }}
               >
                 {option.text}
               </button>
@@ -265,7 +265,7 @@ function QuizCard({
   );
 }
 
-export function CourseView({ courseId }: { courseId: string }) {
+export function CourseView({ courseId }: Readonly<{ courseId: string }>) {
   const { courses, coursesLoaded } = useLive();
   const course = courses[courseId];
 
@@ -294,7 +294,7 @@ export function CourseView({ courseId }: { courseId: string }) {
   return <CourseSession key={course.id} course={course} />;
 }
 
-function CourseSession({ course }: { course: Course }) {
+function CourseSession({ course }: Readonly<{ course: Course }>) {
   const { progress: liveProgress } = useLive();
   const learnerId = useMemo(() => getLearnerId(), []);
   const progress = useMemo(
@@ -410,9 +410,9 @@ function CourseSession({ course }: { course: Course }) {
       .getCourseProgress(course.id, learnerId)
       .then(({ progress: loaded }) => {
         if (active) mergeCourseProgress(loaded);
-        return undefined;
+        return;
       })
-      .catch(() => undefined);
+      .catch(() => {});
     return () => {
       active = false;
     };
@@ -426,16 +426,16 @@ function CourseSession({ course }: { course: Course }) {
 
   // Play the coach's reply automatically until the next prompt.
   useEffect(() => {
-    if (!lesson || activeQuiz) return undefined;
-    if (ply >= lesson.moves.length || stepByPly.has(ply + 1)) return undefined;
+    if (!lesson || activeQuiz) return;
+    if (ply >= lesson.moves.length || stepByPly.has(ply + 1)) return;
     const timer = window.setTimeout(() => {
       setPly((current) => Math.min(current + 1, lesson.moves.length));
     }, COACH_DELAY_MS);
-    return () => window.clearTimeout(timer);
+    return () =>{  window.clearTimeout(timer); };
   }, [activeQuiz, lesson, ply, stepByPly]);
 
   const submitStep = useCallback(
-    async (step: LessonStep, move: CourseMoveInput): Promise<void> => {
+    async (step: Readonly<LessonStep>, move: Readonly<CourseMoveInput>): Promise<void> => {
       if (!lesson) return;
       setBusy(true);
       setError(null);
@@ -472,7 +472,7 @@ function CourseSession({ course }: { course: Course }) {
   );
 
   const submitQuiz = useCallback(
-    async (quiz: QuizItem, answer: CourseMoveInput, chosen: string | null): Promise<void> => {
+    async (quiz: Readonly<QuizItem>, answer: Readonly<CourseMoveInput>, chosen: string | null): Promise<void> => {
       setBusy(true);
       setError(null);
       setFeedback(null);
@@ -504,7 +504,7 @@ function CourseSession({ course }: { course: Course }) {
   );
 
   const handleMove = useCallback(
-    (move: MoveInput): void => {
+    (move: Readonly<MoveInput>): void => {
       if (busy) return;
       if (activeQuiz?.kind === 'move') {
         void submitQuiz(activeQuiz, move, null);
@@ -521,10 +521,10 @@ function CourseSession({ course }: { course: Course }) {
       .writeText(authorPrompt)
       .then(() => {
         setCopied(true);
-        window.setTimeout(() => setCopied(false), 1_600);
-        return undefined;
+        window.setTimeout(() =>{  setCopied(false); }, 1_600);
+        return;
       })
-      .catch(() => setCopied(false));
+      .catch(() =>{  setCopied(false); });
   }, [authorPrompt]);
 
   const publish = useCallback((): void => {
@@ -535,12 +535,12 @@ function CourseSession({ course }: { course: Course }) {
       .publishCourse(course.id, token)
       .then(({ course: published }) => {
         mergeCourse(published);
-        return undefined;
+        return;
       })
       .catch((cause: unknown) => {
         setError(cause instanceof Error ? cause.message : String(cause));
       })
-      .finally(() => setBusy(false));
+      .finally(() =>{  setBusy(false); });
   }, [course.id, token]);
 
   const remove = useCallback((): void => {
@@ -553,7 +553,7 @@ function CourseSession({ course }: { course: Course }) {
         removeCourse(course.id);
         clearResume(course.id);
         navigate('/classroom');
-        return undefined;
+        return;
       })
       .catch((cause: unknown) => {
         setError(cause instanceof Error ? cause.message : String(cause));
@@ -596,7 +596,7 @@ function CourseSession({ course }: { course: Course }) {
     </div>
   ) : null;
 
-  const quizCard = (quiz: QuizItem) => {
+  const quizCard = (quiz: Readonly<QuizItem>) => {
     const summary = progress.quiz[quiz.id];
     let result: QuizResult | null = quizResults[quiz.id] ?? null;
     // Keep the green result visible for questions answered in an earlier session.
@@ -639,8 +639,8 @@ function CourseSession({ course }: { course: Course }) {
               <button
                 type="button"
                 className="btn btn-ghost px-2.5 py-1.5 text-sm"
-                onClick={() =>
-                  setOrientation((current) => (current === 'white' ? 'black' : 'white'))
+                onClick={() =>{ 
+                  setOrientation((current) => (current === 'white' ? 'black' : 'white')); }
                 }
                 title="Flip board"
               >
@@ -729,7 +729,7 @@ function CourseSession({ course }: { course: Course }) {
                 type="button"
                 aria-pressed={tab === 'lessons'}
                 className={tabClass(tab === 'lessons')}
-                onClick={() => switchTab('lessons')}
+                onClick={() =>{  switchTab('lessons'); }}
               >
                 Lessons
               </button>
@@ -737,7 +737,7 @@ function CourseSession({ course }: { course: Course }) {
                 type="button"
                 aria-pressed={tab === 'history'}
                 className={tabClass(tab === 'history')}
-                onClick={() => switchTab('history')}
+                onClick={() =>{  switchTab('history'); }}
               >
                 History
               </button>
@@ -799,7 +799,7 @@ function CourseSession({ course }: { course: Course }) {
                         <select
                           className="input py-2 text-sm"
                           value={Math.min(lessonIndex, course.lessons.length - 1)}
-                          onChange={(event) => selectLesson(Number(event.target.value))}
+                          onChange={(event) =>{  selectLesson(Number(event.target.value)); }}
                         >
                           {course.lessons.map((entry, index) => (
                             <option key={entry.id} value={index}>
@@ -975,7 +975,7 @@ function CourseSession({ course }: { course: Course }) {
                   type="button"
                   className="btn btn-secondary flex-1 py-2"
                   disabled={lessonIndex <= 0}
-                  onClick={() => selectLesson(lessonIndex - 1)}
+                  onClick={() =>{  selectLesson(lessonIndex - 1); }}
                   aria-label="Previous lesson"
                   title="Previous lesson"
                 >
@@ -1003,7 +1003,7 @@ function CourseSession({ course }: { course: Course }) {
                   type="button"
                   className="btn btn-secondary flex-1 py-2"
                   disabled={lessonIndex >= course.lessons.length - 1}
-                  onClick={() => selectLesson(lessonIndex + 1)}
+                  onClick={() =>{  selectLesson(lessonIndex + 1); }}
                   aria-label="Next lesson"
                   title="Next lesson"
                 >

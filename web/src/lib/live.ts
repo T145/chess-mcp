@@ -11,14 +11,14 @@ import { api } from './api';
 import { getLearnerId } from './learner';
 
 export interface LiveState {
-  games: Record<string, PublicGame>;
-  reviews: Record<string, ReviewState>;
-  courses: Record<string, PublicCourse>;
-  progress: Record<string, CourseProgress>;
-  engine: EngineStatus | null;
-  connected: boolean;
-  loaded: boolean;
-  coursesLoaded: boolean;
+  readonly games: Readonly<Record<string, PublicGame>>;
+  readonly reviews: Readonly<Record<string, ReviewState>>;
+  readonly courses: Readonly<Record<string, PublicCourse>>;
+  readonly progress: Readonly<Record<string, CourseProgress>>;
+  readonly engine: EngineStatus | null;
+  readonly connected: boolean;
+  readonly loaded: boolean;
+  readonly coursesLoaded: boolean;
 }
 
 type Listener = () => void;
@@ -44,18 +44,18 @@ function emit(): void {
   for (const listener of listeners) listener();
 }
 
-function setState(next: LiveState): void {
+function setState(next: Readonly<LiveState>): void {
   state = next;
   emit();
 }
 
-function toMap(games: PublicGame[]): Record<string, PublicGame> {
+function toMap(games: readonly PublicGame[]): Record<string, PublicGame> {
   const map: Record<string, PublicGame> = {};
   for (const game of games) map[game.id] = game;
   return map;
 }
 
-function courseMap(courses: PublicCourse[]): Record<string, PublicCourse> {
+function courseMap(courses: readonly PublicCourse[]): Record<string, PublicCourse> {
   const map: Record<string, PublicCourse> = {};
   for (const course of courses) map[course.id] = course;
   return map;
@@ -209,7 +209,7 @@ export function startLive(): void {
     .listGames()
     .then(({ games }) => {
       if (!state.loaded) setState({ ...state, games: toMap(games), loaded: true });
-      return undefined;
+      return;
     })
     .catch(() => {
       if (!state.loaded) setState({ ...state, loaded: true });
@@ -232,7 +232,7 @@ export function startLive(): void {
         coursesLoaded: true,
         progress: nextProgress
       });
-      return undefined;
+      return;
     })
     .catch(() => {
       if (!state.coursesLoaded) setState({ ...state, coursesLoaded: true });
@@ -242,20 +242,20 @@ export function startLive(): void {
     .getEngine()
     .then(({ engine }) => {
       setState({ ...state, engine });
-      return undefined;
+      return;
     })
-    .catch(() => undefined);
+    .catch(() => {});
 }
 
-export function mergeGame(game: PublicGame): void {
+export function mergeGame(game: Readonly<PublicGame>): void {
   setState({ ...state, games: { ...state.games, [game.id]: game }, loaded: true });
 }
 
-export function mergeReview(review: ReviewState): void {
+export function mergeReview(review: Readonly<ReviewState>): void {
   setState({ ...state, reviews: { ...state.reviews, [review.gameId]: review } });
 }
 
-export function mergeCourse(course: PublicCourse): void {
+export function mergeCourse(course: Readonly<PublicCourse>): void {
   setState({
     ...state,
     courses: { ...state.courses, [course.id]: course },
@@ -263,7 +263,7 @@ export function mergeCourse(course: PublicCourse): void {
   });
 }
 
-export function mergeCourseProgress(progress: CourseProgress): void {
+export function mergeCourseProgress(progress: Readonly<CourseProgress>): void {
   if (progress.learnerId !== getLearnerId()) return;
   const current = state.progress[progress.courseId];
   // A slow GET must not overwrite a newer WebSocket/attempt result.
@@ -282,7 +282,7 @@ export function removeCourse(id: string): void {
   setState({ ...state, courses, progress });
 }
 
-export function mergeEngine(engine: EngineStatus): void {
+export function mergeEngine(engine: Readonly<EngineStatus>): void {
   setState({ ...state, engine });
 }
 

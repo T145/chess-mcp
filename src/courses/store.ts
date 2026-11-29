@@ -47,7 +47,7 @@ export type CourseEvent =
   | { type: 'course'; course: PublicCourse }
   | { type: 'deleted'; id: string };
 
-type Listener = (event: CourseEvent) => void;
+type Listener = (event: Readonly<CourseEvent>) => void;
 
 const MAX_COURSES = 100;
 
@@ -57,7 +57,7 @@ function cleanName(name: string): string {
 }
 
 /** Deep copy so a reader can never mutate the store's course. */
-function publicCourse(course: Course): PublicCourse {
+function publicCourse(course: Readonly<Course>): PublicCourse {
   return structuredClone(course);
 }
 
@@ -71,7 +71,7 @@ export class CourseStore {
   private readonly listeners = new Set<Listener>();
   readonly storage: CourseStorage | null;
 
-  constructor(options: CourseStoreOptions = {}) {
+  constructor(options: Readonly<CourseStoreOptions> = {}) {
     this.storage = options.dataDir ? new CourseStorage(options.dataDir) : null;
     this.restore();
   }
@@ -97,7 +97,7 @@ export class CourseStore {
     return opening ? structuredClone(opening) : null;
   }
 
-  create(options: CreateCourseOptions): CreatedCourse {
+  create(options: Readonly<CreateCourseOptions>): CreatedCourse {
     this.evictIfNeeded();
 
     const id = generateGameId((candidate) => this.courses.has(candidate));
@@ -209,7 +209,7 @@ export class CourseStore {
   }
 
   /** Store a validated course and broadcast it. */
-  private replace(previous: CourseSnapshot, course: Course): CourseSnapshot {
+  private replace(previous: Readonly<CourseSnapshot>, course: Readonly<Course>): CourseSnapshot {
     const snapshot: CourseSnapshot = {
       version: 1,
       course,
@@ -220,7 +220,7 @@ export class CourseStore {
     return snapshot;
   }
 
-  private persist(snapshot: CourseSnapshot): void {
+  private persist(snapshot: Readonly<CourseSnapshot>): void {
     this.storage?.save(snapshot);
     this.emit({ type: 'course', course: publicCourse(snapshot.course) });
   }
@@ -234,7 +234,7 @@ export class CourseStore {
     this.evictIfNeeded();
   }
 
-  private emit(event: CourseEvent): void {
+  private emit(event: Readonly<CourseEvent>): void {
     for (const listener of this.listeners) {
       try {
         listener(event);

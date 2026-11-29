@@ -23,7 +23,7 @@ function promotionSymbol(value: string | undefined): PieceSymbol | undefined {
 }
 
 /** Normalize any accepted move input to canonical SAN, or throw a UserError. */
-export function parseCourseMove(chess: Chess, input: CourseMoveInput): string {
+export function parseCourseMove(chess: Readonly<Chess>, input: Readonly<CourseMoveInput>): string {
   try {
     if (typeof input === 'object') {
       const { from, to } = input;
@@ -46,7 +46,7 @@ export function parseCourseMove(chess: Chess, input: CourseMoveInput): string {
       return chess.move({ from, to, promotion: promotionSymbol(uci[3]) }).san;
     }
 
-    return chess.move(text.replace(/0/g, 'O')).san;
+    return chess.move(text.replaceAll('0', 'O')).san;
   } catch (error) {
     if (error instanceof UserError) throw error;
     throw new UserError(
@@ -56,7 +56,7 @@ export function parseCourseMove(chess: Chess, input: CourseMoveInput): string {
 }
 
 /** Replay the lesson mainline; fens[i] is the position after i moves. */
-export function lessonPositions(lesson: Lesson): string[] {
+export function lessonPositions(lesson: Readonly<Lesson>): string[] {
   const chess = new Chess(lesson.startFen);
   const fens = [chess.fen()];
   for (const move of lesson.moves) {
@@ -66,13 +66,13 @@ export function lessonPositions(lesson: Lesson): string[] {
   return fens;
 }
 
-export function findLesson(course: Course, lessonId: string): Lesson {
+export function findLesson(course: Readonly<Course>, lessonId: string): Lesson {
   const lesson = course.lessons.find((candidate) => candidate.id === lessonId);
   if (!lesson) throw new UserError(`Lesson not found: ${lessonId}.`);
   return lesson;
 }
 
-export function findStep(lesson: Lesson, ply: number): LessonStep {
+export function findStep(lesson: Readonly<Lesson>, ply: number): LessonStep {
   const step = lesson.steps.find((candidate) => candidate.ply === ply);
   if (!step) throw new UserError(`Lesson "${lesson.title}" has no prompt at ply ${ply}.`);
   return step;
@@ -90,7 +90,7 @@ export interface StepOutcome {
  * Grade a learner's move at one lesson step. The move is never committed to the
  * course; the caller decides whether to advance the view.
  */
-export function evaluateStep(course: Course, lessonId: string, ply: number, move: CourseMoveInput): StepOutcome {
+export function evaluateStep(course: Readonly<Course>, lessonId: string, ply: number, move: Readonly<CourseMoveInput>): StepOutcome {
   const lesson = findLesson(course, lessonId);
   const step = findStep(lesson, ply);
   const fens = lessonPositions(lesson);
@@ -104,8 +104,8 @@ export function evaluateStep(course: Course, lessonId: string, ply: number, move
     accepted,
     playedSan,
     expected: [...step.expected],
-    ...(step.explanation !== undefined ? { explanation: step.explanation } : {}),
-    ...(step.hint !== undefined ? { hint: step.hint } : {})
+    ...(step.explanation === undefined ? {} : { explanation: step.explanation }),
+    ...(step.hint === undefined ? {} : { hint: step.hint })
   };
 }
 
@@ -119,7 +119,7 @@ export interface QuizOutcome {
 }
 
 /** Grade a quiz answer. Choice answers are option ids; move answers are SAN/UCI. */
-export function evaluateQuiz(quiz: QuizItem, answer: CourseMoveInput): QuizOutcome {
+export function evaluateQuiz(quiz: Readonly<QuizItem>, answer: Readonly<CourseMoveInput>): QuizOutcome {
   if (quiz.kind === 'move') {
     const playedSan = parseCourseMove(new Chess(quiz.fen), answer);
     const correct = quiz.accepted.includes(playedSan);
@@ -127,12 +127,12 @@ export function evaluateQuiz(quiz: QuizItem, answer: CourseMoveInput): QuizOutco
       correct,
       correctAnswer: quiz.accepted[0] ?? '',
       ...(correct
-        ? quiz.explanation !== undefined
-          ? { explanation: quiz.explanation }
-          : {}
-        : quiz.wrongFeedback !== undefined
-          ? { feedback: quiz.wrongFeedback }
-          : {})
+        ? quiz.explanation === undefined
+          ? {}
+          : { explanation: quiz.explanation }
+        : quiz.wrongFeedback === undefined
+          ? {}
+          : { feedback: quiz.wrongFeedback })
     };
   }
 
@@ -149,11 +149,11 @@ export function evaluateQuiz(quiz: QuizItem, answer: CourseMoveInput): QuizOutco
     correct,
     correctAnswer: quiz.answerId,
     ...(correct
-      ? quiz.explanation !== undefined
-        ? { explanation: quiz.explanation }
-        : {}
-      : wrongFeedback !== undefined
-        ? { feedback: wrongFeedback }
-        : {})
+      ? quiz.explanation === undefined
+        ? {}
+        : { explanation: quiz.explanation }
+      : wrongFeedback === undefined
+        ? {}
+        : { feedback: wrongFeedback })
   };
 }

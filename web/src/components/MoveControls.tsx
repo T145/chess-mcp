@@ -8,7 +8,7 @@ interface MoveControlsProps {
 }
 
 /** Review navigation shown below the move list, like a game viewer toolbar. */
-export function MoveControls({ total, selectedPly, onSelectPly }: MoveControlsProps) {
+export function MoveControls({ total, selectedPly, onSelectPly }: Readonly<MoveControlsProps>) {
   const at = selectedPly ?? total;
   const atStart = at <= 0;
   const atEnd = at >= total;
@@ -22,7 +22,7 @@ export function MoveControls({ total, selectedPly, onSelectPly }: MoveControlsPr
         <button
           type="button"
           className="btn btn-secondary flex-1 py-2"
-          onClick={() => onSelectPly(0)}
+          onClick={() =>{  onSelectPly(0); }}
           disabled={atStart}
           aria-label="Start of game"
           title="Start of game"
@@ -32,7 +32,7 @@ export function MoveControls({ total, selectedPly, onSelectPly }: MoveControlsPr
         <button
           type="button"
           className="btn btn-secondary flex-1 py-2"
-          onClick={() => onSelectPly(Math.max(0, at - 1))}
+          onClick={() =>{  onSelectPly(Math.max(0, at - 1)); }}
           disabled={atStart}
           aria-label="Previous move"
           title="Previous move"
@@ -42,7 +42,7 @@ export function MoveControls({ total, selectedPly, onSelectPly }: MoveControlsPr
         <button
           type="button"
           className="btn btn-secondary flex-1 py-2"
-          onClick={() => onSelectPly(Math.min(total, at + 1))}
+          onClick={() =>{  onSelectPly(Math.min(total, at + 1)); }}
           disabled={atEnd}
           aria-label="Next move"
           title="Next move"
@@ -52,7 +52,7 @@ export function MoveControls({ total, selectedPly, onSelectPly }: MoveControlsPr
         <button
           type="button"
           className="btn btn-secondary flex-1 py-2"
-          onClick={() => onSelectPly(null)}
+          onClick={() =>{  onSelectPly(null); }}
           disabled={atEnd && selectedPly === null}
           aria-label="End of game"
           title="End of game"

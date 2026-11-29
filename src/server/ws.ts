@@ -19,7 +19,7 @@ function originAllowed(origin: string | undefined): boolean {
   }
 }
 
-function send(socket: WebSocket, message: WsServerMessage): void {
+function send(socket: Readonly<WebSocket>, message: Readonly<WsServerMessage>): void {
   if (socket.readyState !== WebSocket.OPEN) return;
   try {
     socket.send(JSON.stringify(message));
@@ -28,7 +28,7 @@ function send(socket: WebSocket, message: WsServerMessage): void {
   }
 }
 
-function broadcast(clients: Iterable<WebSocket>, message: WsServerMessage): void {
+function broadcast(clients: Iterable<WebSocket>, message: Readonly<WsServerMessage>): void {
   const payload = JSON.stringify(message);
   for (const client of clients) {
     if (client.readyState === WebSocket.OPEN) {
@@ -49,8 +49,8 @@ export interface WebSocketOptions {
 }
 
 export function attachWebSocket(
-  server: Server,
-  store: GameStore,
+  server: Readonly<Server>,
+  store: Readonly<GameStore>,
   options: WebSocketOptions = {}
 ): WebSocketServer {
   const wss = new WebSocketServer({ noServer: true });
@@ -89,7 +89,7 @@ export function attachWebSocket(
     if (options.courses) send(socket, { type: 'courses', courses: options.courses.list() });
   });
 
-  const unsubscribe = store.subscribe((event: StoreEvent) => {
+  const unsubscribe = store.subscribe((event: Readonly<StoreEvent>) => {
     const message: WsServerMessage =
       event.type === 'game'
         ? { type: 'game', game: event.game }
@@ -100,7 +100,7 @@ export function attachWebSocket(
   const unsubscribeReview =
     options.review?.subscribe((id, review) => {
       broadcast(wss.clients, { type: 'review', id, review });
-    }) ?? (() => undefined);
+    }) ?? (() => {});
 
   const unsubscribeCourses =
     options.courses?.subscribe((event) => {
@@ -110,17 +110,17 @@ export function attachWebSocket(
           ? { type: 'course', course: event.course }
           : { type: 'course-deleted', id: event.id }
       );
-    }) ?? (() => undefined);
+    }) ?? (() => {});
 
   const unsubscribeProgress =
     options.courseProgress?.subscribe((event) => {
       broadcast(wss.clients, { type: 'course-progress', progress: event.progress });
-    }) ?? (() => undefined);
+    }) ?? (() => {});
 
   const unsubscribeEngine =
     options.review?.subscribeEngine((engine) => {
       broadcast(wss.clients, { type: 'engine', engine });
-    }) ?? (() => undefined);
+    }) ?? (() => {});
 
   const heartbeat = setInterval(() => {
     for (const client of wss.clients) {
@@ -143,5 +143,5 @@ export function attachWebSocket(
 
 export function closeWebSocketServer(wss: WebSocketServer): Promise<void> {
   for (const client of wss.clients) client.terminate();
-  return new Promise((resolve) => wss.close(() => resolve()));
+  return new Promise((resolve) =>{  wss.close(() => resolve()); });
 }

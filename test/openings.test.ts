@@ -39,7 +39,7 @@ function replay(sans: readonly string[], start: string = START): string[] {
   return fens;
 }
 
-function bookOf(entries: ReadonlyArray<[string, OpeningInfo | null]>): OpeningBook {
+function bookOf(entries: ReadonlyArray<readonly [string, OpeningInfo | null]>): OpeningBook {
   return new Map(entries);
 }
 

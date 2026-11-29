@@ -12,17 +12,17 @@ const STARTING_ARMY: Record<MaterialPiece, number> = { q: 1, r: 2, b: 2, n: 2, p
 
 export interface MaterialTally {
   /** Pieces this side captured, most valuable first (an opponent's losses). */
-  captured: MaterialPiece[];
+  readonly captured: readonly MaterialPiece[];
   /** Total point value of {@link captured}. */
-  value: number;
+  readonly value: number;
 }
 
 export interface MaterialSummary {
   /** What each side captured: `white.captured` lists black's lost pieces. */
-  white: MaterialTally;
-  black: MaterialTally;
+  readonly white: MaterialTally;
+  readonly black: MaterialTally;
   /** Net material in pawns. Positive means white is ahead. */
-  advantage: number;
+  readonly advantage: number;
 }
 
 function emptyCounts(): Record<MaterialPiece, number> {

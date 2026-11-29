@@ -13,7 +13,7 @@ interface MoveCellProps {
   onSelect: ((ply: number) => void) | undefined;
 }
 
-function MoveCell({ move, ply, quality, selected, onSelect }: MoveCellProps) {
+function MoveCell({ move, ply, quality, selected, onSelect }: Readonly<MoveCellProps>) {
   if (!move) return <span />;
 
   const content = (
@@ -56,7 +56,7 @@ function MoveCell({ move, ply, quality, selected, onSelect }: MoveCellProps) {
       }`}
       title={move.note}
       aria-label={move.note ? `${label}: ${move.note}` : label}
-      onClick={() => onSelect(ply)}
+      onClick={() =>{  onSelect(ply); }}
     >
       {content}
     </button>

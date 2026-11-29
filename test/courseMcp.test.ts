@@ -13,7 +13,7 @@ const OPENINGS: OpeningsRoutes = {
   statusInfo: () => ({ phase: 'ready', positions: 1, source: null, error: null }),
   bookText: () => null,
   etag: () => null,
-  retry: () => undefined,
+  retry: () => {},
   catalog: () => [
     { eco: 'C60', name: 'Ruy Lopez', moves: ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5'] },
     { eco: 'B10', name: 'Caro-Kann Defense', moves: ['e4', 'c6'] }
@@ -64,14 +64,13 @@ interface Harness {
   close: () => Promise<void>;
 }
 
-async function connect(base: string, path: string, clients: Client[]): Promise<Client> {
+async function connect(base: string, path: string): Promise<Client> {
   const transport = new StreamableHTTPClientTransport(new URL(`${base}${path}`));
   const client = new Client(
     { name: 'vitest', version: '1.0.0' },
     { versionNegotiation: { mode: 'auto' } }
   );
   await client.connect(transport);
-  clients.push(client);
   return client;
 }
 
@@ -87,8 +86,9 @@ async function setup(): Promise<Harness> {
   const base = `http://127.0.0.1:${port}`;
   const clients: Client[] = [];
 
-  const game = await connect(base, '/mcp', clients);
-  const course = await connect(base, '/mcp/courses', clients);
+  const game = await connect(base, '/mcp');
+  const course = await connect(base, '/mcp/courses');
+  clients.push(game, course);
 
   return {
     courses,
@@ -99,7 +99,7 @@ async function setup(): Promise<Harness> {
       await mcpHandler.close();
       if (courseMcpHandler) await courseMcpHandler.close();
       server.closeAllConnections();
-      await new Promise<void>((resolve) => server.close(() => resolve()));
+      await new Promise<void>((resolve) => server.close(() =>{  resolve(); }));
     }
   };
 }
@@ -277,7 +277,7 @@ describe('course MCP endpoint', () => {
     } finally {
       await mcpHandler.close();
       server.closeAllConnections();
-      await new Promise<void>((resolve) => server.close(() => resolve()));
+      await new Promise<void>((resolve) => server.close(() =>{  resolve(); }));
     }
   });
 

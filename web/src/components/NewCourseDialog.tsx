@@ -20,7 +20,7 @@ const SIDES: Array<{ value: CourseColor; label: string; hint: string }> = [
   { value: 'black', label: 'Black', hint: 'Learn the line as Black' }
 ];
 
-export function NewCourseDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function NewCourseDialog({ open, onClose }: Readonly<{ open: boolean; onClose: () => void }>) {
   const [name, setName] = useState(getPlayerName());
   const [title, setTitle] = useState('');
   const [side, setSide] = useState<CourseColor>('white');
@@ -49,7 +49,7 @@ export function NewCourseDialog({ open, onClose }: { open: boolean; onClose: () 
       .slice(0, 8);
   }, [catalog, query, selected, mode]);
 
-  const choose = (entry: OpeningLine): void => {
+  const choose = (entry: Readonly<OpeningLine>): void => {
     setSelected(entry);
     setQuery(entry.name);
     setSide(openingSide(entry.name, entry.moves));
@@ -102,7 +102,7 @@ export function NewCourseDialog({ open, onClose }: { open: boolean; onClose: () 
           <input
             className="input"
             value={name}
-            onChange={(event) => setName(event.target.value)}
+            onChange={(event) =>{  setName(event.target.value); }}
             maxLength={40}
             placeholder="Player"
           />
@@ -115,7 +115,7 @@ export function NewCourseDialog({ open, onClose }: { open: boolean; onClose: () 
           <input
             className="input"
             value={title}
-            onChange={(event) => setTitle(event.target.value)}
+            onChange={(event) =>{  setTitle(event.target.value); }}
             maxLength={120}
             placeholder="Optional — named after the opening"
           />
@@ -137,7 +137,7 @@ export function NewCourseDialog({ open, onClose }: { open: boolean; onClose: () 
               <button
                 key={option.value}
                 type="button"
-                onClick={() => changeMode(option.value)}
+                onClick={() =>{  changeMode(option.value); }}
                 aria-pressed={mode === option.value}
                 className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors ${
                   mode === option.value
@@ -161,11 +161,11 @@ export function NewCourseDialog({ open, onClose }: { open: boolean; onClose: () 
               }
             }}
             placeholder={
-              !catalog
-                ? 'Loading catalog…'
-                : mode === 'main'
+              catalog
+                ? mode === 'main'
                   ? 'Search a common opening, e.g. "Queen\'s Gambit"'
                   : 'Search name or ECO, e.g. "Najdorf" or "B90"'
+                : 'Loading catalog…'
             }
             disabled={!catalog}
           />
@@ -176,7 +176,7 @@ export function NewCourseDialog({ open, onClose }: { open: boolean; onClose: () 
                   <button
                     type="button"
                     className="w-full rounded px-2 py-1.5 text-left text-xs hover:bg-white/10"
-                    onClick={() => choose(entry)}
+                    onClick={() =>{  choose(entry); }}
                   >
                     <span className="font-semibold text-ink">{entry.name}</span>
                     <span className="ml-1.5 text-muted">
@@ -217,7 +217,7 @@ export function NewCourseDialog({ open, onClose }: { open: boolean; onClose: () 
                 <button
                   key={option.value}
                   type="button"
-                  onClick={() => setSide(option.value)}
+                  onClick={() =>{  setSide(option.value); }}
                   className={`rounded-xl border px-3 py-2.5 text-left transition-colors ${
                     side === option.value
                       ? 'border-accent/70 bg-accent/10'

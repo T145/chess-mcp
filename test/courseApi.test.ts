@@ -91,7 +91,7 @@ async function startServer(): Promise<TestServer> {
       await mcpHandler.close();
       if (courseMcpHandler) await courseMcpHandler.close();
       server.closeAllConnections();
-      await new Promise<void>((resolve) => server.close(() => resolve()));
+      await new Promise<void>((resolve) => server.close(() =>{  resolve(); }));
     }
   };
 }
@@ -110,8 +110,8 @@ async function post<T>(
 }
 
 function nextMessage(
-  socket: WebSocket,
-  predicate: (message: Record<string, unknown>) => boolean,
+  socket: Readonly<WebSocket>,
+  predicate: (message: Readonly<Record<string, unknown>>) => boolean,
   timeoutMs = 4_000
 ): Promise<Record<string, unknown>> {
   return new Promise((resolve, reject) => {

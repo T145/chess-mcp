@@ -53,7 +53,7 @@ export class EngineManager {
   private readonly installer: EngineInstaller | null;
   private readonly onInstallStart: (() => void | Promise<void>) | undefined;
   private readonly log: (message: string) => void;
-  private readonly listeners = new Set<(status: EngineStatus) => void>();
+  private readonly listeners = new Set<(status: Readonly<EngineStatus>) => void>();
   private state: EngineStatus;
   private session: EngineSession | null = null;
   private resolution: Promise<EngineSession | null> = Promise.resolve(null);
@@ -65,7 +65,7 @@ export class EngineManager {
   constructor(options: EngineManagerOptions) {
     this.depth = options.depth ?? 14;
     this.autoInstall = options.autoInstall ?? true;
-    this.log = options.log ?? (() => undefined);
+    this.log = options.log ?? (() => {});
     this.state = initialState(this.depth);
     this.probe = options.probe ?? ((command) => probeEngine(command));
     this.createSession = options.createSession ?? ((command) => UciEngine.start(command));
@@ -86,7 +86,7 @@ export class EngineManager {
             ...(options.platform ? { platform: options.platform } : {}),
             ...(options.arch ? { arch: options.arch } : {}),
             log: this.log,
-            onProgress: (progress) => this.updateDownload(progress)
+            onProgress: (progress) =>{  this.updateDownload(progress); }
           })
         : null);
 
@@ -97,7 +97,7 @@ export class EngineManager {
     return { ...this.state, ...(this.state.download ? { download: { ...this.state.download } } : {}) };
   }
 
-  subscribe(listener: (status: EngineStatus) => void): () => void {
+  subscribe(listener: (status: Readonly<EngineStatus>) => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
   }
@@ -224,7 +224,7 @@ export class EngineManager {
     return session;
   }
 
-  private updateDownload(progress: InstallProgress): void {
+  private updateDownload(progress: Readonly<InstallProgress>): void {
     const percent = progress.percent;
     if (percent !== null && percent < 100 && percent - this.lastPercent < 1) return;
     this.lastPercent = percent ?? this.lastPercent;
@@ -240,7 +240,7 @@ export class EngineManager {
     });
   }
 
-  private update(patch: Partial<EngineStatus>): void {
+  private update(patch: Readonly<Partial<EngineStatus>>): void {
     if (this.disposed) return;
     this.state = { ...this.state, ...patch };
     this.notify();

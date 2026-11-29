@@ -64,13 +64,13 @@ export function findTimeControlPreset(id: string): TimeControlPreset | null {
 }
 
 /** Strip the preset id so the result matches the persisted ClockConfig shape. */
-export function toClockConfig(preset: TimeControlPreset): ClockConfig {
+export function toClockConfig(preset: Readonly<TimeControlPreset>): ClockConfig {
   return {
     category: preset.category,
     label: preset.label,
     baseMs: preset.baseMs,
     incrementMs: preset.incrementMs,
-    ...(preset.bankCapMs !== undefined ? { bankCapMs: preset.bankCapMs } : {})
+    ...(preset.bankCapMs === undefined ? {} : { bankCapMs: preset.bankCapMs })
   };
 }
 
@@ -79,7 +79,7 @@ export function timeControlIds(): string {
 }
 
 /** Describe a clock's pace, e.g. "10 + 5" or "3 days per move". */
-export function describeTimeControl(clock: ClockConfig): string {
+export function describeTimeControl(clock: Readonly<ClockConfig>): string {
   if (clock.category === 'daily') return `${clock.label} per move`;
   const seconds = Math.round(clock.incrementMs / 1_000);
   return seconds > 0 ? `${Math.round(clock.baseMs / 60_000)} + ${seconds}` : clock.label;
@@ -90,7 +90,7 @@ export function describeTimeControl(clock: ClockConfig): string {
  * value is the bank when that side's turn began, so the side to move is charged
  * for the time elapsed since {@link GameClock.turnStartedAt}.
  */
-export function remainingMs(clock: GameClock, color: Color, now: number): number {
+export function remainingMs(clock: Readonly<GameClock>, color: Color, now: number): number {
   const bank = color === 'white' ? clock.whiteMs : clock.blackMs;
   const startedAt = clock.turnStartedAt;
   // Only the colour on the move is charged; the other clock is frozen.
@@ -130,7 +130,7 @@ export function formatClockTime(ms: number, category: TimeControlCategory): stri
 }
 
 /** One-line summary used in MCP tool output. */
-export function formatClockLine(clock: GameClock, turn: Color, now: number): string {
+export function formatClockLine(clock: Readonly<GameClock>, turn: Color, now: number): string {
   const increment = clock.incrementMs > 0 ? ` (+${Math.round(clock.incrementMs / 1_000)}s)` : '';
   return (
     `Clock: ${describeTimeControl(clock)}${increment} — ` +

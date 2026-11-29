@@ -29,7 +29,7 @@ export interface AnalyzeOptions {
 
 export interface EngineSession {
   readonly engineName: string;
-  analyze(fen: string, options: AnalyzeOptions): Promise<PositionEval>;
+  analyze(fen: string, options: Readonly<AnalyzeOptions>): Promise<PositionEval>;
   dispose(): Promise<void>;
 }
 
@@ -123,7 +123,7 @@ export function parseBestMove(line: string): string | null {
 
 interface SearchState {
   resolve: (result: PositionEval) => void;
-  reject: (error: Error) => void;
+  reject: (error: Readonly<Error>) => void;
   lines: Map<number, RawEngineLine>;
   timer: NodeJS.Timeout;
 }
@@ -136,7 +136,7 @@ export class UciEngine implements EngineSession {
   private readonly process: ChildProcessWithoutNullStreams;
   private readonly readline: Interface;
   private readonly lineListeners = new Set<(line: string) => void>();
-  private readonly waiters = new Set<(error: Error) => void>();
+  private readonly waiters = new Set<(error: Readonly<Error>) => void>();
   private readonly chain: { current: Promise<unknown> } = { current: Promise.resolve() };
   private search: SearchState | null = null;
   private multipv: number;
@@ -147,9 +147,9 @@ export class UciEngine implements EngineSession {
     this.process = process;
     this.multipv = multipv;
     this.readline = createInterface({ input: process.stdout });
-    this.readline.on('line', (line) => this.handleLine(line));
+    this.readline.on('line', (line) =>{  this.handleLine(line); });
 
-    process.on('error', (error) => this.failAll(error));
+    process.on('error', (error) =>{  this.failAll(error); });
     process.on('exit', (code, signal) => {
       const reason = signal ? `signal ${signal}` : `code ${code ?? 'unknown'}`;
       this.engineFailed(new Error(`Stockfish exited (${reason}).`));
@@ -158,7 +158,7 @@ export class UciEngine implements EngineSession {
 
   static async start(
     command: string,
-    options: EngineSessionOptions = {}
+    options: Readonly<EngineSessionOptions> = {}
   ): Promise<UciEngine> {
     const process = spawn(command, [], { stdio: 'pipe', windowsHide: true });
     const multipv = options.multipv ?? 1;
@@ -185,13 +185,13 @@ export class UciEngine implements EngineSession {
     return this.name;
   }
 
-  analyze(fen: string, options: AnalyzeOptions): Promise<PositionEval> {
+  analyze(fen: string, options: Readonly<AnalyzeOptions>): Promise<PositionEval> {
     const run = this.chain.current.then(() => this.runSearch(fen, options));
-    this.chain.current = run.catch(() => undefined);
+    this.chain.current = run.catch(() => {});
     return run;
   }
 
-  private runSearch(fen: string, options: AnalyzeOptions): Promise<PositionEval> {
+  private runSearch(fen: string, options: Readonly<AnalyzeOptions>): Promise<PositionEval> {
     if (this.disposed) return Promise.reject(new Error('Stockfish is not running.'));
 
     const multipv = options.multipv ?? this.multipv;
@@ -238,7 +238,7 @@ export class UciEngine implements EngineSession {
     });
   }
 
-  private finishSearch(error: Error | null, bestMoveUci: string | null = null): void {
+  private finishSearch(error: Readonly<Error> | null, bestMoveUci: string | null = null): void {
     const search = this.search;
     if (!search) return;
     this.search = null;
@@ -269,7 +269,7 @@ export class UciEngine implements EngineSession {
   private waitForLine(predicate: (line: string) => boolean, timeoutMs: number): Promise<string> {
     return new Promise<string>((resolve, reject) => {
       let settled = false;
-      const finish = (error?: Error, line?: string): void => {
+      const finish = (error?: Readonly<Error>, line?: string): void => {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
@@ -281,7 +281,7 @@ export class UciEngine implements EngineSession {
       const listener = (line: string): void => {
         if (predicate(line)) finish(undefined, line);
       };
-      const fail = (error: Error): void => finish(error);
+      const fail = (error: Readonly<Error>): void =>{  finish(error); };
       const timer = setTimeout(() => {
         finish(new Error(`Stockfish did not respond within ${timeoutMs} ms.`));
       }, timeoutMs);
@@ -291,13 +291,13 @@ export class UciEngine implements EngineSession {
     });
   }
 
-  private failAll(error: Error): void {
+  private failAll(error: Readonly<Error>): void {
     for (const fail of this.waiters) fail(error);
     this.finishSearch(error);
   }
 
   /** An unexpected exit invalidates the engine for all future searches. */
-  private engineFailed(error: Error): void {
+  private engineFailed(error: Readonly<Error>): void {
     if (this.disposed) return;
     this.disposed = true;
     this.failAll(error);
@@ -319,7 +319,7 @@ export class UciEngine implements EngineSession {
 
     if (this.process.exitCode === null) {
       await Promise.race([
-        once(this.process, 'exit').then(() => undefined),
+        once(this.process, 'exit').then(() => {}),
         new Promise<void>((resolve) => setTimeout(resolve, 1_000).unref())
       ]);
     }

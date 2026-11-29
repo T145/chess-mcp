@@ -476,7 +476,7 @@ export class GameStorage {
     }
   }
 
-  saveReview(review: ReviewSummary): void {
+  saveReview(review: Readonly<ReviewSummary>): void {
     try {
       mkdirSync(this.reviewsDir, { recursive: true });
       const file = this.reviewFileFor(review.gameId);

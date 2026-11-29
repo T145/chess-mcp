@@ -15,9 +15,9 @@ export type OpeningBook = ReadonlyMap<string, OpeningInfo | null>;
 
 export interface BookPly {
   /** True while the game follows the book from the initial position. */
-  book: boolean;
+  readonly book: boolean;
   /** Deepest named book position at or before this ply. */
-  opening: OpeningInfo | null;
+  readonly opening: OpeningInfo | null;
 }
 
 export const BOOK_FORMAT_VERSION = 1;
@@ -33,10 +33,10 @@ export const CATALOG_FORMAT_VERSION = 1;
 export const CATALOG_HEADER = `# chess-mcp opening-catalog v${CATALOG_FORMAT_VERSION}`;
 
 export interface OpeningLine {
-  eco: string;
-  name: string;
+  readonly eco: string;
+  readonly name: string;
   /** SAN moves from the standard initial position. */
-  moves: string[];
+  readonly moves: readonly string[];
 }
 
 /** Parse the text produced by {@link serializeOpeningCatalog}. */
@@ -105,7 +105,7 @@ function openingFamily(name: string): string {
       .split(':')[0]
       ?.trim()
       .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
+      .replaceAll(/[\u0300-\u036F]/g, '')
       .toLowerCase() ?? ''
   );
 }
@@ -185,9 +185,9 @@ function noBookPlies(count: number): BookPly[] {
 
 /** The loaded dataset plus the identity recorded on reviews. */
 export interface LoadedBook {
-  book: OpeningBook;
+  readonly book: OpeningBook;
   /** The upstream commit (or otherwise stable tag) the book was built from. */
-  key: string;
+  readonly key: string;
 }
 
 /** Parse the text produced by {@link serializeBook}. */
@@ -296,12 +296,12 @@ export function firstBookDeviationPly(plies: readonly BookPly[]): number | null 
 }
 
 export interface BookContinuation {
-  uci: string;
-  san: string;
+  readonly uci: string;
+  readonly san: string;
   /** Opening name of the resulting position, when the dataset names it. */
-  opening: OpeningInfo | null;
+  readonly opening: OpeningInfo | null;
   /** Position after the move; already verified to be in the book. */
-  fenAfter: string;
+  readonly fenAfter: string;
 }
 
 /**
@@ -339,7 +339,7 @@ export function bookContinuations(fen: string, book: OpeningBook): BookContinuat
 }
 
 /** How much follow-up theory a continuation leads to (a popularity proxy). */
-function followUpTheory(continuation: BookContinuation, book: OpeningBook): number {
+function followUpTheory(continuation: Readonly<BookContinuation>, book: OpeningBook): number {
   return bookContinuations(continuation.fenAfter, book).length;
 }
 
@@ -354,7 +354,7 @@ export function lastBookPly(plies: readonly BookPly[]): number | null {
 /** FEN after `ply` moves, or null when the ply is out of range or illegal. */
 export function fenAfterPly(
   initialFen: string,
-  moves: readonly { san: string }[],
+  moves: readonly { readonly san: string }[],
   ply: number
 ): string | null {
   if (ply < 0 || ply > moves.length) return null;

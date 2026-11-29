@@ -19,7 +19,7 @@ const PREVIEW = [
   { color: 'black', kind: 'p', light: false }
 ] as const satisfies readonly { color: PieceColor; kind: PieceKind; light: boolean }[];
 
-function ThemePreview({ theme }: { theme: PieceTheme }) {
+function ThemePreview({ theme }: Readonly<{ theme: PieceTheme }>) {
   return (
     <div className="grid grid-cols-4 overflow-hidden rounded-md border border-line">
       {PREVIEW.map((cell) => (
@@ -48,7 +48,7 @@ export function ThemePicker() {
   useEffect(() => {
     void loadThemeCatalog();
     const timer = window.setInterval(() => void loadThemeCatalog(), 1_500);
-    return () => window.clearInterval(timer);
+    return () =>{  window.clearInterval(timer); };
   }, []);
 
   return (
@@ -62,7 +62,7 @@ export function ThemePicker() {
               key={theme.id}
               type="button"
               aria-pressed={active}
-              onClick={() => setPieceTheme(theme.id)}
+              onClick={() =>{  setPieceTheme(theme.id); }}
               className={`rounded-xl border p-2 text-left transition-colors ${
                 active
                   ? 'border-accent bg-accent/10'

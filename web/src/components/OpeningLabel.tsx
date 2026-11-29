@@ -22,7 +22,7 @@ const LINK_CLASS = [
  * analysis board (its opening explorer shares this app's dataset); without a FEN
  * the code stays plain text.
  */
-export function OpeningLabel({ opening, fen = null, className = '' }: OpeningLabelProps) {
+export function OpeningLabel({ opening, fen = null, className = '' }: Readonly<OpeningLabelProps>) {
   return (
     <span className={className}>
       <span className="font-semibold text-ink">{opening.name}</span>{' '}

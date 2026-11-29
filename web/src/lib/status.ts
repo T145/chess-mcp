@@ -4,7 +4,7 @@ export function capitalize(value: string): string {
   return value.charAt(0).toUpperCase() + value.slice(1);
 }
 
-export function describeStatus(game: PublicGame): string {
+export function describeStatus(game: Readonly<PublicGame>): string {
   const { status } = game;
   if (status.phase === 'playing') {
     return `${capitalize(game.turn)} to move${game.inCheck ? ' — check!' : ''}`;

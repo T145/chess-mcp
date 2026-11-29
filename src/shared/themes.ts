@@ -30,49 +30,49 @@ export function pieceCode(color: PieceColor, kind: PieceKind): PieceCode {
 export type ThemeKind = 'builtin' | 'open' | 'local';
 
 export interface ThemeMetadata {
-  id: string;
-  name: string;
-  author: string;
-  license: string;
-  licenseUrl: string;
-  source: string;
-  sourceUrl: string;
+  readonly id: string;
+  readonly name: string;
+  readonly author: string;
+  readonly license: string;
+  readonly licenseUrl: string;
+  readonly source: string;
+  readonly sourceUrl: string;
 }
 
 /** A resolved theme as sent to the web app. */
 export interface BuiltinCatalogEntry extends ThemeMetadata {
-  kind: 'builtin';
+  readonly kind: 'builtin';
 }
 
 export interface RuntimeCatalogEntry extends ThemeMetadata {
-  kind: 'open' | 'local';
-  baseUrl: string;
-  extension: 'svg' | 'png';
+  readonly kind: 'open' | 'local';
+  readonly baseUrl: string;
+  readonly extension: 'svg' | 'png';
 }
 
 export type ThemeCatalogEntry = BuiltinCatalogEntry | RuntimeCatalogEntry;
 
 export interface BuiltinThemeDefinition extends ThemeMetadata {
-  kind: 'builtin';
+  readonly kind: 'builtin';
 }
 
 export type ThemeAssetSource =
-  | { type: 'lichess'; directory: string }
-  | { type: 'chesscom'; slug: string }
-  | { type: 'files'; files: Record<PieceCode, string> };
+  | { readonly type: 'lichess'; readonly directory: string }
+  | { readonly type: 'chesscom'; readonly slug: string }
+  | { readonly type: 'files'; readonly files: Readonly<Record<PieceCode, string>> };
 
 export interface RuntimeThemeDefinition extends ThemeMetadata {
-  kind: 'open' | 'local';
-  extension: 'svg' | 'png';
-  assetSource: ThemeAssetSource;
+  readonly kind: 'open' | 'local';
+  readonly extension: 'svg' | 'png';
+  readonly assetSource: ThemeAssetSource;
 }
 
 export interface OpenThemeDefinition extends RuntimeThemeDefinition {
-  kind: 'open';
+  readonly kind: 'open';
 }
 
 export interface LocalThemeDefinition extends RuntimeThemeDefinition {
-  kind: 'local';
+  readonly kind: 'local';
 }
 
 export type ThemeDefinition = BuiltinThemeDefinition | RuntimeThemeDefinition;
@@ -80,15 +80,15 @@ export type ThemeDefinition = BuiltinThemeDefinition | RuntimeThemeDefinition;
 export type ThemeAssetPhase = 'disabled' | 'idle' | 'downloading' | 'ready' | 'failed';
 
 export interface ThemeAssetStatus {
-  phase: ThemeAssetPhase;
-  ready: number;
-  total: number;
-  error: string | null;
+  readonly phase: ThemeAssetPhase;
+  readonly ready: number;
+  readonly total: number;
+  readonly error: string | null;
 }
 
 export interface ThemeCatalogResponse {
-  themes: ThemeCatalogEntry[];
-  status: ThemeAssetStatus;
+  readonly themes: readonly ThemeCatalogEntry[];
+  readonly status: ThemeAssetStatus;
 }
 
 export const BUILTIN_THEME: BuiltinThemeDefinition = {
@@ -252,7 +252,7 @@ export const ALL_THEMES: readonly ThemeDefinition[] = [
   ...RUNTIME_THEMES
 ];
 
-export function themeEntry(theme: ThemeDefinition, baseUrl?: string): ThemeCatalogEntry {
+export function themeEntry(theme: Readonly<ThemeDefinition>, baseUrl?: string): ThemeCatalogEntry {
   const metadata: ThemeMetadata = {
     id: theme.id,
     name: theme.name,

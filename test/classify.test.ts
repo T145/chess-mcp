@@ -31,7 +31,7 @@ function evaluation(
   return { bestMoveUci: best, lines, depth: 14 };
 }
 
-function record(move: Move): MoveRecord {
+function record(move: Readonly<Move>): MoveRecord {
   return {
     san: move.san,
     from: move.from,

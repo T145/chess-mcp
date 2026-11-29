@@ -25,7 +25,7 @@ export interface BookAnnotationInput {
  * `baseQuality` records the engine's verdict for book moves, so removing a line
  * from the dataset restores the original label instead of leaving "book".
  */
-export function annotateWithBook(input: BookAnnotationInput): ReviewSummary {
+export function annotateWithBook(input: Readonly<BookAnnotationInput>): ReviewSummary {
   const { review, moves, book, bookKey } = input;
 
   if (moves.length !== review.moves.length) return { ...review, book: null };

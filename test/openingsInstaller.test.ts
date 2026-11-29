@@ -57,7 +57,7 @@ function fixtureRelease(): OpeningRelease {
   };
 }
 
-function fakeFetch(overrides: Record<string, string> = {}): typeof fetch {
+function fakeFetch(overrides: Readonly<Record<string, string>> = {}): typeof fetch {
   return vi.fn<typeof fetch>(async (input) => {
     const href = input instanceof Request ? input.url : input instanceof URL ? input.href : input;
     const name = href.split('/').at(-1) ?? '';

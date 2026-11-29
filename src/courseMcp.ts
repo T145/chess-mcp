@@ -98,12 +98,12 @@ const quizSchema = z.discriminatedUnion('kind', [
   })
 ]);
 
-function describeOpening(line: OpeningLine): string {
+function describeOpening(line: Readonly<OpeningLine>): string {
   const side = openingSide(line.name, line.moves);
   return `${line.name} (${line.eco}) — ${formatSanLine(line.moves)} · learn as ${side}`;
 }
 
-function lessonLine(lesson: Course['lessons'][number]): string {
+function lessonLine(lesson: Readonly<Course['lessons'][number]>): string {
   const variations = lesson.variations?.length ?? 0;
   return (
     `${lesson.id}: ${lesson.title} — ${lesson.moves.length} plies, ` +

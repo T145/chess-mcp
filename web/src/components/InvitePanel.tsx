@@ -12,7 +12,7 @@ interface InvitePanelProps {
   embedded?: boolean;
 }
 
-function agentPrompt(game: PublicGame, seat: Color, origin: string): string {
+function agentPrompt(game: Readonly<PublicGame>, seat: Color, origin: string): string {
   return [
     `Use the chess MCP server at ${origin}/mcp (Streamable HTTP).`,
     `Join game ${game.id} as ${seat} with a name of your choice, and keep the seat_token returned by join_game.`,
@@ -30,7 +30,7 @@ function agentPrompt(game: PublicGame, seat: Color, origin: string): string {
     .join(' ');
 }
 
-export function InvitePanel({ game, onJoin, joining, embedded = false }: InvitePanelProps) {
+export function InvitePanel({ game, onJoin, joining, embedded = false }: Readonly<InvitePanelProps>) {
   const [copied, setCopied] = useState<string | null>(null);
   const origin = window.location.origin;
   const gameUrl = `${origin}/game/${game.id}`;
@@ -42,7 +42,7 @@ export function InvitePanel({ game, onJoin, joining, embedded = false }: InviteP
     try {
       await navigator.clipboard.writeText(text);
       setCopied(key);
-      window.setTimeout(() => setCopied((current) => (current === key ? null : current)), 1_600);
+      window.setTimeout(() =>{  setCopied((current) => (current === key ? null : current)); }, 1_600);
     } catch {
       setCopied(null);
     }
@@ -103,7 +103,7 @@ export function InvitePanel({ game, onJoin, joining, embedded = false }: InviteP
                   type="button"
                   className="btn btn-secondary mt-2 w-full py-1.5 text-xs"
                   disabled={joining}
-                  onClick={() => onJoin(seat)}
+                  onClick={() =>{  onJoin(seat); }}
                 >
                   Join as {capitalize(seat)}
                 </button>

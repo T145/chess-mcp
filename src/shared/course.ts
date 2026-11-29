@@ -10,15 +10,15 @@ export type CourseAuthorKind = 'human' | 'llm' | 'open';
 export type CourseStatus = 'draft' | 'ready';
 
 export interface CourseAuthor {
-  kind: CourseAuthorKind;
-  name: string;
+  readonly kind: CourseAuthorKind;
+  readonly name: string;
 }
 
 /** The opening a course is built around; `moves` is the full SAN line. */
 export interface CourseOpening {
-  eco: string;
-  name: string;
-  moves: string[];
+  readonly eco: string;
+  readonly name: string;
+  readonly moves: readonly string[];
 }
 
 /**
@@ -28,92 +28,92 @@ export interface CourseOpening {
  */
 export interface LessonStep {
   /** 1-based ply whose position the learner is asked about. */
-  ply: number;
-  prompt: string;
-  hint?: string;
-  explanation?: string;
-  expected: string[];
+  readonly ply: number;
+  readonly prompt: string;
+  readonly hint?: string;
+  readonly explanation?: string;
+  readonly expected: readonly string[];
 }
 
 /** A side branch shown from a ply of the mainline (a "variation"). */
 export interface LessonVariation {
-  id: string;
-  title: string;
+  readonly id: string;
+  readonly title: string;
   /** 0 = the lesson's start position; otherwise the ply the branch leaves from. */
-  fromPly: number;
-  moves: string[];
-  comment?: string;
+  readonly fromPly: number;
+  readonly moves: readonly string[];
+  readonly comment?: string;
   /** Optional perspective override, e.g. a White side line in a Black course. */
-  side?: CourseColor;
+  readonly side?: CourseColor;
 }
 
 export interface Lesson {
-  id: string;
-  title: string;
-  intro?: string;
+  readonly id: string;
+  readonly title: string;
+  readonly intro?: string;
   /** Historical context for the History tab. */
-  history?: string;
-  startFen: string;
+  readonly history?: string;
+  readonly startFen: string;
   /** Mainline SAN moves from `startFen`; coach and learner alternate. */
-  moves: string[];
-  steps: LessonStep[];
-  variations?: LessonVariation[];
+  readonly moves: readonly string[];
+  readonly steps: readonly LessonStep[];
+  readonly variations?: readonly LessonVariation[];
   /** Optional perspective override for this lesson; defaults to the course side. */
-  side?: CourseColor;
+  readonly side?: CourseColor;
 }
 
 interface QuizBase {
-  id: string;
-  prompt: string;
+  readonly id: string;
+  readonly prompt: string;
   /** Explanation shown after a correct answer. */
-  explanation?: string;
+  readonly explanation?: string;
   /**
    * Feedback shown after an incorrect answer. Choice options can override it
    * with their own `feedback`.
    */
-  wrongFeedback?: string;
+  readonly wrongFeedback?: string;
   /** Links a quiz item back to the lesson it tests, when applicable. */
-  lessonId?: string;
+  readonly lessonId?: string;
 }
 
 /** "Find the move in this position", graded against `accepted` SAN moves. */
 export interface MoveQuiz extends QuizBase {
-  kind: 'move';
-  fen: string;
-  accepted: string[];
+  readonly kind: 'move';
+  readonly fen: string;
+  readonly accepted: readonly string[];
 }
 
 export interface ChoiceQuizOption {
-  id: string;
-  text: string;
+  readonly id: string;
+  readonly text: string;
   /** Feedback shown when the learner picks this option (usually a wrong one). */
-  feedback?: string;
+  readonly feedback?: string;
 }
 
 /** A multiple-choice question; `answerId` must be one of the option ids. */
 export interface ChoiceQuiz extends QuizBase {
-  kind: 'choice';
-  options: ChoiceQuizOption[];
-  answerId: string;
+  readonly kind: 'choice';
+  readonly options: readonly ChoiceQuizOption[];
+  readonly answerId: string;
 }
 
 export type QuizItem = MoveQuiz | ChoiceQuiz;
 
 export interface Course {
-  id: string;
-  title: string;
-  description?: string;
+  readonly id: string;
+  readonly title: string;
+  readonly description?: string;
   /** Historical context for the whole course, shown in the History tab. */
-  history?: string;
+  readonly history?: string;
   /** The colour the learner plays. */
-  side: CourseColor;
-  opening: CourseOpening | null;
-  author: CourseAuthor;
-  status: CourseStatus;
-  lessons: Lesson[];
-  quizzes: QuizItem[];
-  createdAt: number;
-  updatedAt: number;
+  readonly side: CourseColor;
+  readonly opening: CourseOpening | null;
+  readonly author: CourseAuthor;
+  readonly status: CourseStatus;
+  readonly lessons: readonly Lesson[];
+  readonly quizzes: readonly QuizItem[];
+  readonly createdAt: number;
+  readonly updatedAt: number;
 }
 
 /** What the web app and course MCP tools may read. Never contains the token. */
@@ -124,101 +124,101 @@ export type PublicCourse = Course;
  * editing a course after a restart, exactly like a seat token on a game.
  */
 export interface CourseSnapshot {
-  version: 1;
-  course: Course;
-  authorTokenHash: string;
+  readonly version: 1;
+  readonly course: Course;
+  readonly authorTokenHash: string;
 }
 
 export interface QuizAttemptSummary {
-  attempts: number;
-  correct: number;
+  readonly attempts: number;
+  readonly correct: number;
 }
 
 /** Per-learner progress. `completed` keys are `${lessonId}:${ply}`. */
 export interface CourseProgress {
-  courseId: string;
-  learnerId: string;
-  completed: string[];
-  quiz: Record<string, QuizAttemptSummary>;
-  updatedAt: number;
+  readonly courseId: string;
+  readonly learnerId: string;
+  readonly completed: readonly string[];
+  readonly quiz: Readonly<Record<string, QuizAttemptSummary>>;
+  readonly updatedAt: number;
 }
 
 /** SAN/UCI string, or a from/to object, matching the game API's MoveInput. */
 export type CourseMoveInput =
   | string
   | {
-      from: string;
-      to: string;
-      promotion?: 'q' | 'r' | 'b' | 'n';
+      readonly from: string;
+      readonly to: string;
+      readonly promotion?: 'q' | 'r' | 'b' | 'n';
     };
 
 export interface CreateCourseRequest {
-  name: string;
+  readonly name: string;
   /**
    * The colour the learner plays. Omitted means the opening's main perspective
    * (or White for a free-form course).
    */
-  side?: CourseColor;
-  title?: string;
-  description?: string;
-  history?: string;
+  readonly side?: CourseColor;
+  readonly title?: string;
+  readonly description?: string;
+  readonly history?: string;
   /** Selected from the catalog; the server replays it before storing. */
-  opening?: CourseOpening | null;
+  readonly opening?: CourseOpening | null;
 }
 
 export interface CreateCourseResponse {
-  course: PublicCourse;
-  token: string;
+  readonly course: PublicCourse;
+  readonly token: string;
 }
 
 export interface CourseListResponse {
-  courses: PublicCourse[];
+  readonly courses: readonly PublicCourse[];
   /** Present when the request includes a learnerId; only non-empty progress. */
-  progress?: Record<string, CourseProgress>;
+  readonly progress?: Readonly<Record<string, CourseProgress>>;
 }
 
 export interface CourseResponse {
-  course: PublicCourse;
+  readonly course: PublicCourse;
 }
 
 export interface CourseProgressResponse {
-  progress: CourseProgress;
+  readonly progress: CourseProgress;
 }
 
 export interface StepAttemptRequest {
-  learnerId: string;
+  readonly learnerId: string;
   /** The step's 1-based ply (the move about to be played). */
-  ply: number;
-  move: CourseMoveInput;
+  readonly ply: number;
+  readonly move: CourseMoveInput;
 }
 
 export interface StepAttemptResult {
-  accepted: boolean;
+  readonly accepted: boolean;
   /** Canonical SAN of the attempt, or null when it could not be parsed. */
-  playedSan: string | null;
-  expected: string[];
-  explanation?: string;
-  hint?: string;
-  progress: CourseProgress;
+  readonly playedSan: string | null;
+  readonly expected: readonly string[];
+  readonly explanation?: string;
+  readonly hint?: string;
+  readonly progress: CourseProgress;
 }
 
 export interface QuizAnswerRequest {
-  learnerId: string;
+  readonly learnerId: string;
   /** Option id for choice quizzes; SAN/UCI/from-to for move quizzes. */
-  answer: CourseMoveInput;
+  readonly answer: CourseMoveInput;
 }
 
 export interface QuizAnswerResult {
-  correct: boolean;
-  correctAnswer: string;
+  readonly correct: boolean;
+  readonly correctAnswer: string;
   /** Explanation for a correct answer. */
-  explanation?: string;
+  readonly explanation?: string;
   /** Custom feedback for an incorrect answer, when the author provided it. */
-  feedback?: string;
-  progress: CourseProgress;
+  readonly feedback?: string;
+  readonly progress: CourseProgress;
 }
 
 export interface PublishCourseRequest {
-  token: string;
+  readonly token: string;
 }
 

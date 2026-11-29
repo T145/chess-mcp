@@ -7,10 +7,10 @@ import { ChevronRightIcon, PlusIcon } from './Icons';
 function CourseCard({
   course,
   progress
-}: {
+}: Readonly<{
   course: PublicCourse;
   progress: LiveState['progress'];
-}) {
+}>) {
   const ready = course.status === 'ready';
   const entry = progress[course.id];
   const totalSteps = course.lessons.reduce((sum, lesson) => sum + lesson.steps.length, 0);
@@ -99,7 +99,7 @@ function CourseCard({
   );
 }
 
-export function Classroom({ onNewCourse }: { onNewCourse: () => void }) {
+export function Classroom({ onNewCourse }: Readonly<{ onNewCourse: () => void }>) {
   const { courses, progress } = useLive();
   const sorted = Object.values(courses).toSorted((a, b) => b.updatedAt - a.updatedAt);
   const ready = sorted.filter((course) => course.status === 'ready').length;

@@ -58,6 +58,6 @@ export const OPENINGS_RELEASE: OpeningRelease = {
   ]
 };
 
-export function openingFileUrl(file: OpeningSourceFile, release: OpeningRelease): string {
+export function openingFileUrl(file: Readonly<OpeningSourceFile>, release: OpeningRelease): string {
   return `${RAW_BASE}/${release.commit}/${file.name}`;
 }

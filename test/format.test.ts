@@ -4,7 +4,7 @@ import { describeStatus, formatGameLine, formatState } from '../src/format.js';
 import { Game } from '../src/game.js';
 import type { ClockConfig } from '../src/shared/protocol.js';
 
-function game(clock?: ClockConfig): Game {
+function game(clock?: Readonly<ClockConfig>): Game {
   return new Game({
     id: 'fmt00001',
     seats: {

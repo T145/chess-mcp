@@ -42,7 +42,7 @@ export interface EngineInstallerOptions {
   fetchImpl?: typeof fetch;
   probe?: (command: string) => Promise<{ name: string } | null>;
   now?: () => number;
-  onProgress?: (progress: InstallProgress) => void;
+  onProgress?: (progress: Readonly<InstallProgress>) => void;
   log?: (message: string) => void;
 }
 
@@ -70,7 +70,7 @@ function powershellQuote(value: string): string {
   return `'${value.replaceAll("'", "''")}'`;
 }
 
-function extractArchive(archivePath: string, destination: string, asset: ReleaseAsset): void {
+function extractArchive(archivePath: string, destination: string, asset: Readonly<ReleaseAsset>): void {
   const fromTar = spawnSync('tar', ['-xf', archivePath, '-C', destination], {
     encoding: 'utf8',
     windowsHide: true
@@ -119,7 +119,7 @@ function findEngineCandidates(root: string, platform: NodeJS.Platform): string[]
   visit(root);
   return found.toSorted((a, b) => {
     const universal = Number(b.includes('universal')) - Number(a.includes('universal'));
-    return universal !== 0 ? universal : b.length - a.length;
+    return universal === 0 ? b.length - a.length : universal;
   });
 }
 
@@ -154,13 +154,13 @@ function acquireLock(lockPath: string, now: () => number): void {
 
 interface DownloadOptions {
   fetchImpl: typeof fetch;
-  onProgress?: (progress: InstallProgress) => void;
+  onProgress?: (progress: Readonly<InstallProgress>) => void;
 }
 
 async function downloadAsset(
-  asset: ReleaseAsset,
+  asset: Readonly<ReleaseAsset>,
   destination: string,
-  options: DownloadOptions
+  options: Readonly<DownloadOptions>
 ): Promise<void> {
   const response = await options.fetchImpl(asset.url, {
     redirect: 'follow',
@@ -217,10 +217,10 @@ export class EngineInstaller {
   private readonly fetchImpl: typeof fetch;
   private readonly probe: (command: string) => Promise<{ name: string } | null>;
   private readonly now: () => number;
-  private readonly onProgress: ((progress: InstallProgress) => void) | undefined;
+  private readonly onProgress: ((progress: Readonly<InstallProgress>) => void) | undefined;
   private readonly log: (message: string) => void;
 
-  constructor(options: EngineInstallerOptions) {
+  constructor(options: Readonly<EngineInstallerOptions>) {
     this.platform = options.platform ?? process.platform;
     this.arch = options.arch ?? process.arch;
     this.engineRoot = path.join(path.resolve(options.dataDir), 'engine');
@@ -234,7 +234,7 @@ export class EngineInstaller {
     this.probe = options.probe ?? ((command) => probeEngine(command));
     this.now = options.now ?? (() => Date.now());
     this.onProgress = options.onProgress;
-    this.log = options.log ?? (() => undefined);
+    this.log = options.log ?? (() => {});
   }
 
   /** True when the managed binary exists and answers a UCI handshake. */

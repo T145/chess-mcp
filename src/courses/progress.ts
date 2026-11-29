@@ -14,7 +14,7 @@ export interface ProgressStoreOptions {
 
 export type ProgressEvent = { type: 'progress'; progress: CourseProgress };
 
-type Listener = (event: ProgressEvent) => void;
+type Listener = (event: Readonly<ProgressEvent>) => void;
 
 interface ProgressFile {
   version: 1;
@@ -92,6 +92,15 @@ function emptyProgress(courseId: string, learnerId: string): CourseProgress {
   return { courseId, learnerId, completed: [], quiz: {}, updatedAt: 0 };
 }
 
+/** Mutable working copy used inside {@link ProgressStore.update}. */
+interface MutableCourseProgress {
+  courseId: string;
+  learnerId: string;
+  completed: string[];
+  quiz: Record<string, QuizAttemptSummary>;
+  updatedAt: number;
+}
+
 /**
  * Per-learner course progress (completed step keys and quiz attempt counts).
  * One JSON file per course under `<data-dir>/course-progress/`, written
@@ -102,7 +111,7 @@ export class ProgressStore {
   private readonly listeners = new Set<Listener>();
   private readonly progressDir: string | null;
 
-  constructor(options: ProgressStoreOptions = {}) {
+  constructor(options: Readonly<ProgressStoreOptions> = {}) {
     const dataDir = options.dataDir ? path.resolve(options.dataDir) : null;
     this.progressDir = dataDir ? path.join(dataDir, 'course-progress') : null;
     this.restore();
@@ -164,14 +173,14 @@ export class ProgressStore {
   private update(
     courseId: string,
     learnerId: string,
-    mutate: (progress: CourseProgress) => void
+    mutate: (progress: MutableCourseProgress) => void
   ): CourseProgress {
     const id = checkId(courseId, 'courseId');
     const learner = checkId(learnerId, 'learnerId');
 
     const file = this.files.get(id) ?? { version: VERSION, courseId: id, learners: {} };
     const current = file.learners[learner] ?? emptyProgress(id, learner);
-    const next: CourseProgress = {
+    const next: MutableCourseProgress = {
       ...current,
       completed: [...current.completed],
       quiz: structuredClone(current.quiz),
@@ -187,7 +196,7 @@ export class ProgressStore {
     return result;
   }
 
-  private emit(event: ProgressEvent): void {
+  private emit(event: Readonly<ProgressEvent>): void {
     for (const listener of this.listeners) {
       try {
         listener(event);

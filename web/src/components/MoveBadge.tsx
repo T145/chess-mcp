@@ -15,7 +15,7 @@ interface MoveBadgeProps {
  * assets. If an image cannot load, the original review glyph is shown instead,
  * so the review stays readable even with an incomplete deployment.
  */
-export function MoveBadge({ quality, size = 16, className = '' }: MoveBadgeProps) {
+export function MoveBadge({ quality, size = 16, className = '' }: Readonly<MoveBadgeProps>) {
   const url = badgeUrl(quality);
   const style = QUALITY_STYLES[quality];
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
@@ -54,7 +54,7 @@ export function MoveBadge({ quality, size = 16, className = '' }: MoveBadgeProps
       referrerPolicy="no-referrer"
       draggable={false}
       className={`inline-block shrink-0 select-none ${className}`}
-      onError={() => setFailedUrl(url)}
+      onError={() =>{  setFailedUrl(url); }}
     />
   );
 }

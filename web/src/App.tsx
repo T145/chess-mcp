@@ -63,9 +63,9 @@ export function App() {
         mobileOpen={mobileOpen}
         connected={connected}
         onToggleCollapsed={toggleCollapsed}
-        onCloseMobile={() => setMobileOpen(false)}
-        onNewGame={() => setNewGameOpen(true)}
-        onNewCourse={() => setNewCourseOpen(true)}
+        onCloseMobile={() =>{  setMobileOpen(false); }}
+        onNewGame={() =>{  setNewGameOpen(true); }}
+        onNewCourse={() =>{  setNewCourseOpen(true); }}
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
@@ -73,7 +73,7 @@ export function App() {
           <button
             type="button"
             className="rounded-lg p-1.5 text-muted hover:bg-white/10 hover:text-ink"
-            onClick={() => setMobileOpen(true)}
+            onClick={() =>{  setMobileOpen(true); }}
             aria-label="Open menu"
           >
             <MenuIcon className="h-5 w-5" />
@@ -95,11 +95,11 @@ export function App() {
           ) : courseId ? (
             <CourseView key={courseId.toLowerCase()} courseId={courseId.toLowerCase()} />
           ) : classroom ? (
-            <Classroom onNewCourse={() => setNewCourseOpen(true)} />
+            <Classroom onNewCourse={() =>{  setNewCourseOpen(true); }} />
           ) : themesPage ? (
             <ThemesPage />
           ) : (
-            <Lobby onNewGame={() => setNewGameOpen(true)} />
+            <Lobby onNewGame={() =>{  setNewGameOpen(true); }} />
           )}
         </main>
 
@@ -116,8 +116,8 @@ export function App() {
         )}
       </div>
 
-      {newGameOpen && <NewGameDialog open onClose={() => setNewGameOpen(false)} />}
-      {newCourseOpen && <NewCourseDialog open onClose={() => setNewCourseOpen(false)} />}
+      {newGameOpen && <NewGameDialog open onClose={() =>{  setNewGameOpen(false); }} />}
+      {newCourseOpen && <NewCourseDialog open onClose={() =>{  setNewCourseOpen(false); }} />}
     </div>
   );
 }

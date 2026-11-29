@@ -29,10 +29,6 @@ export interface ThemeAssetServiceOptions {
   log?: (message: string) => void;
 }
 
-interface DownloadFailures {
-  count: number;
-}
-
 function isAsset(file: string, extension: 'svg' | 'png'): boolean {
   try {
     const bytes = readFileSync(file);
@@ -65,11 +61,11 @@ export class ThemeAssetService {
   private status: ThemeAssetStatus;
   private inFlight: Promise<void> | null = null;
 
-  constructor(options: ThemeAssetServiceOptions) {
+  constructor(options: Readonly<ThemeAssetServiceOptions>) {
     this.root = path.join(path.resolve(options.dataDir), 'themes');
     this.enabled = options.enabled ?? true;
     this.fetchImpl = options.fetchImpl ?? fetch;
-    this.log = options.log ?? (() => undefined);
+    this.log = options.log ?? (() => {});
     this.status = {
       phase: this.enabled ? 'idle' : 'disabled',
       ready: 0,
@@ -117,7 +113,7 @@ export class ThemeAssetService {
     return existsSync(target) && isAsset(target, theme.extension) ? target : null;
   }
 
-  private isComplete(theme: RuntimeThemeDefinition): boolean {
+  private isComplete(theme: Readonly<RuntimeThemeDefinition>): boolean {
     if (this.complete.has(theme.id)) return true;
     const done = PIECE_CODES.every((code) =>
       isAsset(path.join(this.root, theme.id, `${code}.${theme.extension}`), theme.extension)
@@ -129,35 +125,35 @@ export class ThemeAssetService {
   private async downloadAll(): Promise<void> {
     this.status = { ...this.status, phase: 'downloading', error: null };
     this.log(`Themes: checking ${RUNTIME_THEMES.length} runtime sets in ${this.root}`);
-    const failures: DownloadFailures = { count: 0 };
-    await this.processThemes(0, failures);
+    const failureCount = await this.processThemes(0);
 
     const ready = RUNTIME_THEMES.filter((theme) => this.isComplete(theme)).length;
     this.status = {
       phase: ready > 0 ? 'ready' : 'failed',
       ready,
       total: RUNTIME_THEMES.length,
-      error: failures.count > 0 ? `${failures.count} theme(s) could not be downloaded` : null
+      error: failureCount > 0 ? `${failureCount} theme(s) could not be downloaded` : null
     };
     this.log(`Themes: ${ready}/${RUNTIME_THEMES.length} runtime sets ready`);
   }
 
-  private async processThemes(index: number, failures: DownloadFailures): Promise<void> {
+  private async processThemes(index: number): Promise<number> {
     const theme = RUNTIME_THEMES[index];
-    if (!theme) return;
+    if (!theme) return 0;
+    let failures = 0;
     if (!this.isComplete(theme)) {
       try {
         await this.downloadTheme(theme);
       } catch (error) {
-        failures.count += 1;
+        failures += 1;
         const message = error instanceof Error ? error.message : String(error);
         this.log(`Theme ${theme.id} failed: ${message}`);
       }
     }
-    await this.processThemes(index + 1, failures);
+    return failures + (await this.processThemes(index + 1));
   }
 
-  private async downloadTheme(theme: RuntimeThemeDefinition): Promise<void> {
+  private async downloadTheme(theme: Readonly<RuntimeThemeDefinition>): Promise<void> {
     const directory = path.join(this.root, theme.id);
     await mkdir(directory, { recursive: true });
     await Promise.all(
@@ -172,7 +168,7 @@ export class ThemeAssetService {
     if (this.isComplete(theme)) this.complete.add(theme.id);
   }
 
-  private async fetchAsset(theme: RuntimeThemeDefinition, code: PieceCode): Promise<Buffer> {
+  private async fetchAsset(theme: Readonly<RuntimeThemeDefinition>, code: PieceCode): Promise<Buffer> {
     const source = theme.assetSource;
     const url =
       source.type === 'lichess'

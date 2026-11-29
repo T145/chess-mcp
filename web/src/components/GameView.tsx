@@ -65,7 +65,7 @@ function useFitSquare(reserve = 0) {
 
   useLayoutEffect(() => {
     const element = ref.current;
-    if (!element) return undefined;
+    if (!element) return;
     const measure = (width: number, height: number): void => {
       const next = Math.floor(Math.min(Math.max(0, width - reserve), height));
       setSize((current) => (Math.abs(current - next) > 1 ? next : current));
@@ -78,13 +78,13 @@ function useFitSquare(reserve = 0) {
       measure(entry.contentRect.width, entry.contentRect.height);
     });
     observer.observe(element);
-    return () => observer.disconnect();
+    return () =>{  observer.disconnect(); };
   }, [reserve]);
 
   return { ref, size };
 }
 
-function fenAtPly(game: PublicGame, ply: number): string {
+function fenAtPly(game: Readonly<PublicGame>, ply: number): string {
   if (ply <= 0) return new Chess(game.initialFen).fen();
   if (ply >= game.moves.length) return game.fen;
   const chess = new Chess(game.initialFen);
@@ -104,7 +104,7 @@ function tabClass(active: boolean): string {
   }`;
 }
 
-function DetailRow({ label, value, mono = false }: { label: string; value: string; mono?: boolean }) {
+function DetailRow({ label, value, mono = false }: Readonly<{ label: string; value: string; mono?: boolean }>) {
   return (
     <div className="flex items-baseline justify-between gap-3">
       <dt className="shrink-0">{label}</dt>
@@ -134,7 +134,7 @@ function drawSeatFor(
 }
 
 function statusHint(
-  game: PublicGame,
+  game: Readonly<PublicGame>,
   hotseat: boolean,
   canMove: boolean,
   result: string | null,
@@ -146,7 +146,7 @@ function statusHint(
   return canMove ? 'Your move' : 'Waiting for the opponent';
 }
 
-export function GameView({ gameId }: { gameId: string }) {
+export function GameView({ gameId }: Readonly<{ gameId: string }>) {
   const { games, loaded } = useLive();
   const game = games[gameId];
 
@@ -175,7 +175,7 @@ export function GameView({ gameId }: { gameId: string }) {
   return <GameSession key={game.id} game={game} gameId={gameId} />;
 }
 
-function GameSession({ game, gameId }: { game: PublicGame; gameId: string }) {
+function GameSession({ game, gameId }: Readonly<{ game: PublicGame; gameId: string }>) {
   const { reviews, engine } = useLive();
   const openingBook = useOpeningBook();
   const reviewState = reviews[gameId] ?? null;
@@ -291,15 +291,15 @@ function GameSession({ game, gameId }: { game: PublicGame; gameId: string }) {
   // Load a saved review when the finished game page opens, and keep the engine
   // status fresh even if the WebSocket is not available.
   useEffect(() => {
-    if (game.status.phase === 'playing') return undefined;
+    if (game.status.phase === 'playing') return;
     let active = true;
     void api
       .getReview(game.id)
       .then(({ review: loaded }) => {
         if (active) mergeReview(loaded);
-        return undefined;
+        return;
       })
-      .catch(() => undefined);
+      .catch(() => {});
     return () => {
       active = false;
     };
@@ -313,15 +313,15 @@ function GameSession({ game, gameId }: { game: PublicGame; gameId: string }) {
   }, [game.moves.length, openingBook]);
 
   useEffect(() => {
-    if (engine) return undefined;
+    if (engine) return;
     let active = true;
     void api
       .getEngine()
       .then(({ engine: loaded }) => {
         if (active) mergeEngine(loaded);
-        return undefined;
+        return;
       })
-      .catch(() => undefined);
+      .catch(() => {});
     return () => {
       active = false;
     };
@@ -333,9 +333,9 @@ function GameSession({ game, gameId }: { game: PublicGame; gameId: string }) {
   const clockRunning = clock !== null && game.status.phase === 'playing';
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    if (!clockRunning) return undefined;
-    const timer = window.setInterval(() => setNow(Date.now()), 250);
-    return () => window.clearInterval(timer);
+    if (!clockRunning) return;
+    const timer = window.setInterval(() =>{  setNow(Date.now()); }, 250);
+    return () =>{  window.clearInterval(timer); };
   }, [clockRunning]);
 
   /** Live clock while playing, or the recorded bank after the reviewed move. */
@@ -350,7 +350,7 @@ function GameSession({ game, gameId }: { game: PublicGame; gameId: string }) {
   };
 
   const makeMove = useCallback(
-    (move: MoveInput): void => {
+    (move: Readonly<MoveInput>): void => {
       void run(() => api.move(game.id, move, identity?.token));
     },
     [game.id, identity?.token, run]
@@ -411,12 +411,12 @@ function GameSession({ game, gameId }: { game: PublicGame; gameId: string }) {
       .startReview(game.id)
       .then(({ review: started }) => {
         mergeReview(started);
-        return undefined;
+        return;
       })
       .catch((cause: unknown) => {
         setError(cause instanceof Error ? cause.message : String(cause));
       })
-      .finally(() => setReviewBusy(false));
+      .finally(() =>{  setReviewBusy(false); });
   }, [game.id]);
 
   const retryEngine = useCallback((): void => {
@@ -462,7 +462,7 @@ function GameSession({ game, gameId }: { game: PublicGame; gameId: string }) {
     try {
       await navigator.clipboard.writeText(game.pgn);
       setCopied(true);
-      window.setTimeout(() => setCopied(false), 1_600);
+      window.setTimeout(() =>{  setCopied(false); }, 1_600);
     } catch {
       setCopied(false);
     }
@@ -476,9 +476,9 @@ function GameSession({ game, gameId }: { game: PublicGame; gameId: string }) {
     setOrientation((current) => (current === 'white' ? 'black' : 'white'));
   }, []);
 
-  const handleAcceptDraw = useCallback((): void => draw('accept'), [draw]);
-  const handleDeclineDraw = useCallback((): void => draw('decline'), [draw]);
-  const handleOfferDraw = useCallback((): void => draw('offer'), [draw]);
+  const handleAcceptDraw = useCallback((): void =>{  draw('accept'); }, [draw]);
+  const handleDeclineDraw = useCallback((): void =>{  draw('decline'); }, [draw]);
+  const handleOfferDraw = useCallback((): void =>{  draw('offer'); }, [draw]);
 
   const canRespondToDraw = Boolean(
     game.drawOffer && (hotseat || (mySeat !== null && game.drawOffer !== mySeat))
@@ -508,7 +508,7 @@ function GameSession({ game, gameId }: { game: PublicGame; gameId: string }) {
           <button
             type="button"
             className="chip chip-llm"
-            onClick={() => selectPly(null)}
+            onClick={() =>{  selectPly(null); }}
             title="Exit review navigation"
           >
             Reviewing · exit
@@ -606,7 +606,7 @@ function GameSession({ game, gameId }: { game: PublicGame; gameId: string }) {
                 type="button"
                 aria-pressed={tab === 'moves'}
                 className={tabClass(tab === 'moves')}
-                onClick={() => setTab('moves')}
+                onClick={() =>{  setTab('moves'); }}
               >
                 Moves
               </button>
@@ -615,7 +615,7 @@ function GameSession({ game, gameId }: { game: PublicGame; gameId: string }) {
                   type="button"
                   aria-pressed={tab === 'review'}
                   className={tabClass(tab === 'review')}
-                  onClick={() => setTab('review')}
+                  onClick={() =>{  setTab('review'); }}
                 >
                   Review
                   {review && (
@@ -629,7 +629,7 @@ function GameSession({ game, gameId }: { game: PublicGame; gameId: string }) {
                 type="button"
                 aria-pressed={tab === 'info'}
                 className={tabClass(tab === 'info')}
-                onClick={() => setTab('info')}
+                onClick={() =>{  setTab('info'); }}
               >
                 Info
                 {openSeatCount > 0 && (
@@ -699,7 +699,7 @@ function GameSession({ game, gameId }: { game: PublicGame; gameId: string }) {
                   game={game}
                   qualities={qualities}
                   selectedPly={selectedPly}
-                  onSelectPly={game.status.phase !== 'playing' ? selectPly : undefined}
+                  onSelectPly={game.status.phase === 'playing' ? undefined : selectPly}
                 />
               </div>
             ) : tab === 'review' && game.status.phase !== 'playing' ? (
@@ -768,7 +768,7 @@ function GameSession({ game, gameId }: { game: PublicGame; gameId: string }) {
                 type="button"
                 className="btn btn-primary w-full py-2 text-xs"
                 disabled={busy}
-                onClick={() => setInviteOpen(true)}
+                onClick={() =>{  setInviteOpen(true); }}
               >
                 <PlusIcon className="h-4 w-4" />
                 Invite a player
@@ -833,7 +833,7 @@ function GameSession({ game, gameId }: { game: PublicGame; gameId: string }) {
 
       <Dialog
         open={inviteOpen}
-        onClose={() => setInviteOpen(false)}
+        onClose={() =>{  setInviteOpen(false); }}
         title={`Invite to game ${game.id}`}
         widthClass="max-w-lg"
       >

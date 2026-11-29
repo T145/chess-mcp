@@ -7,7 +7,8 @@ import {
   pieceUrl,
   type PieceColor,
   type PieceKind,
-  type PieceTheme
+  type PieceTheme,
+  type ReadonlyPieceTheme
 } from './pieceThemes';
 
 const RENDERERS = [
@@ -30,7 +31,7 @@ const RENDERERS = [
  * functions. The built-in theme is the library's own map; vendored sets become
  * images that fill the square and let the board's drag layer handle input.
  */
-export function createPieceRenderers(theme: PieceTheme): PieceRenderObject {
+export function createPieceRenderers(theme: ReadonlyPieceTheme): PieceRenderObject {
   if (isBuiltinPieceTheme(theme)) return defaultPieces;
 
   const renderers: PieceRenderObject = {};

@@ -157,7 +157,7 @@ describe('Game rules', () => {
     expect(game.toPublic().pgn).toContain('[Black "White Player"]');
 
     game.applyMove('e4');
-    expect(() => game.swapSeats()).toThrow(/before the first move/i);
+    expect(() =>{  game.swapSeats(); }).toThrow(/before the first move/i);
   });
 
   it('leaves the PGN result open while the game is running', () => {

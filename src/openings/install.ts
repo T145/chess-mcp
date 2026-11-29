@@ -26,11 +26,11 @@ export interface OpeningsInstallerOptions {
   release?: OpeningRelease;
   fetchImpl?: typeof fetch;
   log?: (message: string) => void;
-  onProgress?: (progress: OpeningsProgress) => void;
+  onProgress?: (progress: Readonly<OpeningsProgress>) => void;
   now?: () => number;
 }
 
-function sha256(bytes: Buffer): string {
+function sha256(bytes: Readonly<Buffer>): string {
   return createHash('sha256').update(bytes).digest('hex');
 }
 
@@ -49,16 +49,16 @@ export class OpeningsInstaller {
 
   private readonly fetchImpl: typeof fetch;
   private readonly log: (message: string) => void;
-  private readonly onProgress: ((progress: OpeningsProgress) => void) | undefined;
+  private readonly onProgress: ((progress: Readonly<OpeningsProgress>) => void) | undefined;
   private readonly now: () => number;
 
-  constructor(options: OpeningsInstallerOptions) {
+  constructor(options: Readonly<OpeningsInstallerOptions>) {
     this.release = options.release ?? OPENINGS_RELEASE;
     this.directory = path.join(path.resolve(options.dataDir), 'openings', this.release.tag);
     this.cachePath = path.join(this.directory, 'book.tsv');
     this.manifestPath = path.join(this.directory, 'install.json');
     this.fetchImpl = options.fetchImpl ?? fetch;
-    this.log = options.log ?? (() => undefined);
+    this.log = options.log ?? (() => {});
     this.onProgress = options.onProgress;
     this.now = options.now ?? (() => Date.now());
   }
@@ -68,7 +68,7 @@ export class OpeningsInstaller {
   }
 
   /** True when a source file exists with the pinned size and digest. */
-  verify(file: OpeningSourceFile): boolean {
+  verify(file: Readonly<OpeningSourceFile>): boolean {
     try {
       const bytes = readFileSync(this.filePath(file.name));
       return bytes.length === file.bytes && sha256(bytes) === file.sha256;
@@ -119,7 +119,7 @@ export class OpeningsInstaller {
     this.log(`Openings: installed ${this.release.name} (${this.release.files.length} files)`);
   }
 
-  private async download(file: OpeningSourceFile): Promise<void> {
+  private async download(file: Readonly<OpeningSourceFile>): Promise<void> {
     const target = this.filePath(file.name);
     const temporary = `${target}.tmp`;
 
@@ -142,7 +142,7 @@ export class OpeningsInstaller {
     }
   }
 
-  private async fetchFile(file: OpeningSourceFile, attempt = 1): Promise<Buffer> {
+  private async fetchFile(file: Readonly<OpeningSourceFile>, attempt = 1): Promise<Buffer> {
     try {
       const response = await this.fetchImpl(openingFileUrl(file, this.release), {
         signal: AbortSignal.timeout(TIMEOUT_MS)

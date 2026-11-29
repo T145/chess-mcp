@@ -84,7 +84,7 @@ function evalCpWhite(analysis: PositionEval | undefined, fen: string): number {
   return best ? lineCpWhite(best, fen) : 0;
 }
 
-function playedUci(move: MoveRecord): string {
+function playedUci(move: Readonly<MoveRecord>): string {
   return `${move.from}${move.to}${move.promotion ?? ''}`;
 }
 
@@ -100,7 +100,7 @@ function promotionFromUci(value: string | undefined): PieceSymbol | undefined {
   return undefined;
 }
 
-function moveFromUci(chess: Chess, uci: string): ReturnType<Chess['move']> | null {
+function moveFromUci(chess: Readonly<Chess>, uci: string): ReturnType<Chess['move']> | null {
   const match = /^([a-h][1-8])([a-h][1-8])([qrbn])?$/i.exec(uci);
   const from = match?.[1];
   const to = match?.[2];
@@ -146,7 +146,7 @@ function round1(value: number): number {
   return Math.round(value * 10) / 10;
 }
 
-function average(values: number[]): number {
+function average(values: readonly number[]): number {
   if (values.length === 0) return 0;
   return round1(values.reduce((sum, value) => sum + value, 0) / values.length);
 }

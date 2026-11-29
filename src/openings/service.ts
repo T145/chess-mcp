@@ -45,9 +45,9 @@ export class OpeningService {
   private catalogTag: string | null = null;
   private inFlight: Promise<void> | null = null;
 
-  constructor(options: OpeningServiceOptions) {
+  constructor(options: Readonly<OpeningServiceOptions>) {
     this.enabled = options.enabled ?? true;
-    this.log = options.log ?? (() => undefined);
+    this.log = options.log ?? (() => {});
     this.installer =
       options.installer ??
       new OpeningsInstaller({

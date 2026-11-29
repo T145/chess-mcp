@@ -28,11 +28,11 @@ function tempDir(): string {
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0]);
 const SVG = '<svg xmlns="http://www.w3.org/2000/svg"></svg>';
 
-type FetchInput = Parameters<typeof fetch>[0];
+type ReadonlyFetchInput = string | Readonly<URL> | Readonly<Request>;
 
-function fakeFetch(input: FetchInput): Promise<Response> {
+function fakeFetch(input: ReadonlyFetchInput): Promise<Response> {
   const url =
-    typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+    typeof input === 'string' ? input : 'url' in input ? input.url : input.toString();
   return Promise.resolve(url.endsWith('.svg') ? new Response(SVG) : new Response(PNG));
 }
 
@@ -66,7 +66,7 @@ describe('ThemeAssetService', () => {
         requests += 1;
         return fakeFetch(input);
       },
-      log: () => undefined
+      log: () => {}
     });
 
     const before = service.catalog();
@@ -145,7 +145,7 @@ describe('ThemeAssetService', () => {
     } finally {
       await mcpHandler.close();
       server.closeAllConnections();
-      await new Promise<void>((resolve) => server.close(() => resolve()));
+      await new Promise<void>((resolve) => server.close(() =>{  resolve(); }));
     }
   });
 });

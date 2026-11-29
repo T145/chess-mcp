@@ -56,7 +56,7 @@ function cleanText(value: unknown, label: string, max: number, required = false)
   if (typeof value !== 'string') {
     throw new UserError(`${label} must be a string.`);
   }
-  const cleaned = stripControlChars(value).replace(/\r\n?/g, '\n').trim().slice(0, max);
+  const cleaned = stripControlChars(value).replaceAll(/\r\n?/g, '\n').trim().slice(0, max);
   if (required && cleaned.length === 0) {
     throw new UserError(`${label} must not be empty.`);
   }
@@ -114,7 +114,7 @@ function replayLine(startFen: string, input: unknown, label: string): ReplayedLi
   raw.forEach((entry, index) => {
     const san = cleanText(entry, `${label} move ${index + 1}`, MAX_SAN, true);
     try {
-      const played = chess.move(san.replace(/0/g, 'O'));
+      const played = chess.move(san.replaceAll('0', 'O'));
       moves.push(played.san);
       fens.push(chess.fen());
     } catch {
@@ -129,7 +129,7 @@ function replayLine(startFen: string, input: unknown, label: string): ReplayedLi
 function normalizeSan(fen: string, input: unknown, label: string): string {
   const san = cleanText(input, label, MAX_SAN, true);
   try {
-    return new Chess(fen).move(san.replace(/0/g, 'O')).san;
+    return new Chess(fen).move(san.replaceAll('0', 'O')).san;
   } catch {
     throw new UserError(`${label} ("${san}") is not legal in that position.`);
   }
@@ -187,8 +187,8 @@ function normalizeStep(
     ply,
     prompt: cleanText(input.prompt, `lesson.steps[${index}].prompt`, MAX_TEXT, true),
     expected,
-    ...(hint !== undefined ? { hint } : {}),
-    ...(explanation !== undefined ? { explanation } : {})
+    ...(hint === undefined ? {} : { hint }),
+    ...(explanation === undefined ? {} : { explanation })
   };
 }
 
@@ -222,8 +222,8 @@ function normalizeVariation(input: unknown, index: number, line: ReplayedLine): 
     title: cleanText(input.title, `lesson.variations[${index}].title`, MAX_TITLE, true),
     fromPly,
     moves: branch.moves,
-    ...(comment !== undefined ? { comment } : {}),
-    ...(side !== undefined ? { side } : {})
+    ...(comment === undefined ? {} : { comment }),
+    ...(side === undefined ? {} : { side })
   };
 }
 
@@ -265,9 +265,9 @@ export function normalizeLesson(input: unknown): Lesson {
     moves: line.moves,
     steps,
     ...(variations.length > 0 ? { variations } : {}),
-    ...(intro !== undefined ? { intro } : {}),
-    ...(history !== undefined ? { history } : {}),
-    ...(side !== undefined ? { side } : {})
+    ...(intro === undefined ? {} : { intro }),
+    ...(history === undefined ? {} : { history }),
+    ...(side === undefined ? {} : { side })
   };
 }
 
@@ -279,7 +279,7 @@ interface QuizBaseFields {
   wrongFeedback?: string;
 }
 
-function quizBase(input: Record<string, unknown>): QuizBaseFields {
+function quizBase(input: Readonly<Record<string, unknown>>): QuizBaseFields {
   const lessonId =
     input.lessonId !== undefined && input.lessonId !== null
       ? readIdentifier(input.lessonId, 'quiz.lessonId')
@@ -290,13 +290,13 @@ function quizBase(input: Record<string, unknown>): QuizBaseFields {
   return {
     id: readIdentifier(input.id, 'quiz.id'),
     prompt: cleanText(input.prompt, 'quiz.prompt', MAX_TEXT, true),
-    ...(lessonId !== undefined ? { lessonId } : {}),
-    ...(explanation !== undefined ? { explanation } : {}),
-    ...(wrongFeedback !== undefined ? { wrongFeedback } : {})
+    ...(lessonId === undefined ? {} : { lessonId }),
+    ...(explanation === undefined ? {} : { explanation }),
+    ...(wrongFeedback === undefined ? {} : { wrongFeedback })
   };
 }
 
-function normalizeMoveQuiz(input: Record<string, unknown>, base: QuizBaseFields): MoveQuiz {
+function normalizeMoveQuiz(input: Readonly<Record<string, unknown>>, base: Readonly<QuizBaseFields>): MoveQuiz {
   const fen = readFen(input.fen, 'quiz.fen');
   const acceptedRaw = readArray(input.accepted, 'quiz.accepted', MAX_ACCEPTED, 1);
   const accepted = acceptedRaw.map((move, index) =>
@@ -305,7 +305,7 @@ function normalizeMoveQuiz(input: Record<string, unknown>, base: QuizBaseFields)
   return { ...base, kind: 'move', fen, accepted };
 }
 
-function normalizeChoiceQuiz(input: Record<string, unknown>, base: QuizBaseFields): ChoiceQuiz {
+function normalizeChoiceQuiz(input: Readonly<Record<string, unknown>>, base: Readonly<QuizBaseFields>): ChoiceQuiz {
   const optionsRaw = readArray(input.options, 'quiz.options', MAX_OPTIONS, MIN_OPTIONS);
   const ids = new Set<string>();
   const options = optionsRaw.map((option, index): ChoiceQuizOption => {
@@ -316,9 +316,9 @@ function normalizeChoiceQuiz(input: Record<string, unknown>, base: QuizBaseField
     const feedback = optionalText(option.feedback, `quiz.options[${index}].feedback`, MAX_TEXT);
     const cleaned: ChoiceQuizOption = {
       id,
-      text: cleanText(option.text, `quiz.options[${index}].text`, MAX_OPTION_TEXT, true)
+      text: cleanText(option.text, `quiz.options[${index}].text`, MAX_OPTION_TEXT, true),
+      ...(feedback === undefined ? {} : { feedback })
     };
-    if (feedback !== undefined) cleaned.feedback = feedback;
     return cleaned;
   });
 
@@ -413,8 +413,8 @@ export function normalizeCourse(input: unknown): Course {
     quizzes,
     createdAt: readTimestamp(input.createdAt, 'course.createdAt'),
     updatedAt: readTimestamp(input.updatedAt, 'course.updatedAt'),
-    ...(description !== undefined ? { description } : {}),
-    ...(history !== undefined ? { history } : {})
+    ...(description === undefined ? {} : { description }),
+    ...(history === undefined ? {} : { history })
   };
 }
 
@@ -441,7 +441,7 @@ function moverAt(fen: string): Color {
  * Non-fatal checks surfaced by the course MCP tool. Anything fatal (illegal SAN,
  * bad FEN, duplicate ids) is rejected when the content is added instead.
  */
-export function courseWarnings(course: Course): string[] {
+export function courseWarnings(course: Readonly<Course>): string[] {
   const warnings: string[] = [];
   if (course.lessons.length === 0) warnings.push('The course has no lessons yet.');
   if (course.quizzes.length === 0) warnings.push('The course has no quiz questions yet.');

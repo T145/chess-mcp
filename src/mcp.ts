@@ -38,7 +38,7 @@ function notesFor(game: Game, viewer: Color | null): NoteVisibility {
  * cannot name a taken seat to read its notes.
  */
 function viewerSeat(
-  store: GameStore,
+  store: Readonly<GameStore>,
   gameId: string,
   seatToken?: string,
   seat?: Color
@@ -62,7 +62,7 @@ interface WaitResult {
 }
 
 function waitForMove(
-  store: GameStore,
+  store: Readonly<GameStore>,
   gameId: string,
   sincePly: number | undefined,
   timeoutSeconds: number,
@@ -90,13 +90,13 @@ function waitForMove(
       for (const dispose of cleanups) dispose();
     };
 
-    const finish = (result: WaitResult): void => {
+    const finish = (result: Readonly<WaitResult>): void => {
       if (settled) return;
       cleanup();
       resolve(result);
     };
 
-    const fail = (error: Error): void => {
+    const fail = (error: Readonly<Error>): void => {
       if (settled) return;
       cleanup();
       reject(error);
@@ -121,7 +121,7 @@ function waitForMove(
   });
 }
 
-export function createMcpServer(store: GameStore, review: ReviewService | null = null): McpServer {
+export function createMcpServer(store: Readonly<GameStore>, review: Readonly<ReviewService> | null = null): McpServer {
   const server = new McpServer({
     name: 'chess-mcp',
     version: '0.1.0'
@@ -167,11 +167,7 @@ export function createMcpServer(store: GameStore, review: ReviewService | null =
       const lines = [`Created game ${created.game.id}.`];
 
       if (created.seat && created.token) {
-        lines.push('', formatTokenNotice(created.seat, name, created.token));
-        lines.push(
-          '',
-          `Your opponent can join the open seat or watch at the local web app. Use get_game or wait_for_move next.`
-        );
+        lines.push('', formatTokenNotice(created.seat, name, created.token), '', `Your opponent can join the open seat or watch at the local web app. Use get_game or wait_for_move next.`);
       } else {
         lines.push(
           '',
@@ -340,11 +336,11 @@ export function createMcpServer(store: GameStore, review: ReviewService | null =
       const status = result.game.currentStatus;
       const prefix = result.yourTurn
         ? 'It is your turn. Call make_move now.'
-        : status.phase !== 'playing'
-          ? `The game is over: ${status.reason}.`
-          : result.timedOut
+        : status.phase === 'playing'
+          ? result.timedOut
             ? `No move within ${timeout_seconds} seconds. Call wait_for_move again if the game is still active.`
-            : 'Move received.';
+            : 'Move received.'
+          : `The game is over: ${status.reason}.`;
       return {
         content: [
           {

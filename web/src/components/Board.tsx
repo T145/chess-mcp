@@ -18,7 +18,7 @@ interface BoardProps {
   game?: PublicGame;
   orientation: 'white' | 'black';
   canMove: boolean;
-  onMove: (move: MoveInput) => void;
+  onMove: (move: Readonly<MoveInput>) => void;
   /** Explicit FEN, used by course lessons and quizzes. */
   position?: string;
   /** Review/course mode: highlight this move instead of the game's last move. */
@@ -51,7 +51,7 @@ interface Point {
 
 const SQUARE_NAME = /^[a-h][1-8]$/;
 
-function formatPoint(point: Point): string {
+function formatPoint(point: Readonly<Point>): string {
   return `${point.x.toFixed(2)},${point.y.toFixed(2)}`;
 }
 
@@ -60,7 +60,7 @@ function formatPoint(point: Point): string {
  * shape can be inferred from the squares alone. Returns the elbow of the L
  * (travelling the two-square leg first), or null for every other move.
  */
-function knightElbow(fromSquare: string, toSquare: string, from: Point, to: Point): Point | null {
+function knightElbow(fromSquare: string, toSquare: string, from: Readonly<Point>, to: Readonly<Point>): Point | null {
   if (!SQUARE_NAME.test(fromSquare) || !SQUARE_NAME.test(toSquare)) return null;
   const files = Math.abs(fromSquare.charCodeAt(0) - toSquare.charCodeAt(0));
   const ranks = Math.abs(fromSquare.charCodeAt(1) - toSquare.charCodeAt(1));
@@ -187,7 +187,7 @@ function badgePosition(
   };
 }
 
-function kingSquare(chess: Chess, color: 'w' | 'b'): string | null {
+function kingSquare(chess: Readonly<Chess>, color: 'w' | 'b'): string | null {
   for (const row of chess.board()) {
     for (const piece of row) {
       if (piece && piece.type === 'k' && piece.color === color) return piece.square;
@@ -315,10 +315,10 @@ export function Board({
   const onPieceDrop = ({
     sourceSquare,
     targetSquare
-  }: {
+  }: Readonly<{
     sourceSquare: string;
     targetSquare: string | null;
-  }): boolean => {
+  }>): boolean => {
     if (!targetSquare) return false;
     return attemptMove(sourceSquare, targetSquare);
   };
@@ -326,10 +326,10 @@ export function Board({
   const onSquareClick = ({
     piece,
     square
-  }: {
-    piece: { pieceType: string } | null;
+  }: Readonly<{
+    piece: Readonly<{ pieceType: string }> | null;
     square: string;
-  }) => {
+  }>) => {
     if (!canMove) return;
 
     if (selected) {
@@ -434,7 +434,7 @@ export function Board({
           event.preventDefault();
           setPendingPromotion(null);
         }}
-        onClose={() => setPendingPromotion(null)}
+        onClose={() =>{  setPendingPromotion(null); }}
       >
         <p className="mb-3 text-sm font-semibold">Promote pawn to</p>
         <div className="grid grid-cols-4 gap-2">
@@ -443,7 +443,7 @@ export function Board({
               key={piece}
               type="button"
               className="btn btn-secondary flex h-14 items-center justify-center"
-              onClick={() => playPromotion(piece)}
+              onClick={() =>{  playPromotion(piece); }}
               aria-label={`Promote to ${piece}`}
             >
               <PieceImage

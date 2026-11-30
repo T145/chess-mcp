@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useId, useRef } from 'react';
 
 import type {
   EngineStatus,
@@ -11,7 +11,11 @@ import type {
 import { MOVE_QUALITIES } from '../../../src/shared/protocol';
 import { formatEval, winProbability } from '../../../src/shared/eval';
 import { fenAfterPly, lastBookPly } from '../../../src/shared/openings';
-import { QUALITY_STYLES } from '../lib/review';
+import {
+  EVAL_MARKER_COLORS,
+  isEvalMarkerQuality,
+  QUALITY_STYLES
+} from '../lib/review';
 import { MoveBadge } from './MoveBadge';
 import { OpeningLabel } from './OpeningLabel';
 
@@ -53,6 +57,18 @@ function AccuracyCard({ color, value }: Readonly<{ color: 'white' | 'black'; val
   );
 }
 
+const GRAPH_WIDTH = 100;
+const GRAPH_HEIGHT = 40;
+/** Vertical bounds of the plot: 100% White at the top, 0% at the bottom. */
+const GRAPH_TOP = 2;
+const GRAPH_BOTTOM = 38;
+const GRAPH_MIDLINE = (GRAPH_TOP + GRAPH_BOTTOM) / 2;
+
+/** White-POV centipawns to the graph's SVG y-coordinate. */
+function graphY(cp: number): number {
+  return GRAPH_BOTTOM - (winProbability(cp) / 100) * (GRAPH_BOTTOM - GRAPH_TOP);
+}
+
 function EvalGraph({
   review,
   selectedPly,
@@ -62,18 +78,43 @@ function EvalGraph({
   selectedPly: number | null;
   onSelectPly: (ply: number | null) => void;
 }>) {
+  // Clip ids must be unique per instance; React's useId contains colons.
+  const clipId = useId().replaceAll(/[^a-zA-Z0-9_-]/gu, '');
   const last = review.evalGraph.length - 1;
-  const xFor = (index: number): number => (last > 0 ? (index / last) * 100 : 0);
+  const xFor = (index: number): number => (last > 0 ? (index / last) * GRAPH_WIDTH : 0);
+  const yFor = (index: number): number => graphY(review.evalGraph[index] ?? 0);
   const points = review.evalGraph
-    .map((cp, index) => `${xFor(index).toFixed(2)},${(38 - (winProbability(cp) / 100) * 36).toFixed(2)}`)
+    .map((cp, index) => `${xFor(index).toFixed(2)},${graphY(cp).toFixed(2)}`)
     .join(' ');
+  // Closed area between the curve and the 50% line, so the side with the
+  // advantage gets its own fill: white above the line, dark below.
+  const areaPoints = `0,${GRAPH_MIDLINE} ${points} ${GRAPH_WIDTH},${GRAPH_MIDLINE}`;
   const active = selectedPly ?? last;
+
+  const markers = review.moves.flatMap((move) => {
+    if (!isEvalMarkerQuality(move.quality)) return [];
+    return [
+      {
+        ply: move.ply,
+        san: move.san,
+        quality: move.quality,
+        label: QUALITY_STYLES[move.quality].label,
+        color: EVAL_MARKER_COLORS[move.quality],
+        // Keep the dot's centre inside the rounded frame at the edges.
+        left: Math.max(1, Math.min(99, xFor(move.ply))),
+        top: (yFor(move.ply) / GRAPH_HEIGHT) * 100
+      }
+    ];
+  });
+
+  const whiteClip = `${clipId}-white`;
+  const blackClip = `${clipId}-black`;
 
   return (
     <button
       type="button"
-      className="block w-full cursor-crosshair rounded-lg border border-line bg-panel-2 text-left"
-      aria-label="Evaluation graph. Click to jump to a move."
+      className="relative block w-full cursor-crosshair rounded-lg border border-line bg-panel-2 text-left"
+      aria-label="Evaluation graph. The top half is White's advantage. Click to jump to a move."
       onClick={(event) => {
         const rect = event.currentTarget.getBoundingClientRect();
         const ratio = rect.width > 0 ? (event.clientX - rect.left) / rect.width : 0;
@@ -81,7 +122,32 @@ function EvalGraph({
       }}
     >
       <svg viewBox="0 0 100 40" preserveAspectRatio="none" className="h-20 w-full" aria-hidden="true">
-        <line x1="0" y1="20" x2="100" y2="20" stroke="#2a333f" strokeWidth="0.6" vectorEffect="non-scaling-stroke" />
+        <defs>
+          <clipPath id={whiteClip}>
+            <rect x="0" y="0" width="100" height={GRAPH_MIDLINE} />
+          </clipPath>
+          <clipPath id={blackClip}>
+            <rect x="0" y={GRAPH_MIDLINE} width="100" height={GRAPH_HEIGHT - GRAPH_MIDLINE} />
+          </clipPath>
+        </defs>
+        {/* Tint White's half of the graph so the top clearly reads as White's advantage. */}
+        <rect x="0" y="0" width="100" height={GRAPH_MIDLINE} fill="rgba(233, 238, 244, 0.1)" />
+        {/* Area between the curve and the midline: white lead above, black lead below. */}
+        <polygon
+          points={areaPoints}
+          fill="rgba(233, 238, 244, 0.28)"
+          clipPath={`url(#${whiteClip})`}
+        />
+        <polygon points={areaPoints} fill="rgba(0, 0, 0, 0.34)" clipPath={`url(#${blackClip})`} />
+        <line
+          x1="0"
+          y1={GRAPH_MIDLINE}
+          x2="100"
+          y2={GRAPH_MIDLINE}
+          stroke="#2a333f"
+          strokeWidth="0.6"
+          vectorEffect="non-scaling-stroke"
+        />
         <polyline
           points={points}
           fill="none"
@@ -91,14 +157,34 @@ function EvalGraph({
         />
         <line
           x1={xFor(active)}
-          y1="2"
+          y1={GRAPH_TOP}
           x2={xFor(active)}
-          y2="38"
+          y2={GRAPH_BOTTOM}
           stroke="rgba(233,238,244,0.35)"
           strokeWidth="0.7"
           vectorEffect="non-scaling-stroke"
         />
       </svg>
+      {markers.map((marker) => {
+        const selected = marker.ply === selectedPly;
+        const size = selected ? 9 : 6;
+        return (
+          <span
+            key={marker.ply}
+            title={`${marker.san} · ${marker.label}`}
+            className="absolute rounded-full ring-1 ring-black/50"
+            style={{
+              left: `${marker.left}%`,
+              top: `${marker.top}%`,
+              width: size,
+              height: size,
+              backgroundColor: marker.color,
+              transform: 'translate(-50%, -50%)',
+              ...(selected ? { boxShadow: '0 0 0 2px rgba(233, 238, 244, 0.8)' } : {})
+            }}
+          />
+        );
+      })}
     </button>
   );
 }

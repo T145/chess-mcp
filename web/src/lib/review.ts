@@ -96,7 +96,26 @@ export function badgeUrl(quality: MoveQuality): string {
   return `${BADGE_ROOT}/${QUALITY_STYLES[quality].badge}`;
 }
 
-const BAD_QUALITIES = new Set(['inaccuracy', 'mistake', 'blunder']);
+/** The move labels that mark a turning point on the evaluation graph. */
+export const EVAL_MARKER_QUALITIES = ['inaccuracy', 'mistake', 'blunder'] as const;
+
+export type EvalMarkerQuality = (typeof EVAL_MARKER_QUALITIES)[number];
+
+/**
+ * Dot colours for the evaluation graph, matching the review badges so a dot
+ * reads as the same verdict as the move label (yellow, orange, red).
+ */
+export const EVAL_MARKER_COLORS: Record<EvalMarkerQuality, string> = {
+  inaccuracy: 'rgb(247, 192, 69)',
+  mistake: 'rgb(229, 143, 42)',
+  blunder: 'rgb(202, 52, 49)'
+};
+
+export function isEvalMarkerQuality(quality: MoveQuality): quality is EvalMarkerQuality {
+  return EVAL_MARKER_QUALITIES.some((marker) => marker === quality);
+}
+
+const BAD_QUALITIES: ReadonlySet<MoveQuality> = new Set(EVAL_MARKER_QUALITIES);
 
 export interface BestMoveArrow {
   from: string;

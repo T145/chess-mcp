@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import Database from 'better-sqlite3';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { ProfileStore } from '../src/profiles/store.js';
 import { DATABASE_FILE, openDatabase } from '../src/database.js';
@@ -107,6 +107,49 @@ describe('ProfileStore accounts', () => {
     expect(profiles.signin('alice', 'correct horse').profile.name).toBe('Alice B');
   });
 
+  it('stores a profile image and clears it again', () => {
+    const dir = tempDir();
+    const profiles = new ProfileStore({ dataDir: dir });
+    let reloaded: ProfileStore | null = null;
+    const image = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==';
+    try {
+      const alice = profiles.signup({ username: 'alice', password: 'correct horse', name: 'Alice' });
+      expect(alice.profile.imageUrl).toBeNull();
+
+      const updated = profiles.update(alice.profile.id, { imageUrl: image });
+      expect(updated.imageUrl).toBe(image);
+      expect(updated.name).toBe('Alice');
+      // Renaming keeps the image, and a remote URL replaces it.
+      expect(profiles.update(alice.profile.id, { name: 'Alice B' }).imageUrl).toBe(image);
+      expect(
+        profiles.update(alice.profile.id, { imageUrl: 'https://example.com/me.png' }).imageUrl
+      ).toBe('https://example.com/me.png');
+      expect(() =>
+        profiles.update(alice.profile.id, { imageUrl: 'javascript:alert(1)' })
+      ).toThrow(/image must be/ui);
+
+      reloaded = new ProfileStore({ dataDir: dir });
+      expect(reloaded.get(alice.profile.id).imageUrl).toBe('https://example.com/me.png');
+      expect(reloaded.signin('alice', 'correct horse').profile.imageUrl).toBe(
+        'https://example.com/me.png'
+      );
+      expect(reloaded.update(alice.profile.id, { imageUrl: null }).imageUrl).toBeNull();
+      expect(reloaded.get(alice.profile.id).imageUrl).toBeNull();
+
+      // A save with no changes is a no-op: no rewrite, no updatedAt bump.
+      const storage = reloaded.storage;
+      expect(storage).not.toBeNull();
+      const save = vi.spyOn(storage!, 'save');
+      const unchanged = reloaded.update(alice.profile.id, { name: 'Alice B' });
+      expect(save).not.toHaveBeenCalled();
+      expect(unchanged.updatedAt).toBe(reloaded.get(alice.profile.id).updatedAt);
+    } finally {
+      profiles.dispose();
+      reloaded?.dispose();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('persists the chosen piece theme per account', () => {
     const dir = tempDir();
     const profiles = new ProfileStore({ dataDir: dir });
@@ -141,7 +184,7 @@ describe('ProfileStore accounts', () => {
       // Simulate a partial rollout: the version was stamped, but the table was
       // never created (a dev watcher can restart between two schema edits).
       const seeded = new Database(path.join(dir, DATABASE_FILE));
-      seeded.pragma('user_version = 2');
+      seeded.pragma('user_version = 3');
       seeded.close();
 
       db = openDatabase(dir);
@@ -151,7 +194,43 @@ describe('ProfileStore accounts', () => {
         .map((row) => row.name);
       expect(tables).toContain('account_preferences');
       expect(tables).toContain('accounts');
-      expect(db.pragma('user_version', { simple: true })).toBe(2);
+      expect(db.pragma('user_version', { simple: true })).toBe(3);
+    } finally {
+      db?.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('adds the avatar column to a database created before avatars', () => {
+    const dir = tempDir();
+    let db: ReturnType<typeof openDatabase> | null = null;
+    try {
+      // The version-2 schema predates accounts.image_url.
+      const seeded = new Database(path.join(dir, DATABASE_FILE));
+      seeded.exec(`
+        CREATE TABLE accounts (
+          id            TEXT PRIMARY KEY,
+          username      TEXT NOT NULL UNIQUE COLLATE NOCASE,
+          name          TEXT NOT NULL,
+          password_salt TEXT NOT NULL,
+          password_hash TEXT NOT NULL,
+          password_n    INTEGER NOT NULL,
+          password_r    INTEGER NOT NULL,
+          password_p    INTEGER NOT NULL,
+          created_at    INTEGER NOT NULL,
+          updated_at    INTEGER NOT NULL
+        );
+      `);
+      seeded.pragma('user_version = 2');
+      seeded.close();
+
+      db = openDatabase(dir);
+      const columns = db
+        .prepare<[], { name: string }>('PRAGMA table_info(accounts)')
+        .all()
+        .map((column) => column.name);
+      expect(columns).toContain('image_url');
+      expect(db.pragma('user_version', { simple: true })).toBe(3);
     } finally {
       db?.close();
       rmSync(dir, { recursive: true, force: true });

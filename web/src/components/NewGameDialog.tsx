@@ -101,8 +101,8 @@ export function NewGameDialog({
               />
             </label>
             <p className="rounded-lg border border-line bg-panel-2 px-3 py-2 text-[11px] leading-4 text-muted">
-              Playing as a guest. Sign in from the lobby to keep this identity across games and
-              browser restarts.
+              Playing as a guest. Sign in from the sidebar to keep this identity across games
+              and browser restarts.
             </p>
           </>
         )}

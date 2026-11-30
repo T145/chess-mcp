@@ -130,8 +130,9 @@ salted scrypt password hash is saved, and saved seats remember their `profileId`
 
 ### Accounts and sign-in
 
-Accounts are local and password-protected. Create one from the lobby
-(**Sign in** → **Create account**) or with the `signup` MCP tool.
+Accounts are local and password-protected. Create one from the sidebar profile
+card (**Sign in** → **Create account**) or with the `signup` MCP tool. The same
+card signs you out and opens the profile editor.
 
 - Passwords are salted and hashed with scrypt on the server. The password itself
   is never stored, logged, or sent back to the browser.
@@ -148,6 +149,10 @@ Accounts are local and password-protected. Create one from the lobby
 - Signing out deletes the server session and clears the cookie. Renaming the
   display name changes future seats; seats already claimed keep the name they
   were created with.
+- The profile card in the sidebar shows an avatar: upload an image (up to
+  256 KB, stored inline as a data URL in the `accounts` row) or paste an
+  `http(s)` URL. Accounts without a picture show the first letter of the
+  display name.
 
 MCP clients have no cookies, so `signup`/`signin` return a session token. Pass
 it as `profile_token` to `create_game`/`join_game`, or directly as `seat_token`
@@ -180,8 +185,9 @@ excluded because its CDN files are white silhouette/mask images.
 ## Play against an LLM
 
 1. Click **New game**.
-2. Sign in first if you want the game linked to your account; otherwise enter a
-   guest name. Pick **White** (or Black) and choose a time control (or **No clock**).
+2. Sign in first from the sidebar profile card if you want the game linked to your
+   account; otherwise enter a guest name. Pick **White** (or Black) and choose a time
+   control (or **No clock**).
 3. On the game page, open **Invite a player** and copy the **Agent prompt** for the open seat.
 4. Give that prompt to an MCP-enabled agent that has the `chess` server configured.
 5. Play in the browser. The agent blocks on `wait_for_move`, receives your move, and replies.
@@ -579,7 +585,7 @@ Guest games still use the per-game seat token returned by create/join.
 | `POST /api/auth/signin` | Sign in `{ username, password }`; sets the session cookie |
 | `POST /api/auth/signout` | Delete the session and clear the cookie |
 | `GET /api/profiles/:id` | Profile plus the games where it holds a seat |
-| `PATCH /api/profiles/:id` | Rename your display name `{ name }` (requires the session cookie) |
+| `PATCH /api/profiles/:id` | Edit your display name and/or avatar `{ name?, imageUrl? }` (requires the session cookie) |
 | `POST /api/games` | Create a game (`name`, `color`: white, black, random, or none; optional `timeControl`). A signed-in account is linked automatically. |
 | `GET /api/games/:id` | Public game state |
 | `POST /api/games/:id/join` | Claim `{ name, seat }`; a signed-in account is linked automatically |
@@ -785,8 +791,9 @@ The repository ships with:
 - Store tests: seat tokens, turn order, hotseat, events, lookup, deletion.
 - Account tests: signup/duplicate-username/password rules, scrypt hashes in
   SQLite, sign-in and bad credentials, session persistence across restarts, one
-  session across multiple games, profile ids in saved seats, and refusing to
-  occupy both sides with one account.
+  session across multiple games, profile ids in saved seats, profile-image
+  round-trips (including rejecting non-image URLs and migrating an older
+  `accounts` table), and refusing to occupy both sides with one account.
 - Storage tests: per-platform save directories, SQLite save/reload round-trips
   (including seat tokens, draw offers, and finished games), review round-trips,
   corrupt-row tolerance, deletion.
@@ -807,7 +814,7 @@ The repository ships with:
   persistence/tokens, step/quiz grading, progress persistence, REST attempts and
   quiz answers with live `course-progress` broadcasts, and disjoint `tools/list`
   results for `/mcp` vs `/mcp/courses`.
-- **192/192 Vitest tests pass.**
+- **197/197 Vitest tests pass.**
 
 The server was also smoke-tested over the wire with the official MCP client
 (`tools/list`, `create_game`, `join_game`, UCI moves, `get_game`) and the UI was

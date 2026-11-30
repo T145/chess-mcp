@@ -26,6 +26,7 @@ interface AccountRow {
   id: string;
   username: string;
   name: string;
+  image_url: string | null;
   password_salt: string;
   password_hash: string;
   password_n: number;
@@ -64,7 +65,7 @@ export class ProfileStorage {
   load(): StoredProfile[] {
     const rows = this.db
       .prepare<[], AccountRow>(
-        `SELECT id, username, name, password_salt, password_hash,
+        `SELECT id, username, name, image_url, password_salt, password_hash,
                 password_n, password_r, password_p, created_at, updated_at
          FROM accounts
          ORDER BY created_at ASC`
@@ -76,15 +77,28 @@ export class ProfileStorage {
   save(record: Readonly<StoredProfile>): void {
     this.db
       .prepare<
-        [string, string, string, string, string, number, number, number, number, number]
+        [
+          string,
+          string,
+          string,
+          string | null,
+          string,
+          string,
+          number,
+          number,
+          number,
+          number,
+          number
+        ]
       >(
         `INSERT INTO accounts (
-           id, username, name, password_salt, password_hash,
+           id, username, name, image_url, password_salt, password_hash,
            password_n, password_r, password_p, created_at, updated_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET
            username = excluded.username,
            name = excluded.name,
+           image_url = excluded.image_url,
            password_salt = excluded.password_salt,
            password_hash = excluded.password_hash,
            password_n = excluded.password_n,
@@ -96,6 +110,7 @@ export class ProfileStorage {
         record.profile.id,
         record.profile.username ?? record.profile.name.toLowerCase(),
         record.profile.name,
+        record.profile.imageUrl ?? null,
         record.password.salt,
         record.password.hash,
         record.password.n,
@@ -174,6 +189,7 @@ function toStoredProfile(row: Readonly<AccountRow>): StoredProfile {
       id: row.id,
       username: row.username,
       name: row.name,
+      imageUrl: row.image_url,
       createdAt: row.created_at,
       updatedAt: row.updated_at
     },

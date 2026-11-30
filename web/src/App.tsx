@@ -30,6 +30,7 @@ export function App() {
   const [newCourseOpen, setNewCourseOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const [account, setAccount] = useState<StoredAccount | null>(() => getAccount());
+  const [signingOut, setSigningOut] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(() => {
     try {
@@ -86,6 +87,24 @@ export function App() {
     });
   };
 
+  /**
+   * Sign out straight from the sidebar. If the request fails, the account
+   * dialog opens so the error can be shown next to the retry button.
+   */
+  const signOut = async (): Promise<void> => {
+    if (signingOut) return;
+    setSigningOut(true);
+    try {
+      await api.signout();
+      clearAccount();
+      setAccount(null);
+    } catch {
+      setAccountOpen(true);
+    } finally {
+      setSigningOut(false);
+    }
+  };
+
   return (
     <div
       className={`flex min-h-screen ${
@@ -97,10 +116,14 @@ export function App() {
         collapsed={collapsed}
         mobileOpen={mobileOpen}
         connected={connected}
+        account={account}
+        accountBusy={signingOut}
         onToggleCollapsed={toggleCollapsed}
         onCloseMobile={() =>{  setMobileOpen(false); }}
         onNewGame={() =>{  setNewGameOpen(true); }}
         onNewCourse={() =>{  setNewCourseOpen(true); }}
+        onAccount={() =>{  setAccountOpen(true); }}
+        onSignOut={() =>{  void signOut(); }}
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
@@ -134,11 +157,7 @@ export function App() {
           ) : themesPage ? (
             <ThemesPage />
           ) : (
-            <Lobby
-              account={account}
-              onNewGame={() =>{  setNewGameOpen(true); }}
-              onAccount={() =>{  setAccountOpen(true); }}
-            />
+            <Lobby onNewGame={() =>{  setNewGameOpen(true); }} />
           )}
         </main>
 

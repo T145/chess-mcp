@@ -30,7 +30,8 @@ import type {
   SignupRequest,
   SignupResponse,
   SwapSeatsResponse,
-  UpdatePreferencesRequest
+  UpdatePreferencesRequest,
+  UpdateProfileRequest
 } from '../../../src/shared/protocol';
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -132,10 +133,14 @@ export const api = {
     return request(`/api/profiles/${encodeURIComponent(id)}`);
   },
 
-  renameProfile(id: string, name: string): Promise<{ profile: PublicProfile }> {
+  /** Change the signed-in account's display name and/or avatar. */
+  updateProfile(
+    id: string,
+    body: Readonly<UpdateProfileRequest>
+  ): Promise<{ profile: PublicProfile }> {
     return request(`/api/profiles/${encodeURIComponent(id)}`, {
       method: 'PATCH',
-      body: JSON.stringify({ name })
+      body: JSON.stringify(body)
     });
   },
 

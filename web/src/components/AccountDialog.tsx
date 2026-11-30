@@ -3,8 +3,13 @@ import { useState, type SubmitEvent } from 'react';
 import { api } from '../lib/api';
 import { clearAccount, saveAccount, type StoredAccount } from '../lib/account';
 import { Dialog } from './Dialog';
+import { ProfileAvatar } from './ProfileAvatar';
 
 type AuthMode = 'signin' | 'signup';
+
+/** Uploads are inlined as data URLs, so keep them small enough for the DB row. */
+const MAX_IMAGE_BYTES = 256 * 1024;
+const IMAGE_ACCEPT = 'image/png,image/jpeg,image/webp,image/gif';
 
 interface AccountDialogProps {
   readonly open: boolean;
@@ -30,6 +35,7 @@ export function AccountDialog({ open, onClose, account, onChange }: AccountDialo
   const [password, setPassword] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [renameTo, setRenameTo] = useState(account?.name ?? '');
+  const [imageUrl, setImageUrl] = useState(account?.imageUrl ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -66,16 +72,51 @@ export function AccountDialog({ open, onClose, account, onChange }: AccountDialo
     setError(null);
     setNotice(null);
     try {
-      const { profile } = await api.renameProfile(account.id, renameTo.trim() || account.name);
+      const { profile } = await api.updateProfile(account.id, {
+        name: renameTo.trim() || account.name,
+        imageUrl: imageUrl.trim() || null
+      });
       const next = saveAccount(profile);
       setRenameTo(next.name);
+      setImageUrl(next.imageUrl ?? '');
       onChange(next);
-      setNotice('Display name saved.');
+      setNotice('Profile saved.');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
       setBusy(false);
     }
+  };
+
+  /** Inline a picked file as a data URL so the avatar needs no upload route. */
+  const pickImage = (file: File | undefined): void => {
+    if (!file) return;
+    setError(null);
+    setNotice(null);
+    if (!file.type.startsWith('image/')) {
+      setError('Choose an image file (PNG, JPEG, WebP, or GIF).');
+      return;
+    }
+    if (file.size > MAX_IMAGE_BYTES) {
+      setError('Images must be 256 KB or smaller.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.addEventListener(
+      'load',
+      () => {
+        if (typeof reader.result === 'string') setImageUrl(reader.result);
+      },
+      { once: true }
+    );
+    reader.addEventListener(
+      'error',
+      () => {
+        setError('Could not read that image.');
+      },
+      { once: true }
+    );
+    reader.readAsDataURL(file);
   };
 
   const signOut = async (): Promise<void> => {
@@ -93,6 +134,9 @@ export function AccountDialog({ open, onClose, account, onChange }: AccountDialo
     }
   };
 
+  /** A data URL is shown as an upload, so the URL field only holds remote links. */
+  const remoteImage = imageUrl.startsWith('data:') ? '' : imageUrl;
+
   return (
     <Dialog open={open} onClose={onClose} title={account ? 'Your account' : 'Sign in'}>
       {account ? (
@@ -108,6 +152,56 @@ export function AccountDialog({ open, onClose, account, onChange }: AccountDialo
               Profile <span className="font-mono">{account.id}</span>. New games and joins
               automatically use this account, and the session survives a browser restart.
             </p>
+          </div>
+
+          <div className="flex items-center gap-3 rounded-xl border border-line bg-panel-2 p-3">
+            <ProfileAvatar
+              name={renameTo || account.name}
+              imageUrl={imageUrl}
+              className="h-14 w-14 text-lg"
+            />
+            <div className="min-w-0 flex-1 space-y-2">
+              <label className="block">
+                <span className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted">
+                  Profile image URL
+                </span>
+                <input
+                  className="input"
+                  value={remoteImage}
+                  onChange={(event) => { setImageUrl(event.target.value); }}
+                  maxLength={2000}
+                  placeholder={imageUrl.startsWith('data:') ? 'Uploaded image' : 'https://…'}
+                />
+              </label>
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="btn btn-secondary cursor-pointer px-2.5 py-1.5 text-xs">
+                  Upload image
+                  <input
+                    type="file"
+                    accept={IMAGE_ACCEPT}
+                    className="sr-only"
+                    onChange={(event) => {
+                      pickImage(event.target.files?.[0]);
+                      // Clear it so picking the same file again still fires change.
+                      event.target.value = '';
+                    }}
+                  />
+                </label>
+                {imageUrl && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost px-2.5 py-1.5 text-xs"
+                    onClick={() => { setImageUrl(''); }}
+                  >
+                    Remove
+                  </button>
+                )}
+              </div>
+              <p className="text-[11px] leading-4 text-muted">
+                PNG, JPEG, WebP, or GIF up to 256 KB. Uploads are stored with your local
+                account.
+              </p>
+            </div>
           </div>
 
           <label className="block">
@@ -148,7 +242,7 @@ export function AccountDialog({ open, onClose, account, onChange }: AccountDialo
                 Close
               </button>
               <button type="submit" className="btn btn-primary" disabled={busy}>
-                {busy ? 'Saving…' : 'Save name'}
+                {busy ? 'Saving…' : 'Save profile'}
               </button>
             </div>
           </div>

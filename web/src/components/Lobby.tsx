@@ -10,7 +10,6 @@ import {
   saveIdentity,
   type PlayerIdentity
 } from '../lib/player';
-import type { StoredAccount } from '../lib/account';
 import { Link, navigate } from '../lib/router';
 import {
   activeColor,
@@ -131,11 +130,7 @@ function GameCard({ game, onJoin, onSwap, busy }: Readonly<GameCardProps>) {
   );
 }
 
-export function Lobby({
-  account,
-  onNewGame,
-  onAccount
-}: Readonly<{ account: StoredAccount | null; onNewGame: () => void; onAccount: () => void }>) {
+export function Lobby({ onNewGame }: Readonly<{ onNewGame: () => void }>) {
   const { games } = useLive();
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -148,7 +143,7 @@ export function Lobby({
     setError(null);
     try {
       const result = await api.joinGame(game.id, {
-        name: account?.name ?? getPlayerName(),
+        name: getPlayerName(),
         seat
       });
       saveIdentity(game.id, { seat, token: result.token });
@@ -193,14 +188,6 @@ export function Lobby({
             <span className="font-semibold text-ink">{active}</span>{' '}
             <span className="text-muted">live {active === 1 ? 'game' : 'games'}</span>
           </div>
-          <button
-            type="button"
-            className="btn btn-secondary h-10 px-4"
-            onClick={onAccount}
-            title="Sign in or manage your account"
-          >
-            {account ? `Signed in as ${account.name}` : 'Sign in'}
-          </button>
           <button type="button" className="btn btn-primary h-10 px-4" onClick={onNewGame}>
             <PlusIcon className="h-4 w-4" />
             New game

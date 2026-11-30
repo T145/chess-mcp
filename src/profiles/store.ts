@@ -1,7 +1,11 @@
 import { AuthError } from '../authError.js';
 import { UserError } from '../errors.js';
 import { generateGameId } from '../ids.js';
-import type { PublicProfile } from '../shared/protocol.js';
+import {
+  PROFILE_IMAGE_MAX_LENGTH,
+  type PublicProfile,
+  type UpdateProfileRequest
+} from '../shared/protocol.js';
 import { hashToken, newToken } from '../tokens.js';
 import { hashPassword, verifyPassword } from './password.js';
 import { ProfileStorage, type StoredProfile } from './storage.js';
@@ -41,11 +45,31 @@ function cleanName(name: string | undefined, fallback = 'Player'): string {
   return trimmed && trimmed.length > 0 ? trimmed : fallback;
 }
 
+/** Accept a remote avatar URL or an uploaded image data URL; null clears it. */
+function cleanImageUrl(value: string | null): string | null {
+  if (value === null) return null;
+  const url = value.trim();
+  if (url.length === 0) return null;
+  if (url.length > PROFILE_IMAGE_MAX_LENGTH) {
+    throw new UserError('Profile images must be 256 KB or smaller.');
+  }
+  if (url.startsWith('data:image/')) return url;
+
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') return url;
+  } catch {
+    // Fall through to the shared error below.
+  }
+  throw new UserError('Profile image must be an http(s) URL or an uploaded image.');
+}
+
 function copyProfile(profile: Readonly<PublicProfile>): PublicProfile {
   return {
     id: profile.id,
     username: profile.username,
     name: profile.name,
+    imageUrl: profile.imageUrl ?? null,
     createdAt: profile.createdAt,
     updatedAt: profile.updatedAt
   };
@@ -92,6 +116,7 @@ export class ProfileStore {
       id,
       username,
       name: cleanName(requestedName, username),
+      imageUrl: null,
       createdAt: now,
       updatedAt: now
     };
@@ -142,17 +167,30 @@ export class ProfileStore {
     return snapshot ? copyProfile(snapshot.profile) : null;
   }
 
-  rename(id: string, name: string): PublicProfile {
+  /** Change the account's display name and/or avatar. */
+  update(id: string, input: Readonly<UpdateProfileRequest>): PublicProfile {
     const snapshot = this.entry(id);
-    const profile: PublicProfile = {
-      ...snapshot.profile,
-      name: cleanName(name),
-      updatedAt: Date.now()
-    };
+    const name = input.name === undefined ? snapshot.profile.name : cleanName(input.name);
+    const imageUrl =
+      input.imageUrl === undefined
+        ? (snapshot.profile.imageUrl ?? null)
+        : cleanImageUrl(input.imageUrl);
+
+    // A save that changes nothing should not rewrite the row or bump
+    // `updatedAt`, which also decides which account is evicted at the cap.
+    if (name === snapshot.profile.name && imageUrl === (snapshot.profile.imageUrl ?? null)) {
+      return copyProfile(snapshot.profile);
+    }
+
+    const profile: PublicProfile = { ...snapshot.profile, name, imageUrl, updatedAt: Date.now() };
     const next: StoredProfile = { ...snapshot, profile };
     this.profiles.set(profile.id, next);
     this.persist(next);
     return copyProfile(profile);
+  }
+
+  rename(id: string, name: string): PublicProfile {
+    return this.update(id, { name });
   }
 
   /** The piece-set theme saved for an account, or null when it has none. */
@@ -283,6 +321,7 @@ export type ProfileRoutes = Pick<
   | 'signin'
   | 'signout'
   | 'sessionProfile'
+  | 'update'
   | 'rename'
   | 'theme'
   | 'setTheme'

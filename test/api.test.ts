@@ -329,6 +329,24 @@ describe('HTTP API and WebSocket', () => {
       expect(renamed.status).toBe(200);
       expect(((await renamed.json()) as { profile: PublicProfile }).profile.name).toBe('Alice B');
 
+      // The avatar can be updated without touching the display name.
+      const withImage = await fetch(`${server.base}/api/profiles/${profile.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Cookie: cookie },
+        body: JSON.stringify({ imageUrl: 'https://example.com/alice.png' })
+      });
+      expect(withImage.status).toBe(200);
+      const imageProfile = ((await withImage.json()) as { profile: PublicProfile }).profile;
+      expect(imageProfile.imageUrl).toBe('https://example.com/alice.png');
+      expect(imageProfile.name).toBe('Alice B');
+
+      const badImage = await fetch(`${server.base}/api/profiles/${profile.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Cookie: cookie },
+        body: JSON.stringify({ imageUrl: 'javascript:alert(1)' })
+      });
+      expect(badImage.status).toBe(400);
+
       const named = await postAs<CreateGameResponse>(
         server.base,
         '/api/games',

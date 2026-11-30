@@ -7,13 +7,14 @@ export type SqliteDatabase = Database.Database;
 
 export const DATABASE_FILE = 'chess-mcp.db';
 
-const SCHEMA_VERSION = 2;
+const SCHEMA_VERSION = 3;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS accounts (
   id            TEXT PRIMARY KEY,
   username      TEXT NOT NULL UNIQUE COLLATE NOCASE,
   name          TEXT NOT NULL,
+  image_url     TEXT,
   password_salt TEXT NOT NULL,
   password_hash TEXT NOT NULL,
   password_n    INTEGER NOT NULL,
@@ -106,6 +107,21 @@ function migrate(db: Readonly<SqliteDatabase>): void {
   // crash mid-migration harmless.
   db.transaction(() => {
     db.exec(SCHEMA);
+    addMissingColumns(db);
     if (version < SCHEMA_VERSION) db.pragma(`user_version = ${SCHEMA_VERSION}`);
   })();
+}
+
+/**
+ * `CREATE TABLE IF NOT EXISTS` cannot add a column to an existing table, so
+ * columns introduced after the first schema are added here for older databases.
+ */
+function addMissingColumns(db: Readonly<SqliteDatabase>): void {
+  const accountColumns = db
+    .prepare<[], { name: string }>('PRAGMA table_info(accounts)')
+    .all()
+    .map((column) => column.name);
+  if (!accountColumns.includes('image_url')) {
+    db.exec('ALTER TABLE accounts ADD COLUMN image_url TEXT');
+  }
 }

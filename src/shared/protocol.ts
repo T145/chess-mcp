@@ -53,6 +53,11 @@ export interface PublicProfile {
   readonly id: string;
   readonly username?: string;
   readonly name: string;
+  /**
+   * Avatar image: an `https:` URL or an uploaded `data:image/...` payload.
+   * Null when the account has no picture, in which case the UI shows an initial.
+   */
+  readonly imageUrl: string | null;
   readonly createdAt: number;
   readonly updatedAt: number;
 }
@@ -82,9 +87,17 @@ export interface SigninResponse {
   readonly profile: PublicProfile;
 }
 
-export interface RenameProfileRequest {
-  readonly name: string;
+/** Update a profile's display name and/or avatar; omitted fields are unchanged. */
+export interface UpdateProfileRequest {
+  readonly name?: string;
+  readonly imageUrl?: string | null;
 }
+
+/**
+ * Longest accepted `imageUrl`. The web app inlines uploads up to 256 KB, which
+ * becomes roughly 350 KB of base64 plus the data-URL header.
+ */
+export const PROFILE_IMAGE_MAX_LENGTH = 400_000;
 
 /** Per-account display preferences; fields are null until the user picks one. */
 export interface PreferencesResponse {

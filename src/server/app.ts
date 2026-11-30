@@ -28,22 +28,23 @@ import type { OpeningLine } from '../shared/openings.js';
 import { baseThemeCatalog, isThemeId } from '../shared/themes.js';
 import { firstNonEmpty } from '../shared/text.js';
 import type { ThemeRoutes } from '../themes/service.js';
-import type {
-  Color,
-  CreateGameRequest,
-  DrawRequest,
-  EngineStatus,
-  JoinSeatRequest,
-  MoveRequest,
-  OpeningStatus,
-  PublicProfile,
-  RenameProfileRequest,
-  ResignRequest,
-  ReviewState,
-  SigninRequest,
-  SignupRequest,
-  SwapSeatsRequest,
-  UpdatePreferencesRequest
+import {
+  PROFILE_IMAGE_MAX_LENGTH,
+  type Color,
+  type CreateGameRequest,
+  type DrawRequest,
+  type EngineStatus,
+  type JoinSeatRequest,
+  type MoveRequest,
+  type OpeningStatus,
+  type PublicProfile,
+  type ResignRequest,
+  type ReviewState,
+  type SigninRequest,
+  type SignupRequest,
+  type SwapSeatsRequest,
+  type UpdatePreferencesRequest,
+  type UpdateProfileRequest
 } from '../shared/protocol.js';
 import { findTimeControlPreset, timeControlIds, toClockConfig } from '../shared/timeControl.js';
 import type { GameStore } from '../store.js';
@@ -71,9 +72,10 @@ const joinSeatSchema = z.object({
   profileToken: z.string().min(1).nullish()
 }) satisfies z.ZodType<JoinSeatRequest>;
 
-const renameProfileSchema = z.object({
-  name: z.string().min(1).max(40)
-}) satisfies z.ZodType<RenameProfileRequest>;
+const updateProfileSchema = z.object({
+  name: z.string().min(1).max(40).optional(),
+  imageUrl: z.string().max(PROFILE_IMAGE_MAX_LENGTH).nullable().optional()
+}) satisfies z.ZodType<UpdateProfileRequest>;
 
 const signupSchema = z.object({
   username: z.string().min(3).max(24),
@@ -424,8 +426,8 @@ export function createApp(store: Readonly<GameStore>, options: AppOptions = {}):
     if (actor.id !== req.params.id.trim().toLowerCase()) {
       throw new AuthError('You can only edit your own profile.', 403);
     }
-    const body = parseBody(renameProfileSchema, req.body);
-    res.json({ profile: profiles.rename(actor.id, body.name) });
+    const body = parseBody(updateProfileSchema, req.body);
+    res.json({ profile: profiles.update(actor.id, body) });
   });
 
   app.get('/api/games', (_req, res) => {

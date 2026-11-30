@@ -19,11 +19,12 @@ import {
   seatLabel
 } from '../lib/status';
 import { describeTimeControl } from '../../../src/shared/timeControl';
-import { ChevronRightIcon, PlusIcon, SwapIcon } from './Icons';
+import { ChevronRightIcon, CrownIcon, PlusIcon, SwapIcon } from './Icons';
 
 function SeatRow({ game, color }: Readonly<{ game: PublicGame; color: Color }>) {
   const seat = game.seats[color];
   const active = activeColor(game) === color;
+  const won = game.status.winner === color;
   return (
     <div className="flex items-center gap-2 text-sm">
       <span
@@ -37,8 +38,13 @@ function SeatRow({ game, color }: Readonly<{ game: PublicGame; color: Color }>) 
         aria-hidden
       />
       <span className="w-10 text-[10px] font-bold uppercase tracking-wider text-muted">{color}</span>
-      <span className={`min-w-0 flex-1 truncate ${seat.kind === 'open' ? 'text-muted' : 'font-medium'}`}>
-        {seatLabel(seat)}
+      <span
+        className={`flex min-w-0 flex-1 items-center gap-1 ${
+          seat.kind === 'open' ? 'text-muted' : 'font-medium'
+        }`}
+      >
+        {won && <CrownIcon className="h-3.5 w-3.5 shrink-0 text-yellow-400" />}
+        <span className="truncate">{seatLabel(seat)}</span>
       </span>
       <span className={`chip ${seat.kind === 'llm' ? 'chip-llm' : seat.kind === 'open' ? 'chip-open' : ''}`}>
         {seatKindLabel(seat)}

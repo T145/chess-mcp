@@ -221,3 +221,12 @@ export function LogOutIcon(props: IconProps) {
     </svg>
   );
 }
+
+/** Filled crown, used to mark the winner beside their name. */
+export function CrownIcon(props: IconProps) {
+  return (
+    <svg {...base(props)} fill="currentColor" stroke="none">
+      <path d="M3 8.2 7.6 11 12 5l4.4 6L21 8.2 19.2 19H4.8L3 8.2Z" />
+    </svg>
+  );
+}

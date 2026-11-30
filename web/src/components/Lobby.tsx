@@ -136,7 +136,6 @@ export function Lobby({ onNewGame }: Readonly<{ onNewGame: () => void }>) {
   const [error, setError] = useState<string | null>(null);
 
   const sorted = Object.values(games).toSorted((a, b) => b.updatedAt - a.updatedAt);
-  const active = sorted.filter((game) => game.status.phase === 'playing').length;
 
   const join = async (game: Readonly<PublicGame>, seat: Color): Promise<void> => {
     setPending(game.id);
@@ -184,10 +183,6 @@ export function Lobby({ onNewGame }: Readonly<{ onNewGame: () => void }>) {
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          <div className="flex h-10 items-center rounded-xl border border-line bg-panel px-4 text-sm">
-            <span className="font-semibold text-ink">{active}</span>{' '}
-            <span className="text-muted">live {active === 1 ? 'game' : 'games'}</span>
-          </div>
           <button type="button" className="btn btn-primary h-10 px-4" onClick={onNewGame}>
             <PlusIcon className="h-4 w-4" />
             New game

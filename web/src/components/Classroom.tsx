@@ -102,7 +102,6 @@ function CourseCard({
 export function Classroom({ onNewCourse }: Readonly<{ onNewCourse: () => void }>) {
   const { courses, progress } = useLive();
   const sorted = Object.values(courses).toSorted((a, b) => b.updatedAt - a.updatedAt);
-  const ready = sorted.filter((course) => course.status === 'ready').length;
 
   return (
     <div className="mx-auto max-w-6xl px-4 pb-14 sm:px-6">
@@ -118,10 +117,6 @@ export function Classroom({ onNewCourse }: Readonly<{ onNewCourse: () => void }>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          <div className="flex h-10 items-center rounded-xl border border-line bg-panel px-4 text-sm">
-            <span className="font-semibold text-ink">{ready}</span>{' '}
-            <span className="text-muted">ready {ready === 1 ? 'course' : 'courses'}</span>
-          </div>
           <button type="button" className="btn btn-primary h-10 px-4" onClick={onNewCourse}>
             <PlusIcon className="h-4 w-4" />
             New course

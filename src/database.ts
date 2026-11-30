@@ -7,7 +7,7 @@ export type SqliteDatabase = Database.Database;
 
 export const DATABASE_FILE = 'chess-mcp.db';
 
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS accounts (
@@ -30,6 +30,12 @@ CREATE TABLE IF NOT EXISTS sessions (
   expires_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS sessions_expiry_idx ON sessions(expires_at);
+
+CREATE TABLE IF NOT EXISTS account_preferences (
+  profile_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+  theme_id   TEXT,
+  updated_at INTEGER NOT NULL
+);
 
 CREATE TABLE IF NOT EXISTS games (
   id         TEXT PRIMARY KEY,
@@ -92,10 +98,14 @@ function migrate(db: Readonly<SqliteDatabase>): void {
       `Database schema version ${version} is newer than this server supports (${SCHEMA_VERSION}).`
     );
   }
-  if (version >= SCHEMA_VERSION) return;
 
+  // Every statement in SCHEMA is idempotent (CREATE ... IF NOT EXISTS), so it
+  // is applied on every open rather than only when user_version is behind. That
+  // repairs databases stamped with a version whose tables were never created
+  // (for example a watcher restarting between two schema edits) and makes a
+  // crash mid-migration harmless.
   db.transaction(() => {
     db.exec(SCHEMA);
-    db.pragma(`user_version = ${SCHEMA_VERSION}`);
+    if (version < SCHEMA_VERSION) db.pragma(`user_version = ${SCHEMA_VERSION}`);
   })();
 }

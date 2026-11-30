@@ -19,6 +19,7 @@ import type {
   JoinGameResponse,
   MoveInput,
   OpeningStatus,
+  PreferencesResponse,
   ProfileResponse,
   PublicGame,
   PublicProfile,
@@ -28,7 +29,8 @@ import type {
   SigninResponse,
   SignupRequest,
   SignupResponse,
-  SwapSeatsResponse
+  SwapSeatsResponse,
+  UpdatePreferencesRequest
 } from '../../../src/shared/protocol';
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -87,6 +89,16 @@ export const api = {
 
   signout(): Promise<{ ok: true }> {
     return request('/api/auth/signout', { method: 'POST' });
+  },
+
+  /** The signed-in account's saved display preferences. */
+  getPreferences(): Promise<PreferencesResponse> {
+    return request('/api/preferences', { cache: 'no-store' });
+  },
+
+  /** Save the signed-in account's display preferences. */
+  updatePreferences(body: Readonly<UpdatePreferencesRequest>): Promise<PreferencesResponse> {
+    return request('/api/preferences', { method: 'PUT', body: JSON.stringify(body) });
   },
 
   listGames(): Promise<{ games: PublicGame[] }> {

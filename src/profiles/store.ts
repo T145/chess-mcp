@@ -59,6 +59,7 @@ function copyProfile(profile: Readonly<PublicProfile>): PublicProfile {
 export class ProfileStore {
   private readonly profiles = new Map<string, StoredProfile>();
   private readonly sessions = new Map<string, SessionRecord>();
+  private readonly themes = new Map<string, string>();
   readonly storage: ProfileStorage | null;
 
   constructor(options: Readonly<ProfileStoreOptions> = {}) {
@@ -154,6 +155,23 @@ export class ProfileStore {
     return copyProfile(profile);
   }
 
+  /** The piece-set theme saved for an account, or null when it has none. */
+  theme(id: string): string | null {
+    return this.themes.get(this.entry(id).profile.id) ?? null;
+  }
+
+  /** Save an account's piece-set theme; null clears the saved choice. */
+  setTheme(id: string, themeId: string | null): string | null {
+    const profileId = this.entry(id).profile.id;
+    if (themeId === null) {
+      this.themes.delete(profileId);
+    } else {
+      this.themes.set(profileId, themeId);
+    }
+    this.storage?.saveTheme(profileId, themeId);
+    return themeId;
+  }
+
   /** Resolve a session token to its account; this is GameStore's token hook. */
   profileForToken(token: string): PublicProfile | null {
     return this.sessionProfile(token);
@@ -231,6 +249,12 @@ export class ProfileStore {
       });
     }
 
+    for (const saved of this.storage.loadPreferences()) {
+      if (saved.themeId === null) continue;
+      if (!this.profiles.has(saved.profileId)) continue;
+      this.themes.set(saved.profileId, saved.themeId);
+    }
+
     this.evictIfNeeded();
   }
 
@@ -244,6 +268,7 @@ export class ProfileStore {
 
     const id = victim.profile.id;
     this.profiles.delete(id);
+    this.themes.delete(id);
     this.storage?.remove(id);
     for (const [key, record] of this.sessions) {
       if (record.profileId === id) this.sessions.delete(key);
@@ -253,6 +278,14 @@ export class ProfileStore {
 
 export type ProfileRoutes = Pick<
   ProfileStore,
-  'get' | 'signup' | 'signin' | 'signout' | 'sessionProfile' | 'rename' | 'profileForToken'
+  | 'get'
+  | 'signup'
+  | 'signin'
+  | 'signout'
+  | 'sessionProfile'
+  | 'rename'
+  | 'theme'
+  | 'setTheme'
+  | 'profileForToken'
 >;
 

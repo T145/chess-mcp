@@ -18,6 +18,7 @@ import {
   type StoredAccount
 } from './lib/account';
 import { startLive, useLive } from './lib/live';
+import { syncThemeWithAccount } from './lib/pieceThemes';
 import { Link, usePathname } from './lib/router';
 
 const COLLAPSE_KEY = 'chess-mcp:sidebar-collapsed';
@@ -51,6 +52,8 @@ export function App() {
         if (!active) return;
         if (profile) {
           setAccount(saveAccount(profile));
+          // Restore the piece set this account last chose.
+          void syncThemeWithAccount();
         } else {
           clearAccount();
           setAccount(null);
@@ -164,7 +167,11 @@ export function App() {
         <AccountDialog
           open
           account={account}
-          onChange={setAccount}
+          onChange={(next) => {
+            setAccount(next);
+            // A fresh sign-in should pick up that account's saved piece set.
+            if (next) void syncThemeWithAccount();
+          }}
           onClose={() =>{  setAccountOpen(false); }}
         />
       )}

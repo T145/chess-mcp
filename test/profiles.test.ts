@@ -2,10 +2,11 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
+import Database from 'better-sqlite3';
 import { describe, expect, it } from 'vitest';
 
 import { ProfileStore } from '../src/profiles/store.js';
-import { openDatabase } from '../src/database.js';
+import { DATABASE_FILE, openDatabase } from '../src/database.js';
 import { GameStore } from '../src/store.js';
 
 function tempDir(): string {
@@ -104,6 +105,57 @@ describe('ProfileStore accounts', () => {
     expect(renamed.name).toBe('Alice B');
     expect(renamed.username).toBe('alice');
     expect(profiles.signin('alice', 'correct horse').profile.name).toBe('Alice B');
+  });
+
+  it('persists the chosen piece theme per account', () => {
+    const dir = tempDir();
+    const profiles = new ProfileStore({ dataDir: dir });
+    let reloaded: ProfileStore | null = null;
+    try {
+      const alice = profiles.signup({ username: 'alice', password: 'correct horse' });
+      const bob = profiles.signup({ username: 'bob', password: 'correct horse' });
+
+      expect(profiles.theme(alice.profile.id)).toBeNull();
+      expect(profiles.setTheme(alice.profile.id, 'kiwen-suwi')).toBe('kiwen-suwi');
+      expect(profiles.theme(alice.profile.id)).toBe('kiwen-suwi');
+      // Another account keeps its own (unset) choice.
+      expect(profiles.theme(bob.profile.id)).toBeNull();
+
+      reloaded = new ProfileStore({ dataDir: dir });
+      expect(reloaded.theme(alice.profile.id)).toBe('kiwen-suwi');
+      expect(reloaded.theme(bob.profile.id)).toBeNull();
+
+      expect(reloaded.setTheme(alice.profile.id, null)).toBeNull();
+      expect(reloaded.theme(alice.profile.id)).toBeNull();
+    } finally {
+      profiles.dispose();
+      reloaded?.dispose();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('creates missing tables when user_version already matches', () => {
+    const dir = tempDir();
+    let db: ReturnType<typeof openDatabase> | null = null;
+    try {
+      // Simulate a partial rollout: the version was stamped, but the table was
+      // never created (a dev watcher can restart between two schema edits).
+      const seeded = new Database(path.join(dir, DATABASE_FILE));
+      seeded.pragma('user_version = 2');
+      seeded.close();
+
+      db = openDatabase(dir);
+      const tables = db
+        .prepare<[], { name: string }>("SELECT name FROM sqlite_master WHERE type = 'table'")
+        .all()
+        .map((row) => row.name);
+      expect(tables).toContain('account_preferences');
+      expect(tables).toContain('accounts');
+      expect(db.pragma('user_version', { simple: true })).toBe(2);
+    } finally {
+      db?.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('uses one account session as the seat token across games', () => {

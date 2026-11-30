@@ -25,7 +25,7 @@ import type {
 } from '../shared/course.js';
 import { openingSide } from '../shared/openings.js';
 import type { OpeningLine } from '../shared/openings.js';
-import { baseThemeCatalog } from '../shared/themes.js';
+import { baseThemeCatalog, isThemeId } from '../shared/themes.js';
 import { firstNonEmpty } from '../shared/text.js';
 import type { ThemeRoutes } from '../themes/service.js';
 import type {
@@ -42,7 +42,8 @@ import type {
   ReviewState,
   SigninRequest,
   SignupRequest,
-  SwapSeatsRequest
+  SwapSeatsRequest,
+  UpdatePreferencesRequest
 } from '../shared/protocol.js';
 import { findTimeControlPreset, timeControlIds, toClockConfig } from '../shared/timeControl.js';
 import type { GameStore } from '../store.js';
@@ -84,6 +85,10 @@ const signinSchema = z.object({
   username: z.string().min(1).max(64),
   password: z.string().min(1).max(200)
 }) satisfies z.ZodType<SigninRequest>;
+
+const preferencesSchema = z.object({
+  themeId: z.string().min(1).max(64).nullable()
+}) satisfies z.ZodType<UpdatePreferencesRequest>;
 
 const SESSION_COOKIE = 'chess_mcp_session';
 const SESSION_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1_000;
@@ -377,6 +382,28 @@ export function createApp(store: Readonly<GameStore>, options: AppOptions = {}):
 
   app.get('/api/auth/session', (req, res) => {
     res.json({ profile: sessionProfile(profiles, req) });
+  });
+
+  app.get('/api/preferences', (req, res) => {
+    if (!profiles) {
+      res.status(503).json({ error: 'Preferences are not enabled on this server.' });
+      return;
+    }
+    const actor = requireSession(profiles, req);
+    res.json({ themeId: profiles.theme(actor.id) });
+  });
+
+  app.put('/api/preferences', (req, res) => {
+    if (!profiles) {
+      res.status(503).json({ error: 'Preferences are not enabled on this server.' });
+      return;
+    }
+    const actor = requireSession(profiles, req);
+    const body = parseBody(preferencesSchema, req.body);
+    if (body.themeId !== null && !isThemeId(body.themeId)) {
+      throw new UserError(`Unknown theme "${body.themeId}".`);
+    }
+    res.json({ themeId: profiles.setTheme(actor.id, body.themeId) });
   });
 
   app.get('/api/profiles/:id', (req, res) => {

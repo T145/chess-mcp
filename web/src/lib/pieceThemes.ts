@@ -189,13 +189,51 @@ export function loadThemeCatalog(): Promise<void> {
 
 export function setPieceTheme(id: string): void {
   if (id === state.selectedId || !state.themes.some((theme) => theme.id === id)) return;
-  state = { ...state, selectedId: id };
+  applyThemeId(id);
+  void saveThemePreference(id);
+}
+
+function storeThemeId(id: string): void {
   try {
     window.localStorage.setItem(STORAGE_KEY, id);
   } catch {
     // Private browsing can reject writes; the in-memory choice still applies.
   }
+}
+
+function applyThemeId(id: string): void {
+  if (id === state.selectedId) return;
+  state = { ...state, selectedId: id };
+  storeThemeId(id);
   emit();
+}
+
+async function saveThemePreference(id: string): Promise<void> {
+  try {
+    await api.updatePreferences({ themeId: id });
+  } catch {
+    // Signed out (401) or the server is unavailable; the local choice still applies.
+  }
+}
+
+/**
+ * Align the local piece theme with the signed-in account. A theme saved on the
+ * server wins; when the account has none yet, the current local choice is
+ * adopted so a fresh account keeps what the player already sees. Signed-out
+ * visitors keep the localStorage-only behaviour.
+ */
+export async function syncThemeWithAccount(): Promise<void> {
+  if (typeof window === 'undefined') return;
+  try {
+    const { themeId } = await api.getPreferences();
+    if (themeId) {
+      applyThemeId(themeId);
+      return;
+    }
+    await api.updatePreferences({ themeId: state.selectedId });
+  } catch {
+    // Signed out or the server is unavailable; keep the local choice.
+  }
 }
 
 if (typeof window !== 'undefined') {

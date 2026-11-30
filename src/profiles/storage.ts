@@ -16,6 +16,12 @@ export interface StoredSession {
   readonly expiresAt: number;
 }
 
+/** One account's saved display preferences. */
+export interface StoredPreference {
+  readonly profileId: string;
+  readonly themeId: string | null;
+}
+
 interface AccountRow {
   id: string;
   username: string;
@@ -34,6 +40,11 @@ interface SessionRow {
   profile_id: string;
   created_at: number;
   expires_at: number;
+}
+
+interface PreferenceRow {
+  profile_id: string;
+  theme_id: string | null;
 }
 
 /**
@@ -131,6 +142,25 @@ export class ProfileStorage {
 
   deleteProfileSessions(profileId: string): void {
     this.db.prepare<[string]>('DELETE FROM sessions WHERE profile_id = ?').run(profileId);
+  }
+
+  loadPreferences(): StoredPreference[] {
+    const rows = this.db
+      .prepare<[], PreferenceRow>('SELECT profile_id, theme_id FROM account_preferences')
+      .all();
+    return rows.map((row) => ({ profileId: row.profile_id, themeId: row.theme_id }));
+  }
+
+  saveTheme(profileId: string, themeId: string | null): void {
+    this.db
+      .prepare<[string, string | null, number]>(
+        `INSERT INTO account_preferences (profile_id, theme_id, updated_at)
+         VALUES (?, ?, ?)
+         ON CONFLICT(profile_id) DO UPDATE SET
+           theme_id = excluded.theme_id,
+           updated_at = excluded.updated_at`
+      )
+      .run(profileId, themeId, Date.now());
   }
 
   close(): void {

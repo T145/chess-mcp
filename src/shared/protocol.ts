@@ -86,6 +86,17 @@ export interface RenameProfileRequest {
   readonly name: string;
 }
 
+/** Per-account display preferences; fields are null until the user picks one. */
+export interface PreferencesResponse {
+  /** Piece-set theme id, e.g. "default" or "kiwen-suwi". */
+  readonly themeId: string | null;
+}
+
+export interface UpdatePreferencesRequest {
+  /** Null clears the saved choice so the local default applies again. */
+  readonly themeId: string | null;
+}
+
 export interface ProfileResponse {
   readonly profile: PublicProfile;
   /** Games in which this profile currently holds a seat. */

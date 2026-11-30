@@ -252,6 +252,11 @@ export const ALL_THEMES: readonly ThemeDefinition[] = [
   ...RUNTIME_THEMES
 ];
 
+/** True for an id that names one of the piece sets this build knows about. */
+export function isThemeId(value: string): boolean {
+  return ALL_THEMES.some((theme) => theme.id === value);
+}
+
 export function themeEntry(theme: Readonly<ThemeDefinition>, baseUrl?: string): ThemeCatalogEntry {
   const metadata: ThemeMetadata = {
     id: theme.id,

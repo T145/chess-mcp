@@ -199,6 +199,57 @@ describe('HTTP API and WebSocket', () => {
     }
   });
 
+  it('saves the signed-in account piece theme preference', async () => {
+    const server = await startServer();
+    try {
+      const signup = await fetch(`${server.base}/api/auth/signup`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: 'alice', password: 'correct horse', name: 'Alice' })
+      });
+      const cookie = sessionCookie(signup);
+
+      const anonymous = await fetch(`${server.base}/api/preferences`);
+      expect(anonymous.status).toBe(401);
+
+      const initial = await fetch(`${server.base}/api/preferences`, {
+        headers: { Cookie: cookie }
+      });
+      expect(initial.status).toBe(200);
+      expect(await initial.json()).toEqual({ themeId: null });
+
+      const saved = await fetch(`${server.base}/api/preferences`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Cookie: cookie },
+        body: JSON.stringify({ themeId: 'kiwen-suwi' })
+      });
+      expect(saved.status).toBe(200);
+      expect(await saved.json()).toEqual({ themeId: 'kiwen-suwi' });
+
+      const reloaded = await fetch(`${server.base}/api/preferences`, {
+        headers: { Cookie: cookie }
+      });
+      expect(await reloaded.json()).toEqual({ themeId: 'kiwen-suwi' });
+
+      const unknown = await fetch(`${server.base}/api/preferences`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Cookie: cookie },
+        body: JSON.stringify({ themeId: 'not-a-theme' })
+      });
+      expect(unknown.status).toBe(400);
+      expect(((await unknown.json()) as { error: string }).error).toMatch(/unknown theme/ui);
+
+      const cleared = await fetch(`${server.base}/api/preferences`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Cookie: cookie },
+        body: JSON.stringify({ themeId: null })
+      });
+      expect(await cleared.json()).toEqual({ themeId: null });
+    } finally {
+      await server.close();
+    }
+  });
+
   it('links games to the signed-in account', async () => {
     const server = await startServer();
     try {

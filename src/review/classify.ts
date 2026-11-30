@@ -45,7 +45,15 @@ export const REVIEW_THRESHOLDS = {
   /** Material (in pawns) sacrificed for "brilliant". */
   brilliantSacrifice: 1,
   /** The mover must still have at least this win probability for "brilliant". */
-  brilliantWinFloor: 50
+  brilliantWinFloor: 50,
+  /** A missed win: the mover was winning and stays clearly better afterwards. */
+  missWinFloor: 80,
+  missKeepFloor: 60,
+  missDrop: 10,
+  /** A "quick" mate is mate in at most this many plies (mate in 1 or 2 moves). */
+  missQuickMatePlies: 3,
+  /** Extra plies that turn a still-forced quick mate into a miss. */
+  missMateDelay: 3
 } as const;
 
 export function emptyCounts(): Record<MoveQuality, number> {
@@ -58,6 +66,7 @@ export function emptyCounts(): Record<MoveQuality, number> {
     good: 0,
     inaccuracy: 0,
     mistake: 0,
+    miss: 0,
     blunder: 0,
     forced: 0
   };
@@ -86,6 +95,24 @@ export function lineCpWhite(line: RawEngineLine, fen: string): number {
 function evalCpWhite(analysis: PositionEval | undefined, fen: string): number {
   const best = lineAt(analysis, 1) ?? analysis?.lines[0];
   return best ? lineCpWhite(best, fen) : 0;
+}
+
+/**
+ * Plies until the mover delivers a forced mate, or null when there is no forced
+ * mate for the mover. Stockfish reports positive mate scores for the side to
+ * move and negative scores when that side is being mated, in moves rather than
+ * plies (mate 1 is one ply, mate 2 is three plies, and so on).
+ */
+function matePliesForMover(
+  line: RawEngineLine | undefined,
+  fen: string,
+  mover: Color
+): number | null {
+  if (!line || line.mate === null) return null;
+  const sideToMove = turnOf(fen);
+  const mateForMover = sideToMove === mover ? line.mate : -line.mate;
+  if (mateForMover <= 0) return null;
+  return 2 * mateForMover - (sideToMove === mover ? 1 : 0);
 }
 
 function playedUci(move: Readonly<MoveRecord>): string {
@@ -224,9 +251,44 @@ export function buildReview(input: ReviewInput): ReviewSummary {
     const missedMate =
       beforeMover >= MATE_CP - 100 && afterMover < MATE_CP - 100;
 
+    const afterLine = lineAt(analyses[index + 1], 1) ?? analyses[index + 1]?.lines[0];
+    const mateBeforePlies = matePliesForMover(bestLine, fen, move.color);
+    // A final mating move has no search result for the resulting position.
+    const afterCheckmate =
+      index + 1 === fens.length - 1 &&
+      input.finalStatus.phase === 'checkmate' &&
+      input.finalStatus.winner === move.color;
+    const mateAfterPlies = afterCheckmate
+      ? 0
+      : matePliesForMover(afterLine, fens[index + 1] ?? fen, move.color);
+
+    // A miss keeps the mover clearly better: a forced mate was lost or a quick
+    // mate was significantly delayed, or a winning advantage slipped without
+    // becoming a throw-away blunder.
+    const missedForcedMate =
+      !isBest &&
+      mateBeforePlies !== null &&
+      mateAfterPlies === null &&
+      winAfter >= REVIEW_THRESHOLDS.missKeepFloor;
+    const delayedQuickMate =
+      !isBest &&
+      mateBeforePlies !== null &&
+      mateBeforePlies <= REVIEW_THRESHOLDS.missQuickMatePlies &&
+      mateAfterPlies !== null &&
+      mateAfterPlies - mateBeforePlies >= REVIEW_THRESHOLDS.missMateDelay &&
+      winAfter >= REVIEW_THRESHOLDS.missKeepFloor;
+    const missedWinningAdvantage =
+      !isBest &&
+      mateBeforePlies === null &&
+      winBefore >= REVIEW_THRESHOLDS.missWinFloor &&
+      winAfter >= REVIEW_THRESHOLDS.missKeepFloor &&
+      winDrop >= REVIEW_THRESHOLDS.missDrop;
+    const miss = missedForcedMate || delayedQuickMate || missedWinningAdvantage;
+
     let quality: MoveQuality;
     if (forced) quality = 'forced';
-    else if (missedMate) quality = afterMover <= 0 ? 'blunder' : 'mistake';
+    else if (miss) quality = 'miss';
+    else if (!isBest && missedMate) quality = afterMover <= 0 ? 'blunder' : 'mistake';
     else if (brilliant) quality = 'brilliant';
     else if (isBest && gap >= REVIEW_THRESHOLDS.greatGap) quality = 'great';
     else if (isBest) quality = 'best';

@@ -476,7 +476,7 @@ review alongside the game. Open the **Review** tab on the game page (or call the
 `review_game` MCP tool) to see:
 
 - accuracy for both players, plus counts of book / brilliant / great / best /
-  excellent / good / inaccuracy / mistake / blunder moves;
+  excellent / good / inaccuracy / mistake / miss / blunder moves;
 - the opening name and ECO code when the game followed known theory;
 - an evaluation graph and a **vertical eval bar to the left of the board**;
 - move badges plus the complete annotated move list; click any move (or use the
@@ -510,7 +510,10 @@ The project itself stays Apache-2.0.
 
 Analysis uses depth 14 and MultiPV 2 by default, one review at a time. Labels are
 heuristic (win-probability loss, only-move detection, and a material-sacrifice
-check for brilliant moves), not a clone of Chess.com's proprietary algorithm.
+check for brilliant moves) rather than a clone of Chess.com's proprietary
+algorithm. A **miss** is a non-best move that lets a winning advantage slip while
+the mover stays clearly better, or that loses a forced mate / delays a quick
+mate by several plies without giving up the win.
 
 ### Opening book
 
@@ -558,9 +561,9 @@ The move labels in the web app use Chess.com's published 18×18 classification
 badge SVGs, mirrored from
 `https://www.chess.com/bundles/web/images/color-icons/` into
 `web/public/badges/` so reviews render without a network connection. All 12
-classification assets are included — the ten used by the app (book, brilliant,
-great find, best, excellent, good, inaccuracy, mistake, blunder, forced) plus the
-unused miss and missed-win. The UI falls back to its own glyph if an asset is
+classification assets are included — the eleven used by the app (book, brilliant,
+great find, best, excellent, good, inaccuracy, mistake, miss, blunder, forced) plus
+the unused missed-win. The UI falls back to its own glyph if an asset is
 missing. Badge artwork remains Chess.com's, is not covered by this project's
 Apache-2.0 license, and is bundled for local use only.
 
@@ -849,7 +852,7 @@ The repository ships with:
   persistence/tokens, step/quiz grading, progress persistence, REST attempts and
   quiz answers with live `course-progress` broadcasts, and disjoint `tools/list`
   results for `/mcp` vs `/mcp/courses`.
-- **208/208 Vitest tests pass.**
+- **216/216 Vitest tests pass.**
 
 The server was also smoke-tested over the wire with the official MCP client
 (`tools/list`, `create_game`, `join_game`, UCI moves, `get_game`) and the UI was

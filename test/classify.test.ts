@@ -80,6 +80,24 @@ function oneMove(
   });
 }
 
+/** White has a mate before Qb2; the played move is not the engine's Qb7#. */
+function qb2Review(beforeMate: number, afterMate: number) {
+  const fen0 = 'k7/8/2K5/8/8/8/8/1Q6 w - - 0 1';
+  const fen1 = 'k7/8/2K5/8/8/8/1Q6/8 b - - 1 1';
+  return buildReview({
+    gameId: 'quick-mate',
+    initialFen: fen0,
+    moves: [{ san: 'Qb2', from: 'b1', to: 'b2', color: 'white' }],
+    fens: [fen0, fen1],
+    analyses: [mateEvaluation(fen0, beforeMate, 'b1b7'), mateEvaluation(fen1, afterMate, 'a8a7')],
+    finalStatus: PLAYING,
+    engineName: 'Fakefish',
+    depth: 14,
+    durationMs: 1,
+    now: 1
+  });
+}
+
 describe('review classification', () => {
   it('labels the engine’s top move as best', () => {
     const review = oneMove('e4', 20, 20, 'e2e4');
@@ -172,7 +190,52 @@ describe('review classification', () => {
 
   it('penalizes missing a forced mate even when still winning', () => {
     const review = oneMove('f3', MATE_CP, 500, 'e2e4');
-    expect(review.moves[0]?.quality).toBe('mistake');
+    expect(review.moves[0]?.quality).toBe('miss');
+  });
+
+  it('labels a non-best move that lets a winning advantage slip as a miss', () => {
+    const review = oneMove('f3', 900, 300, 'e2e4');
+    expect(review.moves[0]?.quality).toBe('miss');
+    expect(review.counts.white.miss).toBe(1);
+  });
+
+  it('never labels the engine’s best move as a miss', () => {
+    const review = oneMove('e4', 900, 300, 'e2e4');
+    expect(review.moves[0]?.quality).toBe('best');
+  });
+
+  it('keeps throwing the win away as a blunder, not a miss', () => {
+    const review = oneMove('f3', 900, -300, 'e2e4');
+    expect(review.moves[0]?.quality).toBe('blunder');
+  });
+
+  it('labels a lost forced mate as a miss while the mover is still winning', () => {
+    const fen0 = 'k7/8/2K5/8/8/8/8/1Q6 w - - 0 1';
+    const fen1 = 'k7/8/2K5/8/8/8/1Q6/8 b - - 1 1';
+    const review = buildReview({
+      gameId: 'lost-mate',
+      initialFen: fen0,
+      moves: [{ san: 'Qb2', from: 'b1', to: 'b2', color: 'white' }],
+      fens: [fen0, fen1],
+      analyses: [mateEvaluation(fen0, 2, 'b1b7'), evaluation(fen1, 500, 'a8a7')],
+      finalStatus: PLAYING,
+      engineName: 'Fakefish',
+      depth: 14,
+      durationMs: 1,
+      now: 1
+    });
+
+    expect(review.moves[0]?.quality).toBe('miss');
+  });
+
+  it('labels a significantly delayed quick mate as a miss', () => {
+    const review = qb2Review(2, -4);
+    expect(review.moves[0]?.quality).toBe('miss');
+  });
+
+  it('does not call a one-ply mate delay a miss', () => {
+    const review = qb2Review(1, -1);
+    expect(review.moves[0]?.quality).not.toBe('miss');
   });
 
   it('uses mate scores at the end of a game', () => {

@@ -182,6 +182,7 @@ export const MOVE_QUALITIES = [
   'good',
   'inaccuracy',
   'mistake',
+  'miss',
   'blunder',
   'forced'
 ] as const;

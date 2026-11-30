@@ -13,8 +13,7 @@ by the web app.
 
 ## Included assets
 
-Classification badges (the app currently uses all except `miss` and
-`missed-win`):
+Classification badges (the app currently uses all except `missed-win`):
 
 - `classification-brilliant.svg`
 - `classification-great-find.svg`

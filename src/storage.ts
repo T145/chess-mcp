@@ -320,6 +320,7 @@ function parseQualityCounts(value: unknown): Record<MoveQuality, number> | null 
     good: 0,
     inaccuracy: 0,
     mistake: 0,
+    miss: 0,
     blunder: 0,
     forced: 0
   };

@@ -68,6 +68,13 @@ export const QUALITY_STYLES: Record<MoveQuality, QualityStyle> = {
     badge: 'classification-mistake.svg',
     highlight: 'rgba(229, 143, 42, 0.8)'
   },
+  miss: {
+    symbol: '✕',
+    label: 'Miss',
+    className: 'text-[#ff7769]',
+    badge: 'classification-miss.svg',
+    highlight: 'rgba(255, 119, 105, 0.8)'
+  },
   blunder: {
     symbol: '??',
     label: 'Blunder',
@@ -97,7 +104,7 @@ export function badgeUrl(quality: MoveQuality): string {
 }
 
 /** The move labels that mark a turning point on the evaluation graph. */
-export const EVAL_MARKER_QUALITIES = ['inaccuracy', 'mistake', 'blunder'] as const;
+export const EVAL_MARKER_QUALITIES = ['inaccuracy', 'mistake', 'miss', 'blunder'] as const;
 
 export type EvalMarkerQuality = (typeof EVAL_MARKER_QUALITIES)[number];
 
@@ -108,6 +115,7 @@ export type EvalMarkerQuality = (typeof EVAL_MARKER_QUALITIES)[number];
 export const EVAL_MARKER_COLORS: Record<EvalMarkerQuality, string> = {
   inaccuracy: 'rgb(247, 192, 69)',
   mistake: 'rgb(229, 143, 42)',
+  miss: 'rgb(255, 119, 105)',
   blunder: 'rgb(202, 52, 49)'
 };
 

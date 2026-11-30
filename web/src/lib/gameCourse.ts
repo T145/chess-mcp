@@ -31,6 +31,7 @@ function analysisLines(review: Readonly<ReviewSummary>): string[] {
   const errors = (color: 'white' | 'black'): string => {
     const counts = review.counts[color];
     return `${counts.mistake} ${counts.mistake === 1 ? 'mistake' : 'mistakes'}, ` +
+      `${counts.miss} ${counts.miss === 1 ? 'miss' : 'misses'}, ` +
       `${counts.blunder} ${counts.blunder === 1 ? 'blunder' : 'blunders'}`;
   };
 
@@ -46,6 +47,7 @@ function analysisLines(review: Readonly<ReviewSummary>): string[] {
       (move) =>
         move.quality === 'inaccuracy' ||
         move.quality === 'mistake' ||
+        move.quality === 'miss' ||
         move.quality === 'blunder'
     )
     .toSorted((a, b) => b.cpLoss - a.cpLoss)

@@ -19,7 +19,9 @@ import { readMaterial } from '../../../src/shared/material';
 import { bookForMoves, bookMoveFor, deepestOpening, fenAfterPly, firstBookDeviationPly, lastBookPly } from '../../../src/shared/openings';
 import { describeTimeControl, remainingMs } from '../../../src/shared/timeControl';
 import { api } from '../lib/api';
-import { mergeEngine, mergeGame, mergeReview, removeGame, useLive } from '../lib/live';
+import { saveCourseToken } from '../lib/courseAuth';
+import { courseFromGame } from '../lib/gameCourse';
+import { mergeCourse, mergeEngine, mergeGame, mergeReview, removeGame, useLive } from '../lib/live';
 import { loadOpeningsBook, useOpeningBook } from '../lib/openings';
 import { getIdentity, getPlayerName, saveIdentity, type PlayerIdentity } from '../lib/player';
 import type { StoredAccount } from '../lib/account';
@@ -34,6 +36,7 @@ import {
   CopyIcon,
   FlipIcon,
   FlagIcon,
+  GraduationCapIcon,
   HandshakeIcon,
   PlusIcon,
   SwapIcon,
@@ -217,6 +220,7 @@ function GameSession({
   const [copied, setCopied] = useState(false);
   const [tab, setTab] = useState<SidePanelTab>('moves');
   const [inviteOpen, setInviteOpen] = useState(false);
+  const [generatingCourse, setGeneratingCourse] = useState(false);
   const evalCp = review
     ? (review.evalGraph[selectedPly ?? review.evalGraph.length - 1] ?? null)
     : null;
@@ -500,6 +504,37 @@ function GameSession({
     void copyPgn();
   }, [copyPgn]);
 
+  /**
+   * Seed a draft course from this game: its opening line, the seat the viewer
+   * plays, and a description of the game for the authoring agent to build on.
+   */
+  const generateCourse = useCallback((): void => {
+    if (!opening || generatingCourse || game.status.phase === 'playing' || !review) return;
+    setGeneratingCourse(true);
+    setError(null);
+    void api
+      .createCourse(
+        courseFromGame({
+          game,
+          opening,
+          bookPlies,
+          side: mySeat,
+          authorName: account?.name ?? getPlayerName(),
+          review
+        })
+      )
+      .then((created) => {
+        saveCourseToken(created.course.id, created.token);
+        mergeCourse(created.course);
+        navigate(`/course/${created.course.id}`);
+        return true;
+      })
+      .catch((cause: unknown) => {
+        setError(cause instanceof Error ? cause.message : String(cause));
+      })
+      .finally(() =>{  setGeneratingCourse(false); });
+  }, [account?.name, bookPlies, game, generatingCourse, mySeat, opening, review]);
+
   const flipBoard = useCallback((): void => {
     setOrientation((current) => (current === 'white' ? 'black' : 'white'));
   }, []);
@@ -523,6 +558,13 @@ function GameSession({
   const cardFrameStyle =
     boardSize > 0 ? { width: boardSize + (evalVisible ? EVAL_BAR_WIDTH : 0) } : undefined;
   const hasAgent = game.seats.white.kind === 'llm' || game.seats.black.kind === 'llm';
+  const courseButtonHint =
+    game.status.phase === 'playing'
+      ? 'Finish the game and analyse it to generate a course'
+      : review
+        ? "Generate a course from this game's analysis"
+        : 'Analyse the game to generate a course';
+  const canGenerateCourse = game.status.phase !== 'playing' && review !== null;
 
   return (
     <div className="mx-auto flex h-full w-full max-w-7xl flex-col px-3 pb-3 pt-2 sm:px-6 lg:pb-4">
@@ -719,9 +761,23 @@ function GameSession({
             {tab === 'moves' ? (
               <div className="flex min-h-0 flex-col lg:flex-1">
                 {opening && (
-                  <p className="shrink-0 border-b border-line px-3 py-1.5 text-[11px] leading-4 text-muted">
-                    <OpeningLabel opening={opening} fen={openingFen} />
-                  </p>
+                  <div className="flex shrink-0 items-center gap-2 border-b border-line px-3 py-1.5">
+                    <p className="min-w-0 flex-1 truncate text-[11px] leading-4 text-muted">
+                      <OpeningLabel opening={opening} fen={openingFen} />
+                    </p>
+                    <button
+                      type="button"
+                      className="btn btn-ghost shrink-0 gap-1 px-1.5 py-1"
+                      onClick={generateCourse}
+                      disabled={generatingCourse || !canGenerateCourse}
+                      aria-busy={generatingCourse}
+                      aria-label="Generate a course from this game"
+                      title={courseButtonHint}
+                    >
+                      <PlusIcon className="h-3.5 w-3.5" />
+                      <GraduationCapIcon className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
                 )}
                 <MoveList
                   game={game}

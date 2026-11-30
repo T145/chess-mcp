@@ -176,6 +176,16 @@ export function BookIcon(props: IconProps) {
   );
 }
 
+export function GraduationCapIcon(props: IconProps) {
+  return (
+    <svg {...base(props)}>
+      <path d="M2.5 8.5 12 4l9.5 4.5L12 13 2.5 8.5Z" />
+      <path d="M6 10.7V15c0 1.5 2.7 2.6 6 2.6s6-1.1 6-2.6v-4.3" />
+      <path d="M21.5 8.5v5" />
+    </svg>
+  );
+}
+
 export function HistoryIcon(props: IconProps) {
   return (
     <svg {...base(props)}>

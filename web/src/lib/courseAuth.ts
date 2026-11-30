@@ -25,11 +25,16 @@ export function courseAuthorPrompt(
   origin: string,
   courseId: string,
   token: string,
-  title: string
+  title: string,
+  context?: string
 ): string {
+  const trimmedContext = context?.trim() ?? '';
   return [
     `Use the chess course MCP server at ${origin}/mcp/courses.`,
     `Author course ${courseId} ("${title}") with the author token ${token}.`,
+    ...(trimmedContext.length > 0
+      ? ['', 'Use this context for the course:', trimmedContext, '']
+      : []),
     'Call get_opening_line for the opening line, then add_lesson for each lesson',
     '(mainline moves, prompted steps, optional variations). Set lesson.side or a',
     "variation's side when that line is best learned from the other colour.",

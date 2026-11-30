@@ -523,8 +523,17 @@ function CourseSession({ course }: Readonly<{ course: Course }>) {
 
   const token = useMemo(() => getCourseToken(course.id), [course.id]);
   const authorPrompt = useMemo(
-    () => (token ? courseAuthorPrompt(window.location.origin, course.id, token, course.title) : null),
-    [course.id, course.title, token]
+    () =>
+      token
+        ? courseAuthorPrompt(
+            window.location.origin,
+            course.id,
+            token,
+            course.title,
+            course.description
+          )
+        : null,
+    [course.description, course.id, course.title, token]
   );
 
   useEffect(() => {

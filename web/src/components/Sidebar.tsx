@@ -8,6 +8,7 @@ import {
   ChevronDownIcon,
   ChevronRightIcon,
   CloseIcon,
+  GraduationCapIcon,
   HomeIcon,
   PaletteIcon,
   PlusIcon,
@@ -217,7 +218,7 @@ export function Sidebar({
             compact={compact}
             onClick={closeAll}
           >
-            <BookIcon className="h-4 w-4" />
+            <GraduationCapIcon className="h-4 w-4" />
           </SidebarLink>
           <SidebarLink
             to="/themes"

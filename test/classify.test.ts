@@ -1,7 +1,7 @@
 import { Chess, type Move } from 'chess.js';
 import { describe, expect, it } from 'vitest';
 
-import { buildReview, REVIEW_THRESHOLDS } from '../src/review/classify.js';
+import { buildReview, lineCpWhite, REVIEW_THRESHOLDS } from '../src/review/classify.js';
 import type { PositionEval, RawEngineLine } from '../src/engine/uci.js';
 import type { Color, GameStatus, MoveRecord } from '../src/shared/protocol.js';
 import { MATE_CP, winProbability } from '../src/shared/eval.js';
@@ -20,6 +20,11 @@ function line(fen: string, cpWhite: number, uci: string, multipv = 1): RawEngine
   return { multipv, cp, mate: null, pv: [uci], depth: 14, bound: false };
 }
 
+/** A mate score from the side-to-move's point of view, as Stockfish reports it. */
+function mateLine(mate: number): RawEngineLine {
+  return { multipv: 1, cp: null, mate, pv: [], depth: 14, bound: false };
+}
+
 function evaluation(
   fen: string,
   cpWhite: number,
@@ -29,6 +34,15 @@ function evaluation(
   const lines = [line(fen, cpWhite, best ?? '0000', 1)];
   if (secondCpWhite !== undefined) lines.push(line(fen, secondCpWhite, 'a7a6', 2));
   return { bestMoveUci: best, lines, depth: 14 };
+}
+
+/** A mate score from the side-to-move's point of view, as Stockfish reports it. */
+function mateEvaluation(fen: string, mate: number, best: string | null): PositionEval {
+  return {
+    bestMoveUci: best,
+    lines: [{ multipv: 1, cp: null, mate, pv: best ? [best] : [], depth: 14, bound: false }],
+    depth: 14
+  };
 }
 
 function record(move: Readonly<Move>): MoveRecord {
@@ -121,6 +135,39 @@ describe('review classification', () => {
   it('keeps a sound queen move as best when nothing can capture it', () => {
     const review = oneMove('e4', 0, 0, 'e2e4');
     expect(review.moves[0]?.quality).toBe('best');
+  });
+
+  it('converts mate scores using the side to move, not just the sign of the evaluation', () => {
+    const whiteToMove = '4k3/8/8/8/8/8/8/4K3 w - - 0 1';
+    const blackToMove = '4k3/8/8/8/8/8/8/4K3 b - - 1 1';
+
+    expect(lineCpWhite(mateLine(3), whiteToMove)).toBe(MATE_CP);
+    expect(lineCpWhite(mateLine(-3), whiteToMove)).toBe(-MATE_CP);
+    expect(lineCpWhite(mateLine(-3), blackToMove)).toBe(MATE_CP);
+    expect(lineCpWhite(mateLine(3), blackToMove)).toBe(-MATE_CP);
+  });
+
+  it('keeps a mate for the mover on the same side of the graph after the turn flips', () => {
+    // White has a forced mate before Qb2; after the move Black is the side to
+    // move and is still being mated. Stockfish reports that as a negative mate.
+    const fen0 = 'k7/8/2K5/8/8/8/8/1Q6 w - - 0 1';
+    const fen1 = 'k7/8/2K5/8/8/8/1Q6/8 b - - 1 1';
+    const review = buildReview({
+      gameId: 'mate-sign',
+      initialFen: fen0,
+      moves: [{ san: 'Qb2', from: 'b1', to: 'b2', color: 'white' }],
+      fens: [fen0, fen1],
+      analyses: [mateEvaluation(fen0, 2, 'b1b7'), mateEvaluation(fen1, -1, 'a8a7')],
+      finalStatus: PLAYING,
+      engineName: 'Fakefish',
+      depth: 14,
+      durationMs: 1,
+      now: 1
+    });
+
+    expect(review.evalGraph).toEqual([MATE_CP, MATE_CP]);
+    expect(review.moves[0]?.quality).not.toBe('mistake');
+    expect(review.moves[0]?.quality).not.toBe('blunder');
   });
 
   it('penalizes missing a forced mate even when still winning', () => {

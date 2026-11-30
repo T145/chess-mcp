@@ -72,10 +72,14 @@ function lineAt(analysis: PositionEval | undefined, multipv: number): RawEngineL
   return analysis.lines.find((line) => line.multipv === multipv);
 }
 
-/** Convert a side-to-move score to White's point of view. */
-function lineCpWhite(line: RawEngineLine, fen: string): number {
+/**
+ * Convert a side-to-move engine score to White's point of view. The sign of a
+ * mate score matters: positive means the side to move mates, negative means it
+ * is being mated.
+ */
+export function lineCpWhite(line: RawEngineLine, fen: string): number {
   const sign = turnOf(fen) === 'white' ? 1 : -1;
-  if (line.mate !== null) return sign * MATE_CP;
+  if (line.mate !== null) return sign * (line.mate > 0 ? MATE_CP : -MATE_CP);
   return sign * (line.cp ?? 0);
 }
 

@@ -54,7 +54,12 @@ const OPENINGS: OpeningsRoutes = {
   retry: () => {},
   catalog: () => [
     { eco: 'C60', name: 'Ruy Lopez', moves: ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5'] },
-    { eco: 'B10', name: 'Caro-Kann Defense', moves: ['e4', 'c6'] }
+    { eco: 'B10', name: 'Caro-Kann Defense', moves: ['e4', 'c6'] },
+    {
+      eco: 'C50',
+      name: 'Italian Game: Rousseau Gambit',
+      moves: ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'f5']
+    }
   ]
 };
 
@@ -435,6 +440,15 @@ describe('course MCP endpoint', () => {
         arguments: { opening: 'Caro-Kann Defense', side: 'white', name: 'Coach' }
       });
       expect(textOf(explicit)).toContain('Learner plays white.');
+
+      // A Black gambit inside a White family: the Rousseau Gambit is an Italian
+      // Game line, but the learner answers 1.e4 with 3...f5.
+      const rousseau = await harness.course.callTool({
+        name: 'create_course',
+        arguments: { opening: 'Rousseau Gambit', name: 'Coach' }
+      });
+      expect(textOf(rousseau)).toContain('Learner plays black.');
+      expect(harness.courses.get(courseIdFrom(textOf(rousseau))).side).toBe('black');
     } finally {
       await harness.close();
     }

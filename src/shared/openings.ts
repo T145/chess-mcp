@@ -92,6 +92,38 @@ const BLACK_GAMBIT_FAMILIES: ReadonlySet<string> = new Set([
   'latvian gambit accepted'
 ]);
 
+/**
+ * Black's gambits that live inside a White opening family, so the family
+ * keywords below cannot see them: the Rousseau Gambit is an "Italian Game"
+ * line, but Black offers the pawn with 3...f5. Keys are folded
+ * `<family>: <line>` prefixes, so a deeper variation ("…, Main Line") inherits
+ * the side.
+ */
+const BLACK_GAMBIT_LINES: readonly string[] = [
+  "bishop's opening: anderssen gambit",
+  "bishop's opening: calabrese countergambit",
+  "bishop's opening: horwitz gambit",
+  "bishop's opening: khan gambit",
+  "bishop's opening: lewis countergambit",
+  "bishop's opening: thorold gambit",
+  // The dataset spells this "Blackburne-Kostić"; folding drops the accent.
+  'italian game: blackburne-kostic gambit',
+  'italian game: evans gambit, fontaine countergambit',
+  'italian game: evans gambit, hein countergambit',
+  'italian game: evans gambit, leonhardt countergambit',
+  'italian game: giuoco pianissimo, lucchini gambit',
+  'italian game: rousseau gambit',
+  'ponziani opening: ponziani countergambit',
+  'ruy lopez: brentano gambit',
+  'ruy lopez: central countergambit',
+  'ruy lopez: classical variation, cordel gambit',
+  'ruy lopez: classical variation, konikowski gambit',
+  'ruy lopez: fianchetto defense, kevitz gambit',
+  'ruy lopez: spanish countergambit',
+  'vienna game: philidor countergambit',
+  'vienna game: zhuravlev countergambit'
+];
+
 /** White families whose names contain none of the keywords below. */
 const WHITE_FAMILIES: ReadonlySet<string> = new Set([
   'ruy lopez',
@@ -99,14 +131,24 @@ const WHITE_FAMILIES: ReadonlySet<string> = new Set([
   'lasker simul special'
 ]);
 
+/** Lowercase without accents or repeated whitespace, for name matching. */
+function foldName(name: string): string {
+  return name
+    .normalize('NFD')
+    .replaceAll(/[\u0300-\u036F]/ug, '')
+    .toLowerCase()
+    .replaceAll(/\s+/gu, ' ')
+    .trim();
+}
+
 function openingFamily(name: string): string {
-  return (
-    name
-      .split(':')[0]
-      ?.trim()
-      .normalize('NFD')
-      .replaceAll(/[\u0300-\u036F]/ug, '')
-      .toLowerCase() ?? ''
+  return foldName(name.split(':')[0] ?? '');
+}
+
+/** True for a named Black gambit that hides inside a White family. */
+function isBlackGambitLine(foldedName: string): boolean {
+  return BLACK_GAMBIT_LINES.some(
+    (line) => foldedName === line || foldedName.startsWith(`${line},`)
   );
 }
 
@@ -116,10 +158,14 @@ function openingFamily(name: string): string {
  * The dataset only names lines, so the side is inferred from the family name
  * (the text before the first colon). Looking at the family rather than the
  * whole line matters: "Ruy Lopez: Morphy Defense" is a White opening even
- * though its last move is Black's. Lines with no telling name fall back to the
- * side that made the last move, which is how ECO names most defenses.
+ * though its last move is Black's. Gambits Black plays inside a White family
+ * would be lost that way, so the curated {@link BLACK_GAMBIT_LINES} list is
+ * checked first. Lines with no telling name fall back to the side that made the
+ * last move, which is how ECO names most defenses.
  */
 export function openingSide(name: string, moves: readonly string[]): CourseColor {
+  if (isBlackGambitLine(foldName(name))) return 'black';
+
   const family = openingFamily(name);
 
   // These families contain a keyword below that would otherwise mark them as

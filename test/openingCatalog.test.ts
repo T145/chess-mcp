@@ -83,6 +83,44 @@ describe('opening catalog', () => {
       'white'
     );
 
+    // Black's gambits that hide inside a White family keep their side: the
+    // Rousseau Gambit is an "Italian Game" line, but Black offers the f-pawn.
+    expect(
+      openingSide('Italian Game: Rousseau Gambit', ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'f5'])
+    ).toBe('black');
+    expect(openingSide("Bishop's Opening: Khan Gambit", ['e4', 'e5', 'Bc4', 'd5'])).toBe('black');
+    expect(
+      openingSide("Bishop's Opening: Lewis Countergambit, Walker Variation", [
+        'e4',
+        'e5',
+        'Bc4',
+        'Bc5',
+        'c3',
+        'd5',
+        'Bxd5',
+        'Nf6',
+        'd4'
+      ])
+    ).toBe('black');
+    expect(
+      openingSide('Italian Game: Blackburne-Kostić Gambit', [
+        'e4',
+        'e5',
+        'Nf3',
+        'Nc6',
+        'Bc4',
+        'Nd4'
+      ])
+    ).toBe('black');
+
+    // White's gambits inside those same families stay White's.
+    expect(
+      openingSide("Bishop's Opening: McDonnell Gambit", ['e4', 'e5', 'Bc4', 'Bc5', 'b4'])
+    ).toBe('white');
+    expect(
+      openingSide('Italian Game: Evans Gambit', ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Bc5', 'b4'])
+    ).toBe('white');
+
     // Unnamed lines fall back to the side that made the last move.
     expect(openingSide('Mystery Line', ['e4'])).toBe('white');
     expect(openingSide('Mystery Line', ['e4', 'c5'])).toBe('black');

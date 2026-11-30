@@ -404,7 +404,10 @@ The web picker and `create_course` both default `side` to the opening's main
 perspective: named defenses and Black gambits (Caro-Kann, Sicilian, Benko) are
 learned as Black, while openings such as the Ruy Lopez or Italian Game are
 learned as White. That inference looks at the family name before any variation
-colon, so "Ruy Lopez: Morphy Defense" stays a White course. Pass `side`
+colon, so "Ruy Lopez: Morphy Defense" stays a White course. Black gambits that
+live inside a White family are listed by name instead, because their family
+keyword cannot see them: the Rousseau Gambit is an "Italian Game" line, but
+Black offers the f-pawn with 3...f5, so it is learned as Black. Pass `side`
 explicitly to learn the other colour.
 
 The picker opens in **Main openings** mode, which searches only family-level

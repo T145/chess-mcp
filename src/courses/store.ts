@@ -165,6 +165,31 @@ export class CourseStore {
     return { course: next.course, quiz };
   }
 
+  /**
+   * Replace a quiz in place (same id). Courses are append-only for lessons, but a
+   * published question often needs a correction once a learner hits it.
+   */
+  updateQuiz(id: string, token: string, input: unknown): AddedQuiz {
+    const snapshot = this.authorized(id, token);
+    const quiz = normalizeQuiz(input);
+    const index = snapshot.course.quizzes.findIndex((existing) => existing.id === quiz.id);
+    if (index < 0) {
+      throw new UserError(
+        `Quiz "${quiz.id}" does not exist in this course. Use add_quiz to create it.`
+      );
+    }
+    const lessonId = quiz.lessonId;
+    if (lessonId && !snapshot.course.lessons.some((lesson) => lesson.id === lessonId)) {
+      throw new UserError(`Quiz "${quiz.id}" refers to unknown lesson "${lessonId}".`);
+    }
+
+    const quizzes = [...snapshot.course.quizzes];
+    quizzes[index] = quiz;
+    const course: Course = { ...snapshot.course, quizzes, updatedAt: Date.now() };
+    const next = this.replace(snapshot, course);
+    return { course: next.course, quiz };
+  }
+
   publish(id: string, token: string): PublicCourse {
     const snapshot = this.authorized(id, token);
     if (snapshot.course.lessons.length === 0) {
@@ -265,5 +290,15 @@ export class CourseStore {
 
 export type CourseRoutes = Pick<
   CourseStore,
-  'list' | 'get' | 'opening' | 'create' | 'addLesson' | 'addQuiz' | 'publish' | 'setHistory' | 'delete' | 'subscribe'
+  | 'list'
+  | 'get'
+  | 'opening'
+  | 'create'
+  | 'addLesson'
+  | 'addQuiz'
+  | 'updateQuiz'
+  | 'publish'
+  | 'setHistory'
+  | 'delete'
+  | 'subscribe'
 >;

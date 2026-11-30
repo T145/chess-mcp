@@ -210,7 +210,8 @@ async function main(): Promise<void> {
     openings,
     courses,
     courseProgress,
-    profiles
+    profiles,
+    engine
   });
   const server = createHttpServer((req, res) => { app(req, res); });
   const wss = attachWebSocket(server, store, {

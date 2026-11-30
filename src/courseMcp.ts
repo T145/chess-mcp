@@ -2,6 +2,7 @@ import { McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod/v4';
 
 import type { CourseRoutes } from './courses/store.js';
+import { analyzePosition, type PositionEngine } from './courses/analysis.js';
 import { resolveOpening, searchOpenings } from './courses/catalog.js';
 import { courseWarnings } from './courses/validate.js';
 import { UserError } from './errors.js';
@@ -70,7 +71,14 @@ const quizSchema = z.discriminatedUnion('kind', [
     wrongFeedback: z
       .string()
       .optional()
-      .describe('Shown after an incorrect move, for example why it fails.'),
+      .describe('Fallback shown after an incorrect move, when feedbackByMove has no entry.'),
+    feedbackByMove: z
+      .record(z.string(), z.string())
+      .optional()
+      .describe(
+        'Feedback keyed by the SAN move the learner tried. Preferred over wrongFeedback: ' +
+          'any legal move can be played, so explain the likely tries by name.'
+      ),
     lessonId: z.string().optional()
   }),
   z.object({
@@ -164,7 +172,8 @@ function requireCatalog(openings: OpeningCatalogSource | null): OpeningLine[] {
  */
 export function createCourseMcpServer(
   courses: CourseRoutes,
-  openings: OpeningCatalogSource | null = null
+  openings: OpeningCatalogSource | null = null,
+  engine: PositionEngine | null = null
 ): McpServer {
   const server = new McpServer({
     name: 'chess-mcp-courses',
@@ -227,6 +236,66 @@ export function createCourseMcpServer(
           }
         ]
       };
+    }
+  );
+
+  server.registerTool(
+    'analyze_position',
+    {
+      title: 'Analyse a position',
+      description:
+        'Course authoring only. Run Stockfish on a FEN (optionally after a SAN continuation) and ' +
+        'return the evaluation, the best move in SAN, and the principal variation. Read-only: it ' +
+        'cannot move pieces in a live game. Use it to check what a move was worth before writing ' +
+        'a step explanation, a variation comment, or quiz feedback.',
+      inputSchema: z.object({
+        fen: z.string().min(1).describe('Position to analyse, as a FEN.'),
+        moves: z
+          .array(z.string())
+          .max(20)
+          .optional()
+          .describe(
+            'Optional algebraic (SAN) moves to play from that FEN before analysing, e.g. ["Ngf6"].'
+          ),
+        depth: z
+          .number()
+          .int()
+          .min(6)
+          .max(24)
+          .optional()
+          .describe("Search depth; defaults to the server's configured depth (14)."),
+        multipv: z
+          .number()
+          .int()
+          .min(1)
+          .max(3)
+          .optional()
+          .describe('How many candidate lines to return (default 1).'),
+        wait_seconds: z
+          .number()
+          .int()
+          .min(1)
+          .max(120)
+          .optional()
+          .describe('How long to wait for Stockfish to finish installing (default 20).')
+      }),
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true }
+    },
+    async ({ fen, moves, depth, multipv, wait_seconds }) => {
+      if (!engine) {
+        throw new UserError(
+          'Stockfish is not enabled on this server, so analyze_position is unavailable. ' +
+            'Start the server with engine downloads enabled or pass --engine <path>.'
+        );
+      }
+      const text = await analyzePosition(engine, {
+        fen,
+        ...(moves === undefined ? {} : { moves }),
+        ...(depth === undefined ? {} : { depth }),
+        ...(multipv === undefined ? {} : { multipv }),
+        ...(wait_seconds === undefined ? {} : { waitSeconds: wait_seconds })
+      });
+      return { content: [{ type: 'text', text }] };
     }
   );
 
@@ -408,6 +477,38 @@ export function createCourseMcpServer(
               `Course now has ${added.course.quizzes.length} quizzes.`,
               '',
               formatCourseSummary(added.course)
+            ].join('\n')
+          }
+        ]
+      };
+    }
+  );
+
+  server.registerTool(
+    'update_quiz',
+    {
+      title: 'Update a quiz question',
+      description:
+        'Course authoring only. Replace an existing quiz item that has the same id, so a ' +
+        'published question can be repaired (for example by adding `feedbackByMove` for a ' +
+        'move a learner actually tried). Requires the author token.',
+      inputSchema: z.object({
+        course_id: COURSE_ID,
+        author_token: AUTHOR_TOKEN,
+        quiz: quizSchema
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true }
+    },
+    ({ course_id, author_token, quiz }) => {
+      const updated = courses.updateQuiz(course_id, author_token, quiz);
+      return {
+        content: [
+          {
+            type: 'text',
+            text: [
+              `Updated ${updated.quiz.kind} quiz ${updated.quiz.id}.`,
+              '',
+              formatCourseSummary(updated.course)
             ].join('\n')
           }
         ]

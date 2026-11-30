@@ -130,6 +130,42 @@ describe('CourseStore', () => {
     expect(() => store.publish(id, token)).not.toThrow();
   });
 
+  it('replaces a quiz in place and normalises per-move feedback keys', () => {
+    const store = newStore();
+    const created = store.create({
+      title: 'Fix a question',
+      side: 'white',
+      authorKind: 'llm',
+      authorName: 'Coach'
+    });
+    store.addLesson(created.course.id, created.token, introLesson());
+    store.addQuiz(created.course.id, created.token, moveQuiz());
+
+    const updated = store.updateQuiz(created.course.id, created.token, {
+      ...moveQuiz(),
+      wrongFeedback: 'Fallback for any other move.',
+      feedbackByMove: { d4: 'd4 is reasonable, but Nf3 attacks e5 and develops.' }
+    });
+    const quiz = updated.course.quizzes.find((entry) => entry.id === 'find-nf3');
+    if (!quiz || quiz.kind !== 'move') throw new Error('missing move quiz');
+    // Keys are stored as canonical SAN, not as whatever the author typed.
+    expect(quiz.feedbackByMove).toEqual({ d4: 'd4 is reasonable, but Nf3 attacks e5 and develops.' });
+    expect(updated.course.quizzes).toHaveLength(1);
+
+    expect(() =>
+      store.updateQuiz(created.course.id, created.token, {
+        ...moveQuiz(),
+        feedbackByMove: { e5: 'Illegal here.' }
+      })
+    ).toThrow(/not legal/ui);
+    expect(() =>
+      store.updateQuiz(created.course.id, created.token, { ...moveQuiz(), id: 'missing' })
+    ).toThrow(/does not exist/ui);
+    expect(() => store.updateQuiz(created.course.id, 'deadbeef', moveQuiz())).toThrow(
+      /author token/ui
+    );
+  });
+
   it('requires at least one lesson before publishing', () => {
     const store = newStore();
     const created = store.create({

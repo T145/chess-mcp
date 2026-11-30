@@ -144,8 +144,10 @@ function moveNumberPrefix(index: number, firstTurn: 'white' | 'black'): string {
   if (firstTurn === 'white') {
     return index % 2 === 0 ? `${Math.floor(index / 2) + 1}.` : '';
   }
+  // Black moved first: index 0 is "1...", then the reply is "2." and Black's
+  // next move follows it without its own number, exactly like PGN.
   if (index === 0) return '1...';
-  return index % 2 === 1 ? `${Math.floor(index / 2) + 1}.` : '';
+  return index % 2 === 1 ? `${(index + 3) / 2}.` : '';
 }
 
 /** Render SAN moves as numbered PGN-style movetext, e.g. `1. e4 e5 2. Nf3`. */

@@ -26,7 +26,7 @@ export interface GameCourseInput {
   readonly review?: ReviewSummary | null;
 }
 
-/** The engine's accuracy and error counts, plus the three costliest moves. */
+/** The engine's accuracy and error counts, plus the costliest moves and their best alternative. */
 function analysisLines(review: Readonly<ReviewSummary>): string[] {
   const errors = (color: 'white' | 'black'): string => {
     const counts = review.counts[color];
@@ -42,17 +42,24 @@ function analysisLines(review: Readonly<ReviewSummary>): string[] {
   ];
 
   const moments = review.moves
-    .filter((move) => move.quality === 'mistake' || move.quality === 'blunder')
+    .filter(
+      (move) =>
+        move.quality === 'inaccuracy' ||
+        move.quality === 'mistake' ||
+        move.quality === 'blunder'
+    )
     .toSorted((a, b) => b.cpLoss - a.cpLoss)
-    .slice(0, 3);
+    .slice(0, 5);
   if (moments.length > 0) {
     lines.push(
-      'Key moments:',
-      ...moments.map(
-        (move) =>
+      'Key moments (played move, engine best move, and what the mistake cost):',
+      ...moments.map((move) => {
+        const best = move.bestMoveSan ? `; best was ${move.bestMoveSan}` : '';
+        return (
           `- Ply ${move.ply}: ${move.color} played ${move.san} (${move.quality}, ` +
-          `lost ${(move.cpLoss / 100).toFixed(1)} pawns).`
-      )
+          `lost ${(move.cpLoss / 100).toFixed(1)} pawns${best}).`
+        );
+      })
     );
   }
 
@@ -93,8 +100,19 @@ export function courseFromGame(input: Readonly<GameCourseInput>): CreateCourseRe
     lines.push(`Opening: ${opening.name} (${opening.eco}).`);
   }
 
+  if (game.moves.length > 0) {
+    // The whole move list goes here, before the (unbounded) analysis text, so the
+    // 4,000-character cap can never cut the literal line an author must replay.
+    // The raw PGN is deliberately not copied: it carries a paragraph of notes per
+    // move, and its comments used to push the remaining moves past the cap.
+    lines.push(
+      '',
+      `Game moves (${game.moves.length} plies) — the literal line to follow in the lessons:`,
+      formatSanLine(game.moves.map((move) => move.san))
+    );
+  }
+
   if (review) lines.push('', ...analysisLines(review));
-  if (game.pgn) lines.push('', `Game PGN: ${game.pgn}`);
 
   return {
     name: authorName,

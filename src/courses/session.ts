@@ -1,4 +1,4 @@
-import { Chess, SQUARES, type PieceSymbol, type Square } from 'chess.js';
+import { Chess } from 'chess.js';
 
 import { UserError } from '../errors.js';
 import type {
@@ -8,51 +8,11 @@ import type {
   LessonStep,
   QuizItem
 } from '../shared/course.js';
-
-const SQUARE_SET = new Set<string>(SQUARES);
-
-function isSquare(value: string): value is Square {
-  return SQUARE_SET.has(value);
-}
-
-function promotionSymbol(value: string | undefined): PieceSymbol | undefined {
-  if (!value) return undefined;
-  const piece = value.toLowerCase();
-  if (piece === 'q' || piece === 'r' || piece === 'b' || piece === 'n') return piece;
-  throw new UserError(`Invalid promotion piece "${value}". Use q, r, b, or n.`);
-}
+import { parseMoveInput } from '../shared/moves.js';
 
 /** Normalize any accepted move input to canonical SAN, or throw a UserError. */
-export function parseCourseMove(chess: Readonly<Chess>, input: Readonly<CourseMoveInput>): string {
-  try {
-    if (typeof input === 'object') {
-      const { from, to } = input;
-      if (!isSquare(from) || !isSquare(to)) {
-        throw new UserError('A move object needs valid "from" and "to" squares.');
-      }
-      return chess.move({ from, to, promotion: promotionSymbol(input.promotion) }).san;
-    }
-
-    const text = input.trim();
-    if (!text) throw new UserError('Move is empty.');
-
-    const uci = /^([a-h][1-8])[\s-]?([a-h][1-8])([qrbnQRBN])?$/u.exec(text);
-    if (uci) {
-      const from = uci[1];
-      const to = uci[2];
-      if (!from || !to || !isSquare(from) || !isSquare(to)) {
-        throw new UserError('UCI move needs valid "from" and "to" squares.');
-      }
-      return chess.move({ from, to, promotion: promotionSymbol(uci[3]) }).san;
-    }
-
-    return chess.move(text.replaceAll('0', 'O')).san;
-  } catch (error) {
-    if (error instanceof UserError) throw error;
-    throw new UserError(
-      `Illegal move "${typeof input === 'string' ? input : JSON.stringify(input)}".`
-    );
-  }
+export function parseCourseMove(fen: string, input: Readonly<CourseMoveInput>): string {
+  return parseMoveInput(fen, input).san;
 }
 
 /** Replay the lesson mainline; fens[i] is the position after i moves. */
@@ -97,7 +57,7 @@ export function evaluateStep(course: Readonly<Course>, lessonId: string, ply: nu
   const fenBefore = fens[ply - 1];
   if (!fenBefore) throw new UserError(`Ply ${ply} is outside lesson "${lesson.title}".`);
 
-  const playedSan = parseCourseMove(new Chess(fenBefore), move);
+  const playedSan = parseCourseMove(fenBefore, move);
   const accepted = step.expected.includes(playedSan);
 
   return {
@@ -121,8 +81,13 @@ export interface QuizOutcome {
 /** Grade a quiz answer. Choice answers are option ids; move answers are SAN/UCI. */
 export function evaluateQuiz(quiz: Readonly<QuizItem>, answer: Readonly<CourseMoveInput>): QuizOutcome {
   if (quiz.kind === 'move') {
-    const playedSan = parseCourseMove(new Chess(quiz.fen), answer);
+    const playedSan = parseCourseMove(quiz.fen, answer);
     const correct = quiz.accepted.includes(playedSan);
+    // The learner can try any legal move, so prefer the feedback written for the
+    // move actually played over the quiz-level fallback.
+    const feedback = correct
+      ? undefined
+      : (quiz.feedbackByMove?.[playedSan] ?? quiz.wrongFeedback);
     return {
       correct,
       correctAnswer: quiz.accepted[0] ?? '',
@@ -130,9 +95,9 @@ export function evaluateQuiz(quiz: Readonly<QuizItem>, answer: Readonly<CourseMo
         ? quiz.explanation === undefined
           ? {}
           : { explanation: quiz.explanation }
-        : quiz.wrongFeedback === undefined
+        : feedback === undefined
           ? {}
-          : { feedback: quiz.wrongFeedback })
+          : { feedback })
     };
   }
 

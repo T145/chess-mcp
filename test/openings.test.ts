@@ -17,6 +17,7 @@ import {
   normalizeFen,
   parseBookText,
   serializeBook,
+  formatSanLine,
   type OpeningBook
 } from '../src/shared/openings.js';
 import type { MoveRecord, OpeningInfo } from '../src/shared/protocol.js';
@@ -273,5 +274,13 @@ describe('opening deep links', () => {
     expect(fenAfterPly(START, moves, 2)).toBe(fens[2]);
     expect(fenAfterPly(START, moves, 3)).toBeNull();
     expect(fenAfterPly(START, [{ san: 'Qh9' }], 1)).toBeNull();
+  });
+});
+
+describe('formatSanLine', () => {
+  it('numbers White-first and Black-first movetext like PGN', () => {
+    expect(formatSanLine(['e4', 'e5', 'Nf3'])).toBe('1. e4 e5 2. Nf3');
+    // Black moved first: "1..." then the reply is move 2, as in a PGN variation.
+    expect(formatSanLine(['Ngf6', 'Nf3', 'e6'], 'black')).toBe('1... Ngf6 2. Nf3 e6');
   });
 });

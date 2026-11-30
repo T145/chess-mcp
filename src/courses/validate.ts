@@ -15,6 +15,7 @@ import type {
   QuizItem
 } from '../shared/course.js';
 import { isStandardStart } from '../shared/openings.js';
+import { parseAlgebraic } from '../shared/moves.js';
 import type { Color, SeatKind } from '../shared/protocol.js';
 
 /** Hard caps: agent-authored content is untrusted, so every collection is bounded. */
@@ -25,6 +26,7 @@ const MAX_VARIATIONS = 20;
 const MAX_MOVES = 60;
 const MAX_EXPECTED = 10;
 const MAX_ACCEPTED = 10;
+const MAX_FEEDBACK_MOVES = 10;
 const MAX_OPTIONS = 8;
 const MIN_OPTIONS = 2;
 
@@ -107,19 +109,15 @@ function replayLine(startFen: string, input: unknown, label: string): ReplayedLi
   const raw = readArray(input, `${label} moves`, MAX_MOVES);
   if (raw.length === 0) throw new UserError(`${label} must contain at least one move.`);
 
-  const chess = new Chess(startFen);
   const moves: string[] = [];
-  const fens = [chess.fen()];
+  const fens = [new Chess(startFen).fen()];
 
   raw.forEach((entry, index) => {
     const san = cleanText(entry, `${label} move ${index + 1}`, MAX_SAN, true);
-    try {
-      const played = chess.move(san.replaceAll('0', 'O'));
-      moves.push(played.san);
-      fens.push(chess.fen());
-    } catch {
-      throw new UserError(`${label} move ${index + 1} ("${san}") is not legal in that position.`);
-    }
+    const currentFen = fens.at(-1) ?? startFen;
+    const played = parseAlgebraic(currentFen, san, `${label} move ${index + 1}`);
+    moves.push(played.san);
+    fens.push(played.fen);
   });
 
   return { moves, fens };
@@ -128,11 +126,7 @@ function replayLine(startFen: string, input: unknown, label: string): ReplayedLi
 /** Validate one candidate move without disturbing the caller's position. */
 function normalizeSan(fen: string, input: unknown, label: string): string {
   const san = cleanText(input, label, MAX_SAN, true);
-  try {
-    return new Chess(fen).move(san.replaceAll('0', 'O')).san;
-  } catch {
-    throw new UserError(`${label} ("${san}") is not legal in that position.`);
-  }
+  return parseAlgebraic(fen, san, label).san;
 }
 
 function normalizeOpening(input: unknown): CourseOpening | null {
@@ -302,7 +296,47 @@ function normalizeMoveQuiz(input: Readonly<Record<string, unknown>>, base: Reado
   const accepted = acceptedRaw.map((move, index) =>
     normalizeSan(fen, move, `quiz.accepted[${index}]`)
   );
-  return { ...base, kind: 'move', fen, accepted };
+  const feedbackByMove = normalizeMoveFeedback(fen, input.feedbackByMove);
+  return {
+    ...base,
+    kind: 'move',
+    fen,
+    accepted,
+    ...(feedbackByMove === undefined ? {} : { feedbackByMove })
+  };
+}
+
+/**
+ * Per-move feedback for a move quiz. Keys are moves the learner might try, so
+ * they are validated against the quiz FEN and stored as canonical SAN: the
+ * grader looks them up by the SAN it computed from the board, not by the raw
+ * string the author typed.
+ */
+function normalizeMoveFeedback(
+  fen: string,
+  input: unknown
+): Record<string, string> | undefined {
+  if (input === undefined || input === null) return undefined;
+  if (!isRecord(input)) {
+    throw new UserError('quiz.feedbackByMove must be an object keyed by a SAN move.');
+  }
+  const entries = Object.entries(input);
+  if (entries.length === 0) return undefined;
+  if (entries.length > MAX_FEEDBACK_MOVES) {
+    throw new UserError(
+      `quiz.feedbackByMove must contain at most ${MAX_FEEDBACK_MOVES} entries.`
+    );
+  }
+
+  const feedback: Record<string, string> = {};
+  for (const [move, text] of entries) {
+    const san = normalizeSan(fen, move, `quiz.feedbackByMove key "${move}"`);
+    if (san in feedback) {
+      throw new UserError(`quiz.feedbackByMove has more than one entry for ${san}.`);
+    }
+    feedback[san] = cleanText(text, `quiz.feedbackByMove["${san}"]`, MAX_TEXT, true);
+  }
+  return feedback;
 }
 
 function normalizeChoiceQuiz(input: Readonly<Record<string, unknown>>, base: Readonly<QuizBaseFields>): ChoiceQuiz {

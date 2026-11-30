@@ -81,6 +81,12 @@ export interface MoveQuiz extends QuizBase {
   readonly kind: 'move';
   readonly fen: string;
   readonly accepted: readonly string[];
+  /**
+   * Feedback for specific wrong moves, keyed by canonical SAN. A learner can try
+   * any legal move, so this takes precedence over `wrongFeedback`: the author can
+   * explain the move that was actually played instead of guessing one.
+   */
+  readonly feedbackByMove?: Readonly<Record<string, string>>;
 }
 
 export interface ChoiceQuizOption {

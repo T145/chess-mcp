@@ -88,6 +88,28 @@ describe('course session grading', () => {
     expect(wrong.hint).toBeUndefined();
   });
 
+  it('uses per-move feedback for the move the learner actually played', () => {
+    const { store, id } = seededCourse();
+    const course = store.get(id);
+    const move = course.quizzes.find((quiz) => quiz.id === 'find-nf3');
+    if (!move || move.kind !== 'move') throw new Error('missing move quiz');
+
+    const perMove = {
+      ...move,
+      feedbackByMove: { Bb5: 'Bb5 develops, but it does not fight for e5 the way Nf3 does.' }
+    };
+    expect(evaluateQuiz(perMove, 'Bb5')).toMatchObject({
+      correct: false,
+      feedback: 'Bb5 develops, but it does not fight for e5 the way Nf3 does.'
+    });
+    // The lookup is by canonical SAN, so UCI input reaches the same entry.
+    expect(evaluateQuiz(perMove, 'f1b5').feedback).toContain('does not fight for e5');
+    // Moves without their own entry keep the quiz-level fallback.
+    expect(evaluateQuiz(perMove, 'd4').feedback).toBe(
+      'That move does not develop a piece or fight for e5.'
+    );
+  });
+
   it('rejects attempts on plies without a prompt', () => {
     const { store, id } = seededCourse();
     expect(() => evaluateStep(store.get(id), 'intro', 2, 'e5')).toThrow(/no prompt/ui);

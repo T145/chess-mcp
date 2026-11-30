@@ -345,9 +345,11 @@ Courses are authored over the **separate** `/mcp/courses` endpoint:
 | --- | --- |
 | `list_openings` | Search the catalog by ECO code or name; each result shows the colour the opening is normally learned as. |
 | `get_opening_line` | Resolve an ECO/name to its SAN line and main perspective. |
+| `analyze_position` | Run Stockfish on a FEN (optionally after a SAN continuation) and return the evaluation from White's side, the best move in SAN, and the principal variation (1–3 lines, depth 6–24). Read-only; no game tools. |
 | `create_course` | Create a draft (optional opening, learner colour, title). The learner colour defaults to the opening's perspective (Black for the Caro-Kann) and can be overridden. Returns a course id and author token. |
 | `add_lesson` | Append a lesson: `startFen`, mainline `moves`, prompts per ply (`steps`), optional `variations`, optional `side`, and `history`. Every move is validated with chess.js. |
-| `add_quiz` | Append a `move` quiz (accepted SAN in a FEN) or `choice` quiz (2–8 options, one answer). Use `wrongFeedback` and per-option `feedback` to explain incorrect answers. |
+| `add_quiz` | Append a `move` quiz (accepted SAN in a FEN) or `choice` quiz (2–8 options, one answer). Use `wrongFeedback` and per-option `feedback` to explain incorrect answers; `feedbackByMove` explains the specific moves a learner may try. |
+| `update_quiz` | Replace a quiz that already exists (same id) — for example to add `feedbackByMove` after a learner reported a confusing question. |
 | `publish_course` | Mark the course ready; requires at least one lesson. |
 | `set_course_history` | Replace the course-level historical context shown in the History tab. |
 | `get_course` / `list_courses` | Read the summary and full JSON. |
@@ -357,13 +359,46 @@ Authoring loop for an agent:
 
 ```text
 Use the chess course MCP server at http://127.0.0.1:6464/mcp/courses.
-list_openings(query="Najdorf"), then create_course(opening="...").
-Add 1–3 lessons with add_lesson, each with a mainline, a few prompted steps,
-optional variations, lesson.history, and an optional per-lesson side. Add move
-and choice quizzes with add_quiz; use `wrongFeedback` and per-option `feedback`
-to explain wrong answers. Set course history with set_course_history, call
-validate_course, then publish_course with the author token.
+Read the course context first: it lists the complete game line and, per key
+moment, the move played, what it cost, and the engine best move. The point of a
+game-seeded course is to learn what should have been played, so replay that
+literal line in the lesson mainlines (every ply, mistakes included) and branch
+variations from the positions the game actually reached — played move, engine
+best, or a named theory line — with a comment saying who gains what.
+Then teach the opening itself: list_openings/get_opening_line and add the catalog
+main line plus the sidelines the game never tested. Use analyze_position to check
+a claim before you write it (what a move was worth, what the best move was, how a
+branch evaluates) instead of asserting an evaluation from memory. Use
+lesson.history and set_course_history, and set lesson.side or variation.side when
+a line is best studied from the other colour. A mid-game lesson may start from a
+game FEN; validate_course reports that as a custom position, which is expected.
+Add move and choice quizzes with add_quiz: accept every move you would mark
+correct, and explain plausible-but-inferior tries in `feedbackByMove` (SAN ->
+text) instead of a `wrongFeedback` that guesses the learner's move. Give each
+wrong choice option its own `feedback`. Call validate_course, then publish_course
+with the author token. update_quiz repairs a published question in place.
 ```
+
+A course created from a finished game stores the complete SAN move list in its
+description (not the annotated PGN, whose per-move notes used to push the last
+plies past the 4,000-character cap). The key moments list the engine's best move
+alongside the one played, so the author can branch at the real decision points
+rather than guessing where the game went wrong.
+
+### Algebraic notation
+
+Every move an author writes is parsed as **SAN** and stored in canonical SAN:
+lesson `moves`, variation moves, step `expected` moves, quiz `accepted` moves,
+and `feedbackByMove` keys. Castling may be written `0-0`/`0-0-0`, and annotation
+marks (`e4!`, `Nf3?!`) are dropped; chess.js supplies the check/mate suffix, so a
+move that gives check is stored as `Qb3+` and mate as `Rxc1#`. Coordinate input
+(`e2e4`) is rejected on authoring calls with a pointer to SAN, since the stored
+course text has to read as algebraic notation.
+
+Learners and live play are the deliberate exception: step attempts, quiz
+answers, and `make_move` accept SAN, UCI, or a `from`/`to` object, and every
+result is graded and stored in SAN. Game PGN, reviews, move lists, and
+`analyze_position` output are all SAN as well.
 
 The web picker and `create_course` both default `side` to the opening's main
 perspective: named defenses and Black gambits (Caro-Kann, Sicilian, Benko) are
@@ -814,7 +849,7 @@ The repository ships with:
   persistence/tokens, step/quiz grading, progress persistence, REST attempts and
   quiz answers with live `course-progress` broadcasts, and disjoint `tools/list`
   results for `/mcp` vs `/mcp/courses`.
-- **197/197 Vitest tests pass.**
+- **208/208 Vitest tests pass.**
 
 The server was also smoke-tested over the wire with the official MCP client
 (`tools/list`, `create_game`, `join_game`, UCI moves, `get_game`) and the UI was

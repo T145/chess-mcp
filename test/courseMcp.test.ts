@@ -5,11 +5,47 @@ import type { AddressInfo } from 'node:net';
 import { describe, expect, it } from 'vitest';
 
 import { createApp, type OpeningsRoutes } from '../src/server/app.js';
+import type { PositionEngine } from '../src/courses/analysis.js';
 import { CourseStore } from '../src/courses/store.js';
 import { GameStore } from '../src/store.js';
 import { textOf } from './mcpResult.js';
 
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+const AFTER_NG5 = 'r1bqkbnr/pp1npppp/2p5/6N1/3P4/8/PPP2PPP/R1BQKBNR b KQkq - 2 5';
+
+/** Deterministic engine: -0.39 (side to move) is +0.39 for White. */
+const FAKE_ENGINE: PositionEngine = {
+  status: () => ({
+    phase: 'available',
+    name: 'Fakefish',
+    version: '1.0.0',
+    path: '/fake/fish',
+    managed: false,
+    depth: 14,
+    download: null,
+    error: null
+  }),
+  waitForEngine: () =>
+    Promise.resolve({
+      engineName: 'Fakefish',
+      analyze: (_fen, options) =>
+        Promise.resolve({
+          bestMoveUci: 'g8f6',
+          lines: [
+            {
+              multipv: 1,
+              cp: -39,
+              mate: null,
+              pv: ['g8f6', 'g1f3', 'e7e6'],
+              depth: options.depth,
+              bound: false
+            }
+          ],
+          depth: options.depth
+        }),
+      dispose: () => Promise.resolve()
+    })
+};
 
 const OPENINGS: OpeningsRoutes = {
   statusInfo: () => ({ phase: 'ready', positions: 1, source: null, error: null }),
@@ -66,11 +102,12 @@ async function connect(base: string, path: string): Promise<Client> {
   return client;
 }
 
-async function setup(): Promise<Harness> {
+async function setup(engine: PositionEngine | null = FAKE_ENGINE): Promise<Harness> {
   const courses = new CourseStore();
   const { app, mcpHandler, courseMcpHandler } = createApp(new GameStore(), {
     courses,
-    openings: OPENINGS
+    openings: OPENINGS,
+    engine
   });
   const server = createServer((req, res) => { app(req, res); });
   await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve); });
@@ -112,10 +149,124 @@ describe('course MCP endpoint', () => {
       expect(courseTools).toContain('create_course');
       expect(courseTools).toContain('add_lesson');
       expect(courseTools).toContain('add_quiz');
+      expect(courseTools).toContain('update_quiz');
+      expect(courseTools).toContain('analyze_position');
       expect(courseTools).toContain('set_course_history');
       expect(courseTools).not.toContain('make_move');
       expect(courseTools).not.toContain('wait_for_move');
       expect(courseTools).not.toContain('join_game');
+      expect(gameTools).not.toContain('analyze_position');
+    } finally {
+      await harness.close();
+    }
+  });
+
+  it('analyses a position read-only and reports SAN', async () => {
+    const harness = await setup();
+    try {
+      const analysed = await harness.course.callTool({
+        name: 'analyze_position',
+        arguments: { fen: AFTER_NG5, depth: 16 }
+      });
+      const text = textOf(analysed);
+      expect(analysed.isError).toBeFalsy();
+      expect(text).toContain('Turn: Black to move');
+      expect(text).toContain('Evaluation: +0.39 for White');
+      expect(text).toContain('Best move: Ngf6 (g8f6)');
+      expect(text).toContain('Line: 1... Ngf6 2. N1f3 e6');
+
+      // A SAN continuation is applied before the search.
+      const continued = await harness.course.callTool({
+        name: 'analyze_position',
+        arguments: { fen: AFTER_NG5, moves: ['Ngf6'] }
+      });
+      expect(continued.isError).toBeFalsy();
+
+      const coordinate = await harness.course.callTool({
+        name: 'analyze_position',
+        arguments: { fen: AFTER_NG5, moves: ['g8f6'] }
+      });
+      expect(coordinate.isError).toBe(true);
+      expect(textOf(coordinate)).toMatch(/algebraic/ui);
+
+      const badFen = await harness.course.callTool({
+        name: 'analyze_position',
+        arguments: { fen: 'not-a-fen' }
+      });
+      expect(badFen.isError).toBe(true);
+      expect(textOf(badFen)).toMatch(/valid FEN/ui);
+    } finally {
+      await harness.close();
+    }
+  });
+
+  it('reports when no engine is configured', async () => {
+    const harness = await setup(null);
+    try {
+      const analysed = await harness.course.callTool({
+        name: 'analyze_position',
+        arguments: { fen: AFTER_NG5 }
+      });
+      expect(analysed.isError).toBe(true);
+      expect(textOf(analysed)).toMatch(/not enabled/ui);
+    } finally {
+      await harness.close();
+    }
+  });
+
+  it('enforces algebraic notation on authored moves', async () => {
+    const harness = await setup();
+    try {
+      const created = await harness.course.callTool({
+        name: 'create_course',
+        arguments: { side: 'white', name: 'Coach' }
+      });
+      const courseId = courseIdFrom(textOf(created));
+      const token = tokenFrom(textOf(created));
+
+      const coordinateLesson = await harness.course.callTool({
+        name: 'add_lesson',
+        arguments: {
+          course_id: courseId,
+          author_token: token,
+          lesson: { ...lessonInput('coordinate'), moves: ['e2e4', 'e7e5'] }
+        }
+      });
+      expect(coordinateLesson.isError).toBe(true);
+      expect(textOf(coordinateLesson)).toMatch(/algebraic/ui);
+
+      const coordinateQuiz = await harness.course.callTool({
+        name: 'add_quiz',
+        arguments: {
+          course_id: courseId,
+          author_token: token,
+          quiz: {
+            kind: 'move',
+            id: 'coordinate-quiz',
+            prompt: 'Play the king pawn.',
+            fen: START,
+            accepted: ['e2e4'],
+            explanation: 'e4 claims the centre.'
+          }
+        }
+      });
+      expect(coordinateQuiz.isError).toBe(true);
+      expect(textOf(coordinateQuiz)).toMatch(/algebraic/ui);
+
+      // Annotation marks are not part of SAN: they are dropped, and the stored
+      // line is the canonical movetext.
+      const annotated = await harness.course.callTool({
+        name: 'add_lesson',
+        arguments: {
+          course_id: courseId,
+          author_token: token,
+          lesson: { ...lessonInput('normalised'), moves: ['e4!', 'e5?!', 'Nf3'] }
+        }
+      });
+      expect(annotated.isError).toBeFalsy();
+      expect(
+        harness.courses.get(courseId).lessons.find((lesson) => lesson.id === 'normalised')?.moves
+      ).toEqual(['e4', 'e5', 'Nf3']);
     } finally {
       await harness.close();
     }
@@ -188,6 +339,45 @@ describe('course MCP endpoint', () => {
         }
       });
       expect(quiz.isError).toBeFalsy();
+
+      const updatedQuiz = await harness.course.callTool({
+        name: 'add_quiz',
+        arguments: {
+          course_id: courseId,
+          author_token: token,
+          quiz: {
+            kind: 'move',
+            id: 'knight-or-bishop',
+            prompt: 'White to move: which piece develops with a threat?',
+            fen: 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2',
+            accepted: ['Nf3'],
+            explanation: 'Nf3 attacks e5.',
+            feedbackByMove: { Bb5: 'Bb5 needs a target first; Nf3 hits e5 immediately.' },
+            lessonId: 'intro'
+          }
+        }
+      });
+      expect(textOf(updatedQuiz)).toContain('Added move quiz knight-or-bishop.');
+
+      const revisedQuiz = await harness.course.callTool({
+        name: 'update_quiz',
+        arguments: {
+          course_id: courseId,
+          author_token: token,
+          quiz: {
+            kind: 'move',
+            id: 'knight-or-bishop',
+            prompt: 'White to move: which piece develops with a threat?',
+            fen: 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2',
+            accepted: ['Nf3'],
+            explanation: 'Nf3 attacks e5 and frees the bishop.',
+            wrongFeedback: 'Look for the move that attacks e5.',
+            feedbackByMove: { Bb5: 'Bb5 needs a target first; Nf3 hits e5 immediately.' }
+          }
+        }
+      });
+      expect(textOf(revisedQuiz)).toContain('Updated move quiz knight-or-bishop.');
+      expect(harness.courses.get(courseId).quizzes).toHaveLength(2);
 
       const validation = await harness.course.callTool({
         name: 'validate_course',

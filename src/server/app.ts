@@ -7,6 +7,7 @@ import type { Express, NextFunction, Request, Response } from 'express';
 import * as z from 'zod/v4';
 
 import { createCourseMcpServer } from '../courseMcp.js';
+import type { PositionEngine } from '../courses/analysis.js';
 import type { ProgressRoutes } from '../courses/progress.js';
 import { evaluateQuiz, evaluateStep } from '../courses/session.js';
 import type { CourseRoutes } from '../courses/store.js';
@@ -262,6 +263,8 @@ export interface AppOptions {
   readonly courses?: CourseRoutes | null;
   readonly courseProgress?: ProgressRoutes | null;
   readonly profiles?: ProfileRoutes | null;
+  /** Engine used by the course endpoint's read-only analyze_position tool. */
+  readonly engine?: PositionEngine | null;
 }
 
 /** The subset of OpeningService the HTTP API needs (easy to fake in tests). */
@@ -327,7 +330,7 @@ export function createApp(store: Readonly<GameStore>, options: AppOptions = {}):
     ? { catalog: () => options.openings?.catalog?.() ?? null }
     : null;
   const courseMcpHandler = courses
-    ? createMcpHandler(() => createCourseMcpServer(courses, catalogSource))
+    ? createMcpHandler(() => createCourseMcpServer(courses, catalogSource, options.engine ?? null))
     : null;
   const courseNodeHandler = courseMcpHandler ? toNodeHandler(courseMcpHandler) : null;
 

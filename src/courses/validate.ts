@@ -16,7 +16,7 @@ import type {
 } from '../shared/course.js';
 import { isStandardStart } from '../shared/openings.js';
 import { parseAlgebraic } from '../shared/moves.js';
-import type { Color, SeatKind } from '../shared/protocol.js';
+import type { Color } from '../shared/protocol.js';
 
 /** Hard caps: agent-authored content is untrusted, so every collection is bounded. */
 const MAX_LESSONS = 50;
@@ -376,7 +376,8 @@ function readColor(value: unknown): Color {
   return value;
 }
 
-function readSeatKind(value: unknown): SeatKind {
+/** Course authors are people, models, or nobody ("open"); never a game bot. */
+function readSeatKind(value: unknown): 'human' | 'llm' | 'open' {
   if (value !== 'human' && value !== 'llm' && value !== 'open') {
     throw new UserError('course.author.kind must be "human", "llm", or "open".');
   }

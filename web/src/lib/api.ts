@@ -11,6 +11,7 @@ import type {
   StepAttemptResult
 } from '../../../src/shared/course';
 import type {
+  BotSeatRequest,
   Color,
   CreateGameColor,
   CreateGameResponse,
@@ -115,6 +116,7 @@ export const api = {
     color: CreateGameColor;
     timeControl?: string | null;
     profileToken?: string | null;
+    bot?: BotSeatRequest | null;
   }>): Promise<CreateGameResponse> {
     return request('/api/games', { method: 'POST', body: JSON.stringify(body) });
   },

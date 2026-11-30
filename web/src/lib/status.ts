@@ -31,6 +31,7 @@ export function seatLabel(seat: PublicSeat): string {
 }
 
 export function seatKindLabel(seat: PublicSeat): string {
+  if (seat.kind === 'bot') return 'Bot';
   if (seat.kind === 'llm') return 'LLM';
   if (seat.kind === 'human') return 'Human';
   return 'Open';

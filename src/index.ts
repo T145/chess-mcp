@@ -8,6 +8,8 @@ import type { ViteDevServer } from 'vite';
 
 import { CourseStore } from './courses/store.js';
 import { ProgressStore } from './courses/progress.js';
+import { BotDriver } from './bots/driver.js';
+import { isPresetInstalled } from './bots/cache.js';
 import { EngineManager } from './engine/manager.js';
 import { openInBrowser } from './openBrowser.js';
 import { OpeningService } from './openings/service.js';
@@ -15,6 +17,7 @@ import { ProfileStore } from './profiles/store.js';
 import { ReviewService } from './review/service.js';
 import { createApp } from './server/app.js';
 import { attachWebSocket, closeWebSocketServer } from './server/ws.js';
+import { findBotPreset } from './shared/bots.js';
 import { serveStdioMcp } from './stdio.js';
 import { resolveDataDir } from './storage.js';
 import { GameStore } from './store.js';
@@ -31,6 +34,8 @@ interface CliOptions {
   engineDownload: boolean;
   /** Serve the separate course-authoring MCP endpoint and course storage. */
   courses: boolean;
+  /** Seat bots in games and let them answer moves. */
+  bots: boolean;
   /** Also serve the game MCP tools over stdin/stdout, for npx-style clients. */
   stdio: boolean;
   /** Open the lobby in the default browser; null means "on in stdio mode". */
@@ -49,6 +54,7 @@ function usage(): string {
     '  --engine-depth <n>  Analysis depth per position (default: 14)',
     '  --no-engine-download  Never download Stockfish, piece themes, or opening data automatically',
     '  --no-courses     Disable the course-authoring endpoint and course storage',
+    '  --no-bots        Do not seat bots or answer their moves',
     '  --stdio          Also serve the game MCP tools on stdin/stdout (logs move to stderr)',
     '  --open           Open the lobby in your browser on start (default with --stdio)',
     '  --no-open        Never open a browser',
@@ -82,6 +88,7 @@ function parseArgs(argv: readonly string[]): CliOptions {
     engineDepth: Number.isInteger(envDepth) ? envDepth : 14,
     engineDownload: process.env.CHESS_MCP_NO_ENGINE_DOWNLOAD !== '1',
     courses: process.env.CHESS_MCP_NO_COURSES !== '1',
+    bots: process.env.CHESS_MCP_NO_BOTS !== '1',
     stdio: process.env.CHESS_MCP_STDIO === '1',
     open: envOpen === '1' ? true : envOpen === '0' ? false : null,
     help: false
@@ -130,6 +137,8 @@ function parseArgs(argv: readonly string[]): CliOptions {
       options.engineDownload = false;
     } else if (arg === '--no-courses') {
       options.courses = false;
+    } else if (arg === '--no-bots') {
+      options.bots = false;
     } else if (arg === '--stdio') {
       options.stdio = true;
     } else if (arg === '--stdio=true') {
@@ -204,6 +213,15 @@ async function main(): Promise<void> {
     openings,
     log
   });
+  const bots = options.bots
+    ? new BotDriver({
+        store,
+        dataDir: options.dataDir,
+        log
+      })
+    : null;
+  bots?.start();
+
   const { app, mcpHandler, courseMcpHandler } = createApp(store, {
     review,
     themes,
@@ -211,7 +229,17 @@ async function main(): Promise<void> {
     courses,
     courseProgress,
     profiles,
-    engine
+    engine,
+    ...(bots
+      ? {
+          bots: {
+            installed: (presetId: string) => {
+              const preset = findBotPreset(presetId);
+              return preset ? isPresetInstalled(preset, options.dataDir) : false;
+            }
+          }
+        }
+      : {})
   });
   const server = createHttpServer((req, res) => { app(req, res); });
   const wss = attachWebSocket(server, store, {
@@ -313,6 +341,7 @@ async function main(): Promise<void> {
       await closeWebSocketServer(wss);
       await mcpHandler.close();
       if (courseMcpHandler) await courseMcpHandler.close();
+      await bots?.dispose();
       review.dispose();
       await engine.dispose();
       courseProgress?.dispose();

@@ -59,6 +59,16 @@ export interface SwappedSeats {
   seat: Color;
 }
 
+/** Everything the store needs to seat a bot in an open seat. */
+export interface FillBotSeatOptions {
+  readonly presetId: string;
+  readonly rating: number;
+  /** Per-game seed for the bot's choices. */
+  readonly seed: number;
+  /** Display name for the seat, e.g. "Maia-3 1600". */
+  readonly name: string;
+}
+
 export type StoreEvent =
   | { type: 'game'; game: PublicGame }
   | { type: 'deleted'; id: string };
@@ -224,6 +234,45 @@ export class GameStore {
     game.startClock();
     this.publish(game);
     return { game: this.publicGame(game), seat, token };
+  }
+
+  /** Everything the store needs to seat a bot in an open seat. */
+  fillBotSeat(id: string, seat: Color, bot: Readonly<FillBotSeatOptions>): PublicGame {
+    const game = this.get(id);
+    const target = game.seats[seat];
+    if (target.kind !== 'open') {
+      throw new UserError(`The ${seat} seat is already claimed by ${target.name}.`);
+    }
+
+    game.seats[seat] = {
+      kind: 'bot',
+      name: cleanName(bot.name),
+      bot: { presetId: bot.presetId, rating: bot.rating, seed: bot.seed }
+    };
+    game.syncPgnHeaders();
+    // Both seats are filled now, so the clock can start.
+    game.startClock();
+    this.publish(game);
+    return this.publicGame(game);
+  }
+
+  /**
+   * A bot seat moves without a token: the seat kind is the credential. This is a
+   * store method only — no REST route or MCP tool exposes it — so a client can
+   * never move for a bot seat by pretending to be one.
+   */
+  moveAsBot(id: string, seat: Color, move: Readonly<MoveInput>, note?: string): PublicGame {
+    const game = this.get(id);
+    if (game.seats[seat].kind !== 'bot') {
+      throw new UserError(`The ${seat} seat is not a bot seat.`);
+    }
+    if (seat !== game.turn) {
+      throw new UserError(`It is ${game.turn}'s turn, not ${seat}'s.`);
+    }
+
+    game.applyMove(move, Date.now(), note);
+    this.publish(game);
+    return this.publicGame(game);
   }
 
   /** Games in which a profile currently holds a seat, newest activity first. */

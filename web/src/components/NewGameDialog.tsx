@@ -1,5 +1,6 @@
 import { useState, type SubmitEvent } from 'react';
 
+import { BOT_PRESETS, DEFAULT_BOT_PRESET, findBotPreset } from '../../../src/shared/bots';
 import type { CreateGameColor, TimeControlCategory } from '../../../src/shared/protocol';
 import { TIME_CONTROL_CATEGORIES, TIME_CONTROL_PRESETS } from '../../../src/shared/timeControl';
 import { api } from '../lib/api';
@@ -25,6 +26,12 @@ const CATEGORY_ICONS: Record<TimeControlCategory, string> = {
 
 const DEFAULT_TIME_CONTROL = '10+0';
 
+/** One row of the bot picker: presets plus the currently selected rating. */
+const OPPONENTS = [
+  { value: 'human', label: 'Human', hint: 'Invite a person or an MCP agent' },
+  { value: 'bot', label: 'Bot', hint: 'Plays on this machine' }
+] as const;
+
 function presetClass(active: boolean): string {
   return `rounded-lg border px-2 py-2 text-xs font-semibold transition-colors ${
     active
@@ -41,8 +48,26 @@ export function NewGameDialog({
   const [name, setName] = useState(() => account?.name ?? getPlayerName());
   const [color, setColor] = useState<CreateGameColor>('white');
   const [timeControl, setTimeControl] = useState<string | null>(DEFAULT_TIME_CONTROL);
+  const [opponent, setOpponent] = useState<'human' | 'bot'>('human');
+  const [botId, setBotId] = useState(DEFAULT_BOT_PRESET.id);
+  const [rating, setRating] = useState(DEFAULT_BOT_PRESET.defaultRating);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const botPreset = findBotPreset(botId) ?? DEFAULT_BOT_PRESET;
+  const playableColors =
+    opponent === 'bot' ? COLORS.filter((option) => option.value !== 'none') : COLORS;
+
+  const chooseOpponent = (next: 'human' | 'bot'): void => {
+    setOpponent(next);
+    // A bot needs an opposing seat, so an open board has to become a real side.
+    if (next === 'bot' && color === 'none') setColor('white');
+  };
+
+  const chooseBot = (id: string): void => {
+    setBotId(id);
+    setRating((findBotPreset(id) ?? DEFAULT_BOT_PRESET).defaultRating);
+  };
 
   const submit = async (event: SubmitEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
@@ -55,7 +80,14 @@ export function NewGameDialog({
       const created = await api.createGame({
         name: account?.name ?? trimmed,
         color,
-        timeControl
+        timeControl,
+        bot:
+          opponent === 'bot'
+            ? {
+                presetId: botPreset.id,
+                rating: botPreset.ratings.length > 0 ? rating : undefined
+              }
+            : null
       });
       if (created.seat && created.token) {
         saveIdentity(created.game.id, { seat: created.seat, token: created.token });
@@ -109,10 +141,77 @@ export function NewGameDialog({
 
         <fieldset>
           <legend className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted">
+            Opponent
+          </legend>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {OPPONENTS.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                onClick={() =>{  chooseOpponent(option.value); }}
+                className={`rounded-xl border px-3 py-2.5 text-left transition-colors ${
+                  opponent === option.value
+                    ? 'border-accent/70 bg-accent/10'
+                    : 'border-line bg-panel-2 hover:border-slate-500/60'
+                }`}
+              >
+                <span className="block text-sm font-semibold">{option.label}</span>
+                <span className="mt-0.5 block text-[11px] text-muted">{option.hint}</span>
+              </button>
+            ))}
+          </div>
+        </fieldset>
+
+        {opponent === 'bot' && (
+          <div className="space-y-2">
+            <label className="block">
+              <span className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted">
+                Bot
+              </span>
+              <select
+                className="input"
+                value={botPreset.id}
+                onChange={(event) =>{  chooseBot(event.target.value); }}
+              >
+                {BOT_PRESETS.map((entry) => (
+                  <option key={entry.id} value={entry.id}>
+                    {entry.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            {botPreset.ratings.length > 0 && (
+              <label className="block">
+                <span className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted">
+                  Relative rating
+                </span>
+                <select
+                  className="input"
+                  value={rating}
+                  onChange={(event) =>{  setRating(Number(event.target.value)); }}
+                >
+                  {botPreset.ratings.map((level) => (
+                    <option key={level} value={level}>
+                      {botPreset.name} {level}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+
+            <p className="rounded-lg border border-line bg-panel-2 px-3 py-2 text-[11px] leading-4 text-muted">
+              {botPreset.ratingNote} {botPreset.style}.
+            </p>
+          </div>
+        )}
+
+        <fieldset>
+          <legend className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted">
             Play as
           </legend>
           <div className="grid gap-2 sm:grid-cols-2">
-            {COLORS.map((option) => (
+            {playableColors.map((option) => (
               <button
                 key={option.value}
                 type="button"

@@ -1,7 +1,7 @@
 import type { CourseProgress, PublicCourse } from './course.js';
 
 export type Color = 'white' | 'black';
-export type SeatKind = 'human' | 'llm' | 'open';
+export type SeatKind = 'human' | 'llm' | 'bot' | 'open';
 export type GamePhase =
   | 'playing'
   | 'checkmate'
@@ -42,6 +42,23 @@ export interface PublicSeat {
   readonly name: string;
   /** Profile that holds this seat, when it was claimed with a profile token. */
   readonly profileId?: string;
+  /** Present when a bot holds the seat. The seed stays on the server. */
+  readonly bot?: PublicBotSeat;
+}
+
+/** The public half of a bot seat: who it is and at what relative strength. */
+export interface PublicBotSeat {
+  readonly presetId: string;
+  readonly rating: number;
+}
+
+/**
+ * The private half of a bot seat, stored with the game. `seed` makes the bot's
+ * choices reproducible per game: the same seed and position produce the same
+ * move, while a fresh seat plays a fresh game.
+ */
+export interface BotSeatInfo extends PublicBotSeat {
+  readonly seed: number;
 }
 
 /**
@@ -315,6 +332,19 @@ export interface CreateGameRequest {
   readonly timeControl?: string | null;
   /** Profile token; when valid, its name and id are attached to the seat. */
   readonly profileToken?: string | null;
+  /** Seat a bot in the game when the game is created. */
+  readonly bot?: BotSeatRequest | null;
+}
+
+/** Ask the server to seat a bot, optionally with a rating, seed, and side. */
+export interface BotSeatRequest {
+  readonly presetId: string;
+  /** Relative rating; must be one of the preset's levels when it has a ladder. */
+  readonly rating?: number;
+  /** Fixed seed for reproducible play; a random seed is generated otherwise. */
+  readonly seed?: number;
+  /** Side for the bot; defaults to the side the human did not take. */
+  readonly seat?: Color;
 }
 
 export interface JoinSeatRequest {

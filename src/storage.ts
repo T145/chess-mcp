@@ -1,10 +1,10 @@
-import { homedir as osHomedir } from 'node:os';
 import path from 'node:path';
 
 import { openDatabase, type SqliteDatabase } from './database.js';
 import type { GameSnapshot, SeatState } from './game.js';
 import { MOVE_QUALITIES } from './shared/protocol.js';
 import type {
+  BotSeatInfo,
   Color,
   GameClock,
   GamePhase,
@@ -19,43 +19,13 @@ import type {
   TimeControlCategory
 } from './shared/protocol.js';
 
+// Re-exported so existing callers keep importing it from storage, while tools
+// that only need the path can import the dependency-free module directly.
+export { resolveDataDir } from './shared/paths.js';
+export type { DataDirOptions } from './shared/paths.js';
+
 const SNAPSHOT_VERSION = 1;
 const SAFE_ID = /^[\w-]{1,64}$/u;
-
-export interface DataDirOptions {
-  readonly platform?: NodeJS.Platform;
-  readonly homedir?: string;
-  readonly env?: Readonly<Record<string, string | undefined>>;
-}
-
-/**
- * Pick the OS-appropriate place for saved games:
- * - Windows: %USERPROFILE%\Saved Games\chess-mcp
- * - macOS:   ~/Library/Application Support/chess-mcp
- * - Linux:   $XDG_DATA_HOME/chess-mcp (default ~/.local/share/chess-mcp)
- *
- * Set CHESS_MCP_DATA_DIR to override the location on any platform.
- */
-export function resolveDataDir(options: DataDirOptions = {}): string {
-  const platform = options.platform ?? process.platform;
-  const home = options.homedir ?? osHomedir();
-  const env = options.env ?? process.env;
-
-  const override = env.CHESS_MCP_DATA_DIR?.trim();
-  if (override) return path.resolve(override);
-
-  if (platform === 'win32') {
-    return path.join(home, 'Saved Games', 'chess-mcp');
-  }
-
-  if (platform === 'darwin') {
-    return path.join(home, 'Library', 'Application Support', 'chess-mcp');
-  }
-
-  const xdgDataHome = env.XDG_DATA_HOME?.trim();
-  const base = xdgDataHome ? path.resolve(xdgDataHome) : path.join(home, '.local', 'share');
-  return path.join(base, 'chess-mcp');
-}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -66,7 +36,7 @@ function isColor(value: unknown): value is Color {
 }
 
 function isSeatKind(value: unknown): value is SeatKind {
-  return value === 'human' || value === 'llm' || value === 'open';
+  return value === 'human' || value === 'llm' || value === 'bot' || value === 'open';
 }
 
 function isPhase(value: unknown): value is GamePhase {
@@ -117,19 +87,34 @@ function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
 }
 
+/** Validate the private bot half of a seat; null when it is malformed. */
+function parseBotSeat(value: unknown): BotSeatInfo | null {
+  if (!isRecord(value)) return null;
+  const { presetId, rating, seed } = value;
+  if (typeof presetId !== 'string' || presetId.length === 0 || presetId.length > 40) return null;
+  if (!isFiniteNumber(rating) || rating < 0) return null;
+  if (!isFiniteNumber(seed) || !Number.isInteger(seed) || seed < 0) return null;
+  return { presetId, rating, seed };
+}
+
 function parseSeat(value: unknown): SeatState | null {
   if (!isRecord(value)) return null;
-  const { kind, name, tokenHash, profileId } = value;
+  const { kind, name, tokenHash, profileId, bot } = value;
   if (!isSeatKind(kind) || typeof name !== 'string') return null;
   if (tokenHash !== undefined && typeof tokenHash !== 'string') return null;
   if (profileId !== undefined && (typeof profileId !== 'string' || !SAFE_ID.test(profileId))) {
     return null;
   }
+
+  const parsedBot = bot === undefined ? null : parseBotSeat(bot);
+  if (bot !== undefined && parsedBot === null) return null;
+
   return {
     kind,
     name,
     ...(typeof tokenHash === 'string' ? { tokenHash } : {}),
-    ...(typeof profileId === 'string' ? { profileId } : {})
+    ...(typeof profileId === 'string' ? { profileId } : {}),
+    ...(parsedBot ? { bot: parsedBot } : {})
   };
 }
 

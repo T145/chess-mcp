@@ -2,6 +2,7 @@
 allowBuilds:
   better-sqlite3: true
   esbuild: true
+  onnxruntime-node: false
 minimumReleaseAgeExclude:
   - vite@8.4.0
   - '@oxlint-tsgolint/darwin-arm64@7.0.2009'

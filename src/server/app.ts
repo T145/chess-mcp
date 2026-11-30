@@ -16,6 +16,14 @@ import { AuthError } from '../authError.js';
 import { createMcpServer } from '../mcp.js';
 import type { ProfileRoutes } from '../profiles/store.js';
 import type { ReviewRoutes } from '../review/service.js';
+import { newBotSeed } from '../bots/random.js';
+import {
+  BOT_PRESETS,
+  botDisplayName,
+  findBotPreset,
+  resolveBotRating,
+  type BotPreset
+} from '../shared/bots.js';
 import type {
   CourseMoveInput,
   CreateCourseRequest,
@@ -54,7 +62,15 @@ const createGameSchema = z.object({
   name: z.string().min(1).max(40),
   color: z.enum(['white', 'black', 'random', 'none']),
   timeControl: z.string().min(1).max(20).nullish(),
-  profileToken: z.string().min(1).nullish()
+  profileToken: z.string().min(1).nullish(),
+  bot: z
+    .object({
+      presetId: z.string().min(1).max(40),
+      rating: z.number().int().min(0).max(5000).optional(),
+      seed: z.number().int().min(0).max(2 ** 31 - 1).optional(),
+      seat: z.enum(['white', 'black']).optional()
+    })
+    .nullish()
 }) satisfies z.ZodType<CreateGameRequest>;
 
 /** Resolve a preset id from a request into a clock config (or null = untimed). */
@@ -65,6 +81,13 @@ function parseTimeControl(id: string | null | undefined): ReturnType<typeof toCl
     throw new UserError(`Unknown time control "${id}". Use one of: ${timeControlIds()}.`);
   }
   return toClockConfig(preset);
+}
+
+/** The side opposite a claimed seat, or null for a game with no seat. */
+function oppositeSeat(seat: Color | null): Color | null {
+  if (seat === 'white') return 'black';
+  if (seat === 'black') return 'white';
+  return null;
 }
 
 const joinSeatSchema = z.object({
@@ -265,6 +288,13 @@ export interface AppOptions {
   readonly profiles?: ProfileRoutes | null;
   /** Engine used by the course endpoint's read-only analyze_position tool. */
   readonly engine?: PositionEngine | null;
+  /** Answers whether a bot preset's engine is installed on this machine. */
+  readonly bots?: BotsRoutes | null;
+}
+
+/** The slice of the bot cache the HTTP API needs (easy to fake in tests). */
+export interface BotsRoutes {
+  installed(presetId: string): boolean;
 }
 
 /** The subset of OpeningService the HTTP API needs (easy to fake in tests). */
@@ -437,6 +467,22 @@ export function createApp(store: Readonly<GameStore>, options: AppOptions = {}):
     res.json({ games: store.list() });
   });
 
+  app.get('/api/bots', (_req, res) => {
+    res.json({
+      bots: BOT_PRESETS.map((preset) => ({
+        id: preset.id,
+        name: preset.name,
+        style: preset.style,
+        ratingNote: preset.ratingNote,
+        license: preset.license,
+        source: preset.source,
+        ratings: preset.ratings,
+        defaultRating: preset.defaultRating,
+        installed: options.bots?.installed(preset.id) ?? false
+      }))
+    });
+  });
+
   app.get('/api/games/:id', (req, res) => {
     res.json({ game: store.getPublic(req.params.id) });
   });
@@ -448,6 +494,40 @@ export function createApp(store: Readonly<GameStore>, options: AppOptions = {}):
     const timeControl = parseTimeControl(body.timeControl);
     const profile =
       profileFromToken(profiles, body.profileToken) ?? sessionProfile(profiles, req);
+
+    // Validate the bot request before anything is created: a rejected seat must
+    // not leave an empty game behind.
+    let botSeat: { preset: BotPreset; rating: number; seat: Color } | null = null;
+    if (body.bot) {
+      if (!options.bots) {
+        throw new UserError('Bots are disabled on this server (--no-bots).');
+      }
+      const preset = findBotPreset(body.bot.presetId);
+      if (!preset) {
+        throw new UserError(
+          `Unknown bot "${body.bot.presetId}". Use one of: ${BOT_PRESETS.map((entry) => entry.id).join(', ')}.`
+        );
+      }
+      if (!options.bots.installed(preset.id)) {
+        throw new UserError(
+          `${preset.name} is not installed. Run: pnpm bots install ${preset.id}`
+        );
+      }
+
+      const seat = body.bot.seat ?? oppositeSeat(color === 'none' ? null : color);
+      if (!seat) throw new UserError('Pass bot.seat when the game has no human seat.');
+      if (seat === color) throw new UserError('The bot cannot take your seat.');
+
+      let rating: number;
+      try {
+        rating = resolveBotRating(preset, body.bot.rating ?? null);
+      } catch (error) {
+        throw new UserError(error instanceof Error ? error.message : String(error));
+      }
+
+      botSeat = { preset, rating, seat };
+    }
+
     const created = store.create({
       as: color,
       name: profile?.name ?? body.name,
@@ -455,6 +535,18 @@ export function createApp(store: Readonly<GameStore>, options: AppOptions = {}):
       timeControl,
       profileId: profile?.id ?? null
     });
+
+    if (botSeat && body.bot) {
+      store.fillBotSeat(created.game.id, botSeat.seat, {
+        presetId: botSeat.preset.id,
+        rating: botSeat.rating,
+        seed: body.bot.seed ?? newBotSeed(),
+        name: botDisplayName(botSeat.preset, botSeat.rating)
+      });
+      res.status(201).json({ ...created, game: store.getPublic(created.game.id) });
+      return;
+    }
+
     res.status(201).json(created);
   });
 

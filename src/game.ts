@@ -3,6 +3,7 @@ import type { Color as ChessColor, Move, PieceSymbol, Square } from 'chess.js';
 
 import { UserError } from './errors.js';
 import type {
+  BotSeatInfo,
   ClockConfig,
   Color,
   GameClock,
@@ -21,6 +22,8 @@ export interface SeatState {
   readonly tokenHash?: string;
   /** Profile that claimed this seat, when a profile token was used. */
   readonly profileId?: string;
+  /** Present when a bot holds the seat; `seed` stays private to the server. */
+  readonly bot?: BotSeatInfo;
 }
 
 export interface GameInit {
@@ -167,12 +170,15 @@ function maySeeNote(move: Readonly<MoveRecord>, revealNotes: NoteVisibility): bo
   return move.color === revealNotes;
 }
 
-/** Strip the seat's token hash, keeping the public profile link if present. */
+/** Strip the seat's token hash, keeping the public profile and bot labels. */
 function publicSeat(seat: Readonly<SeatState>): PublicSeat {
   return {
     kind: seat.kind,
     name: seat.name,
-    ...(seat.profileId ? { profileId: seat.profileId } : {})
+    ...(seat.profileId ? { profileId: seat.profileId } : {}),
+    ...(seat.bot
+      ? { bot: { presetId: seat.bot.presetId, rating: seat.bot.rating } }
+      : {})
   };
 }
 
@@ -321,6 +327,11 @@ export class Game implements GameView {
 
   get currentClock(): GameClock | null {
     return this.clock ? { ...this.clock } : null;
+  }
+
+  /** SAN of every move played so far, oldest first. Cheap enough for history windows. */
+  get sanMoves(): readonly string[] {
+    return this.moves.map((move) => move.san);
   }
 
   /** True once both colours have someone in the seat. */

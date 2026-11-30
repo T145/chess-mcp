@@ -1,0 +1,207 @@
+/**
+ * The server-side bot driver.
+ *
+ * It watches the store for games where the side to move is a bot seat and makes
+ * that move, either from the opening book (seeded, so two games differ) or from
+ * the seat's engine. A UCI engine gets one process per game; an ONNX seat shares
+ * the loaded model and keeps only its rating and seed. The review engine is
+ * never reused, so bot play cannot weaken analysis.
+ */
+import { setTimeout as sleep } from 'node:timers/promises';
+
+import type { OpeningBook } from '../shared/openings.js';
+import { botDisplayName, findBotPreset, goTokens, type BotPreset } from '../shared/bots.js';
+import type { BotSeatInfo, Color } from '../shared/protocol.js';
+import type { GameStore } from '../store.js';
+import { loadBook, pickBookMove } from './book.js';
+import { boardHistory } from './history.js';
+import { seededRandom } from './random.js';
+import { botMoveTimeoutMs, openBotSession, type BotSession } from './runtime.js';
+
+export interface BotDriverOptions {
+  readonly store: Readonly<GameStore>;
+  readonly dataDir: string;
+  readonly log: (message: string) => void;
+  /** Live engine processes kept at once; the least recently used is closed. */
+  readonly maxSessions?: number;
+  /** Replace the engine factory in tests. */
+  readonly createSession?: (
+    preset: Readonly<BotPreset>,
+    rating: number,
+    seed: number
+  ) => Promise<BotSession>;
+  /** Opening book; loaded from the data directory when omitted. */
+  readonly book?: OpeningBook | null;
+  /** Seeded pause before a move is applied, so the board does not jump. */
+  readonly thinkDelayMs?: (random: () => number) => number;
+}
+
+interface SessionEntry {
+  readonly session: BotSession;
+  lastUsed: number;
+}
+
+const DEFAULT_THINK_DELAY = (random: () => number): number => 150 + Math.floor(random() * 450);
+
+export class BotDriver {
+  private readonly options: BotDriverOptions;
+  private readonly sessions = new Map<string, SessionEntry>();
+  private readonly pending = new Set<string>();
+  private readonly createSession: NonNullable<BotDriverOptions['createSession']>;
+  private readonly book: OpeningBook | null;
+  private readonly thinkDelayMs: (random: () => number) => number;
+  private unsubscribe: (() => void) | null = null;
+  private disposed = false;
+
+  constructor(options: Readonly<BotDriverOptions>) {
+    this.options = options;
+    this.createSession =
+      options.createSession ??
+      ((preset, rating, seed) => openBotSession(preset, rating, seed, options.dataDir));
+    this.book = options.book === undefined ? loadBook(options.dataDir) : options.book;
+    this.thinkDelayMs = options.thinkDelayMs ?? DEFAULT_THINK_DELAY;
+  }
+
+  /** Begin watching games. Safe to call once. */
+  start(): void {
+    if (this.unsubscribe || this.disposed) return;
+
+    this.unsubscribe = this.options.store.subscribe((event) => {
+      if (event.type === 'deleted') {
+        void this.release(event.id);
+        return;
+      }
+      this.schedule(event.game.id);
+    });
+
+    // Restored games may already have a bot on move.
+    for (const game of this.options.store.list()) this.schedule(game.id);
+  }
+
+  async dispose(): Promise<void> {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.unsubscribe?.();
+    this.unsubscribe = null;
+
+    const entries = [...this.sessions.values()];
+    this.sessions.clear();
+    for (const entry of entries) {
+      // oxlint-disable-next-line no-await-in-loop -- disposal is cheap and ordered
+      await entry.session.dispose();
+    }
+  }
+
+  private schedule(gameId: string): void {
+    if (this.disposed || this.pending.has(gameId)) return;
+
+    let game;
+    try {
+      game = this.options.store.get(gameId);
+    } catch {
+      return;
+    }
+
+    if (!game.isPlaying) {
+      void this.release(gameId);
+      return;
+    }
+
+    const seat: Color = game.turn;
+    const bot = game.seats[seat].bot;
+    if (!bot) return;
+
+    this.pending.add(gameId);
+    void this.play(gameId, seat, bot, game.fen, game.moveCount)
+      .catch((error: unknown) => {
+        this.options.log(`Bot move failed in ${gameId}: ${String(error)}`);
+      })
+      .finally(() => {
+        this.pending.delete(gameId);
+      });
+  }
+
+  private async play(
+    gameId: string,
+    seat: Color,
+    bot: Readonly<BotSeatInfo>,
+    fen: string,
+    ply: number
+  ): Promise<void> {
+    const preset = findBotPreset(bot.presetId);
+    if (!preset) {
+      this.options.log(`Unknown bot preset "${bot.presetId}" in ${gameId}.`);
+      return;
+    }
+
+    const random = seededRandom((bot.seed + ply * 0x9e3779b1) >>> 0);
+    const bound = this.options.store.get(gameId);
+    const clock = bound.currentClock;
+    const theory =
+      this.book && ply < preset.bookPlies ? pickBookMove(fen, this.book, random) : null;
+
+    // Book moves never need an engine, which keeps a 79M model unloaded until
+    // a bot actually has to think.
+    let move = theory;
+    if (!move) {
+      const session = await this.acquire(gameId, preset, bot.rating, bot.seed);
+      move = await session.move(
+        fen,
+        goTokens(preset.search, clock ? { whiteMs: clock.whiteMs, blackMs: clock.blackMs } : null),
+        botMoveTimeoutMs(preset),
+        { history: boardHistory(bound.initialFen, bound.sanMoves), ply }
+      );
+    }
+    if (!move) throw new Error(`${preset.id} returned no move for ${fen}.`);
+
+    await sleep(this.thinkDelayMs(random));
+
+    // The position may have moved on (resignation, flag fall, deletion) while
+    // the engine searched; never apply a stale move.
+    const after = this.options.store.get(gameId);
+    if (!after.isPlaying || after.turn !== seat || after.fen !== fen) return;
+
+    this.options.store.moveAsBot(gameId, seat, move, `${botDisplayName(preset, bot.rating)} (bot)`);
+  }
+
+  private async acquire(
+    gameId: string,
+    preset: Readonly<BotPreset>,
+    rating: number,
+    seed: number
+  ): Promise<BotSession> {
+    const existing = this.sessions.get(gameId);
+    if (existing) {
+      existing.lastUsed = Date.now();
+      return existing.session;
+    }
+
+    const session = await this.createSession(preset, rating, seed);
+    this.sessions.set(gameId, { session, lastUsed: Date.now() });
+    await this.evict();
+    return session;
+  }
+
+  /** Close the least recently used sessions past the cap. */
+  private async evict(): Promise<void> {
+    const limit = this.options.maxSessions ?? 2;
+    while (this.sessions.size > limit) {
+      const victim = [...this.sessions.entries()]
+        .filter(([gameId]) => !this.pending.has(gameId))
+        .toSorted((left, right) => left[1].lastUsed - right[1].lastUsed)[0];
+      if (!victim) return;
+
+      this.sessions.delete(victim[0]);
+      // oxlint-disable-next-line no-await-in-loop -- dispose one victim at a time
+      await victim[1].session.dispose();
+    }
+  }
+
+  private async release(gameId: string): Promise<void> {
+    const entry = this.sessions.get(gameId);
+    if (!entry) return;
+    this.sessions.delete(gameId);
+    await entry.session.dispose();
+  }
+}
+

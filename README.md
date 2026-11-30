@@ -87,6 +87,7 @@ chess-mcp [options]
 --engine-depth <n>  Analysis depth per position (default: 14)
 --no-engine-download  Never download Stockfish, piece themes, or opening data automatically
 --no-courses      Disable the course-authoring MCP endpoint and course storage
+--no-bots         Do not seat bots or answer their moves
 --stdio           Also serve the game MCP tools on stdin/stdout (logs move to stderr)
 --open            Open the lobby in your browser on start (default with --stdio)
 --no-open         Never open a browser
@@ -112,7 +113,8 @@ in one SQLite database at `<data-dir>/chess-mcp.db`:
 - `course_progress` stores per-learner step/quiz progress.
 
 The database runs in WAL mode with foreign keys enabled. Downloaded assets live
-beside it under `engine/`, `themes/`, and `openings/`.
+beside it under `engine/` (the managed Stockfish build and `engine/bots/` for bot
+engines and the Maia ONNX model), `themes/`, and `openings/`.
 
 Default locations:
 
@@ -329,6 +331,112 @@ short one.
 Seat tokens are returned once by `create_game`/`join_game`. Keep them in the
 conversation and pass them on every mutating tool call. In a hotseat game
 (both seats open) tokens are not required.
+
+## Local bots (Maia-3 and engines)
+
+Two ways to play a bot, both against the same `GameStore` the browser and MCP
+agents use:
+
+- **Seat a bot when you create a game.** The server owns the engine process and
+  answers the bot's moves, so the game keeps going even if the tab is closed.
+- **Run an external bot.** `pnpm bots play` joins a seat over the REST API like
+  any other client.
+
+The catalog ships one human-like model and three engines:
+
+| Preset | Style | Strength | License |
+| --- | --- | --- | --- |
+| `maia3` | Human-like (Maia-3 79M ONNX) | relative 600–2600 | AGPL-3.0 |
+| `4ku` | Minimalist 4 KB engine | intermediate | MIT |
+| `koivisto` | Sharp, tactical NNUE | superhuman | GPL-3.0 |
+| `stockfish` | Universal reference engine | superhuman | GPL-3.0 |
+
+### Seating a bot in the app
+
+**New game → Opponent: Bot** shows the bot picker and, for Maia-3, the same
+rating ladder the Maia site offers (600, 800, 1000 … 2600). The seat is created
+with the game:
+
+```json
+POST /api/games
+{ "name": "Alice", "color": "white",
+  "bot": { "presetId": "maia3", "rating": 1600 } }
+```
+
+`rating` must be one of the preset's levels, `seat` defaults to the side you did
+not take, and `seed` is optional. `GET /api/bots` lists the catalog with an
+`installed` flag, and a bot that is not installed is rejected with the command
+that installs it. `--no-bots` disables the driver and the API field entirely.
+
+**The ratings are relative, not official.** Maia-3 is trained to predict the
+moves of people near a rating; "Maia-3 1600" is a style and strength target, not
+a measured Elo, and it never rates you. The picker says so, and the API returns
+the same note in `ratingNote`.
+
+### Seeds: no two bot games are scripted
+
+Every bot seat stores a 31-bit seed with the game. It drives the opening-book
+choice (which theory line the bot follows), Maia's move sampling (we sample the
+masked policy with the seat's own RNG), and a small think-time jitter. Same seed
+and position give the same move, so a game can be reproduced; a fresh seat gets a
+fresh seed, so two games do not replay the same twelve moves. The seed stays
+server-side: `PublicGame` exposes only the bot's name and relative rating.
+
+### Engine cache
+
+Bots are engines, so their files live under the same cache root as the managed
+Stockfish download, `<data-dir>/engine/`, and follow the same rules: pinned byte
+size and SHA-256, verified before use, never bundled with the package.
+
+```text
+<data-dir>/engine/
+  sf_19/stockfish.exe        managed Stockfish
+  bots/4ku.exe               pinned engine binaries
+  bots/koivisto.exe
+  bots/maia3_79m.onnx        pinned ONNX model (299 MB)
+  bots/install.json
+```
+
+Maia-3 runs through **ONNX Runtime, not Python**. `pnpm bots install maia3`
+downloads the pinned `maia3_79m.onnx` (a format conversion of the official
+checkpoint), and the server drives it with `maia3-js` (MIT) on top of
+`onnxruntime-node`, which is an optional dependency so a platform without a
+prebuilt binary still runs everything else. There is no venv, no torch, and no
+Python at install or play time. The 79M variant is the most accurate of the
+family; expect it to take a few hundred milliseconds per move on a CPU. It
+conditions on the last eight positions, taken from the game's own move list, and
+one loaded session is shared by every bot game instead of one copy per seat.
+
+### CLI
+
+```bash
+pnpm bots list
+pnpm bots install                    # binaries + the pinned Maia ONNX model
+pnpm bots play --bot maia3 --rating 1500 --create black
+pnpm bots play --bot 4ku --game <id> --seat white --seed 42
+pnpm bots match --white maia3 --rating-white 1100 --black maia3 --rating-black 1900 --games 10
+```
+
+`play` needs the app running and joins the same store as the browser and MCP
+agents; `match` plays two bots in-process with chess.js and alternates colours.
+Both accept `--seed` / `--seed-white` / `--seed-black`, so a ladder test is
+reproducible:
+
+```text
+Maia-3 1100 vs Maia-3 1900 (random seeds)  -> 0-1, checkmate in 25 moves
+the same two seeds twice                   -> identical 32-move game
+```
+
+`--book-plies <n>` overrides how long a bot follows the opening dataset, and
+`--engine <path>` points a preset at a local build (for Maia, an alternate ONNX
+file). The bots' UCI layer is separate from the review engine on purpose: it
+supports arbitrary `go` commands (4ku rejects `movetime`), while Maia is an ONNX
+graph rather than a UCI process, and a bot must never share a process with the
+review, whose strength has to stay unaltered.
+
+The ONNX pipeline was checked against the official PyTorch engine on sampled
+positions (opening, middlegame, tactical, endgame): 6/6 identical best moves at
+the same Elo, so the JavaScript tokenizer and policy decoding match upstream.
 
 ## Opening courses (authoring)
 
@@ -627,7 +735,8 @@ Guest games still use the per-game seat token returned by create/join.
 | `POST /api/auth/signout` | Delete the session and clear the cookie |
 | `GET /api/profiles/:id` | Profile plus the games where it holds a seat |
 | `PATCH /api/profiles/:id` | Edit your display name and/or avatar `{ name?, imageUrl? }` (requires the session cookie) |
-| `POST /api/games` | Create a game (`name`, `color`: white, black, random, or none; optional `timeControl`). A signed-in account is linked automatically. |
+| `POST /api/games` | Create a game (`name`, `color`: white, black, random, or none; optional `timeControl`, optional `bot: { presetId, rating?, seed?, seat? }`). A signed-in account is linked automatically. |
+| `GET /api/bots` | Bot catalog with `ratings`, `defaultRating`, `ratingNote`, and whether each preset is installed |
 | `GET /api/games/:id` | Public game state |
 | `POST /api/games/:id/join` | Claim `{ name, seat }`; a signed-in account is linked automatically |
 | `POST /api/games/:id/swap-seats` | Exchange the two seats `{ token }` — only before the first move |
@@ -750,6 +859,7 @@ src/
   server/app.ts       Express REST routes + MCP mount + error handling
   server/ws.ts        WebSocket server, Origin check, game/course/review broadcast
   engine/             Stockfish locate/download/verify, UCI client, lifecycle
+  bots/               Bot catalog runtime: cache, UCI client, seed, driver for bot seats
   openings/           Opening dataset download/verify, book build, service
   review/             Move classification, accuracy, review queue/persistence
   shared/protocol.ts  Types shared by server and web
@@ -757,6 +867,7 @@ src/
   shared/eval.ts      Win-probability/accuracy maths and eval formatting
 web/src/              React app: lobby, game and course views, board, live store
 scripts/              Maintenance checks (openings, review relabel) + version sync
+scripts/bots/         External-bot catalog, pinned installer, UCI client, play/match CLIs
 test/                 Rules, store, review, engine, MCP/stdio, browser launcher, REST/WebSocket
 server.json           MCP Registry metadata: stdio + streamable-http package entries
 .oxlintrc.json        Strict Oxlint policy
@@ -771,6 +882,7 @@ server.json           MCP Registry metadata: stdio + streamable-http package ent
 | `pnpm dev` | tsx watch + Vite middleware on port 6464 (HMR, no build) |
 | `pnpm build` | Typecheck server and web, then build the SPA into `dist/web` |
 | `pnpm start` | Run the built server and SPA |
+| `pnpm bots list\|install\|play\|match` | Bots: install engines/Maia-3, play against a running app, or run bot-vs-bot locally (see [Local bots](#local-bots-maia-3-and-engines)) |
 | `pnpm lint` | Strict Oxlint; warnings and unused suppressions fail the run |
 | `pnpm lint:fix` | Apply Oxlint's safe fixes |
 | `pnpm typecheck` | Server, web, and test TypeScript checks |

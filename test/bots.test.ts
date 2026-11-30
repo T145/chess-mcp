@@ -1,0 +1,415 @@
+import { describe, expect, it } from 'vitest';
+
+import { Chess } from 'chess.js';
+
+import { BotDriver } from '../src/bots/driver.js';
+import { boardHistory } from '../src/bots/history.js';
+import { samplePolicy } from '../src/bots/policy.js';
+import { seededRandom } from '../src/bots/random.js';
+import type { BotMoveContext, BotSession } from '../src/bots/runtime.js';
+import {
+  BOT_PRESETS,
+  DEFAULT_BOT_PRESET,
+  botDisplayName,
+  findBotPreset,
+  goTokens,
+  resolveBotRating,
+  type BotPreset
+} from '../src/shared/bots.js';
+import { normalizeFen } from '../src/shared/openings.js';
+import { parseSnapshot } from '../src/storage.js';
+import { GameStore } from '../src/store.js';
+
+function preset(id: string): BotPreset {
+  const found = findBotPreset(id);
+  if (!found) throw new Error(`Missing preset ${id}`);
+  return found;
+}
+
+async function until(predicate: () => boolean, timeoutMs = 3_000): Promise<void> {
+  const started = Date.now();
+  while (!predicate()) {
+    if (Date.now() - started > timeoutMs) throw new Error('Timed out waiting for the bot.');
+    // oxlint-disable-next-line no-await-in-loop -- polling is the point of this helper
+    await new Promise((resolve) => { setTimeout(resolve, 10); });
+  }
+}
+
+/** A store with a human (white) and a bot (black) already seated. */
+function seatedGame(): { store: GameStore; gameId: string; token: string } {
+  const store = new GameStore({ autoTick: false });
+  const created = store.create({ as: 'white', name: 'Human', kind: 'human' });
+  store.fillBotSeat(created.game.id, 'black', {
+    presetId: 'maia3',
+    rating: 1500,
+    seed: 123,
+    name: 'Maia-3 1500'
+  });
+  if (!created.token) throw new Error('Expected a seat token.');
+  return { store, gameId: created.game.id, token: created.token };
+}
+
+/** A session that answers every position with one fixed move. */
+function fakeSession(move: string, record: (fen: string) => void): BotSession {
+  return {
+    engineName: 'fake',
+    newGame: () => Promise.resolve(),
+    dispose: () => Promise.resolve(),
+    move: (fen) => {
+      record(fen);
+      return Promise.resolve(move);
+    }
+  };
+}
+
+/** A session that plays a fixed list of moves and records each call's context. */
+function queuedSession(
+  moves: readonly string[],
+  record: (fen: string, context: Readonly<BotMoveContext> | undefined) => void
+): BotSession {
+  let index = 0;
+  return {
+    engineName: 'fake',
+    newGame: () => Promise.resolve(),
+    dispose: () => Promise.resolve(),
+    move: (fen, _go, _timeoutMs, context) => {
+      record(fen, context);
+      const move = moves[index] ?? moves.at(-1) ?? '';
+      index += 1;
+      return Promise.resolve(move);
+    }
+  };
+}
+
+describe('board history', () => {
+  it('returns the positions before the current one, oldest first, capped', () => {
+    const chess = new Chess();
+    const sans: string[] = [];
+    for (const san of ['e4', 'e5', 'Nf3', 'Nc6']) {
+      chess.move(san);
+      sans.push(san);
+    }
+
+    const replay = new Chess();
+    replay.move('e4');
+    replay.move('e5');
+    const afterE5 = replay.fen();
+    replay.move('Nf3');
+    const afterNf3 = replay.fen();
+
+    expect(boardHistory(new Chess().fen(), sans, 2)).toEqual([afterE5, afterNf3]);
+    expect(boardHistory(new Chess().fen(), [], 8)).toEqual([]);
+  });
+
+  it('ignores an unparsable move instead of throwing', () => {
+    expect(boardHistory(new Chess().fen(), ['e4', 'e5', 'nonsense'], 8)).toHaveLength(1);
+  });
+});
+
+describe('bot catalog', () => {
+  it('exposes the Maia-3 ladder and defaults to 1500', () => {
+    const maia = preset('maia3');
+    expect(maia.ratings).toContain(600);
+    expect(maia.ratings).toContain(2600);
+    expect(maia.defaultRating).toBe(1500);
+    expect(maia.kind).toBe('onnx');
+    expect(maia.assets[0]?.file).toBe('maia3_79m.onnx');
+    expect(DEFAULT_BOT_PRESET.id).toBe('maia3');
+  });
+
+  it('rejects ratings outside a ladder and ignores ratings for engines', () => {
+    expect(resolveBotRating(preset('maia3'), 1600)).toBe(1600);
+    expect(resolveBotRating(preset('maia3'), null)).toBe(1500);
+    expect(() => resolveBotRating(preset('maia3'), 1650)).toThrow(/only supports/u);
+    expect(resolveBotRating(preset('koivisto'), 1234)).toBe(0);
+  });
+
+  it('labels seats with the rating only when there is a ladder', () => {
+    expect(botDisplayName(preset('maia3'), 1600)).toBe('Maia-3 1600');
+    expect(botDisplayName(preset('4ku'), 0)).toBe('4ku 5.1');
+  });
+
+  it('builds the right go command per budget', () => {
+    expect(goTokens(preset('koivisto').search, null)).toEqual([
+      'depth',
+      '14',
+      'movetime',
+      '500'
+    ]);
+    expect(goTokens(preset('maia3').search, null)).toEqual(['nodes', '1']);
+    expect(goTokens(preset('4ku').search, { whiteMs: 5_000, blackMs: 4_000 })).toEqual([
+      'wtime',
+      '5000',
+      'btime',
+      '4000'
+    ]);
+  });
+
+  it('has a unique id for every preset', () => {
+    const ids = BOT_PRESETS.map((entry) => entry.id);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+});
+
+describe('seeded randomness', () => {
+  it('repeats exactly for a seed and differs across seeds', () => {
+    const first = seededRandom(42);
+    const second = seededRandom(42);
+    const third = seededRandom(43);
+    const left = [first(), first(), first()];
+    const right = [second(), second(), second()];
+    expect(left).toEqual(right);
+    expect(third()).not.toBe(left[0]);
+  });
+
+  it('stays inside [0, 1)', () => {
+    const random = seededRandom(7);
+    for (let index = 0; index < 100; index += 1) {
+      const value = random();
+      expect(value).toBeGreaterThanOrEqual(0);
+      expect(value).toBeLessThan(1);
+    }
+  });
+});
+
+describe('policy sampling', () => {
+  it('samples by weight and rejects empty or zero-mass policies', () => {
+    const moves = new Map([
+      ['e2e4', 0.5],
+      ['d2d4', 0.25],
+      ['c2c4', 0.25]
+    ]);
+    expect(samplePolicy(moves, () => 0)).toBe('e2e4');
+    expect(samplePolicy(moves, () => 0.99)).toBe('c2c4');
+    expect(samplePolicy(new Map(), () => 0.5)).toBeNull();
+    expect(samplePolicy(new Map([['a2a3', 0]]), () => 0.5)).toBeNull();
+  });
+
+  it('is deterministic for a seed', () => {
+    const moves = new Map([
+      ['e2e4', 0.4],
+      ['d2d4', 0.35],
+      ['g1f3', 0.25]
+    ]);
+    const first = samplePolicy(moves, seededRandom(7));
+    const second = samplePolicy(moves, seededRandom(7));
+    expect(first).toBe(second);
+  });
+});
+
+describe('bot seats', () => {
+  it('seats a bot with a public label and a private seed', () => {
+    const { store, gameId } = seatedGame();
+    const game = store.getPublic(gameId);
+    expect(game.seats.black.kind).toBe('bot');
+    expect(game.seats.black.name).toBe('Maia-3 1500');
+    expect(game.seats.black.bot).toEqual({ presetId: 'maia3', rating: 1500 });
+    expect('seed' in (game.seats.black.bot ?? {})).toBe(false);
+    store.dispose();
+  });
+
+  it('moves for the bot without a token, and only on its turn', () => {
+    const { store, gameId, token } = seatedGame();
+
+    expect(() => store.moveAsBot(gameId, 'black', 'e5')).toThrow(/turn/u);
+    expect(() => store.moveAsBot(gameId, 'white', 'd4')).toThrow(/not a bot/u);
+    expect(() => store.move(gameId, 'e4')).toThrow(/seat token/u);
+
+    store.move(gameId, 'e4', token);
+    store.moveAsBot(gameId, 'black', 'e5');
+    expect(store.getPublic(gameId).moves.map((move) => move.san)).toEqual(['e4', 'e5']);
+    expect(() => store.moveAsBot(gameId, 'black', 'Nc6')).toThrow(/turn/u);
+    store.dispose();
+  });
+
+  it('refuses to seat a bot in a claimed seat', () => {
+    const { store, gameId } = seatedGame();
+    expect(() =>
+      store.fillBotSeat(gameId, 'white', {
+        presetId: '4ku',
+        rating: 0,
+        seed: 1,
+        name: '4ku 5.1'
+      })
+    ).toThrow(/already claimed/u);
+    store.dispose();
+  });
+
+  it('round-trips the bot seat through a snapshot', () => {
+    const { store, gameId, token } = seatedGame();
+    store.move(gameId, 'e4', token);
+    store.moveAsBot(gameId, 'black', 'c5');
+    const snapshot = store.get(gameId).toSnapshot();
+    const parsed = parseSnapshot(JSON.parse(JSON.stringify(snapshot)) as unknown);
+    expect(parsed?.seats.black.bot).toEqual({ presetId: 'maia3', rating: 1500, seed: 123 });
+    store.dispose();
+  });
+
+  it('drops a saved seat whose bot info is malformed', () => {
+    const { store, gameId } = seatedGame();
+    const snapshot = store.get(gameId).toSnapshot();
+    const json = JSON.parse(JSON.stringify(snapshot)) as Record<string, unknown>;
+    const seats = json.seats as Record<string, Record<string, unknown>>;
+    seats.black = { ...seats.black, bot: { presetId: 'maia3', rating: 1500 } };
+    expect(parseSnapshot(json)).toBeNull();
+    store.dispose();
+  });
+});
+
+describe('bot driver', () => {
+  it('answers a human move and stops when the game ends', async () => {
+    const store = new GameStore({ autoTick: false });
+    const created = store.create({ as: 'white', name: 'Human', kind: 'human' });
+    store.fillBotSeat(created.game.id, 'black', {
+      presetId: 'maia3',
+      rating: 1500,
+      seed: 9,
+      name: 'Maia-3 1500'
+    });
+    if (!created.token) throw new Error('Expected a seat token.');
+
+    const calls: string[] = [];
+    const driver = new BotDriver({
+      store,
+      dataDir: 'unused',
+      log: () => {},
+      book: null,
+      thinkDelayMs: () => 0,
+      createSession: () => Promise.resolve(fakeSession('e5', (fen) => { calls.push(fen); }))
+    });
+    driver.start();
+
+    store.move(created.game.id, 'e4', created.token);
+    await until(() => store.get(created.game.id).moveCount === 2);
+
+    expect(store.getPublic(created.game.id).moves.map((move) => move.san)).toEqual(['e4', 'e5']);
+    expect(calls).toHaveLength(1);
+
+    store.resign(created.game.id, created.token);
+    await new Promise((resolve) => { setTimeout(resolve, 50); });
+    expect(store.get(created.game.id).moveCount).toBe(2);
+
+    await driver.dispose();
+    store.dispose();
+  });
+
+  it('does nothing when a human is on move', async () => {
+    const store = new GameStore({ autoTick: false });
+    const created = store.create({ as: 'white', name: 'Human', kind: 'human' });
+    store.fillBotSeat(created.game.id, 'black', {
+      presetId: '4ku',
+      rating: 0,
+      seed: 3,
+      name: '4ku 5.1'
+    });
+
+    const calls: string[] = [];
+    const driver = new BotDriver({
+      store,
+      dataDir: 'unused',
+      log: () => {},
+      book: null,
+      thinkDelayMs: () => 0,
+      createSession: () => Promise.resolve(fakeSession('e5', (fen) => { calls.push(fen); }))
+    });
+    driver.start();
+    await new Promise((resolve) => { setTimeout(resolve, 50); });
+
+    expect(calls).toHaveLength(0);
+    expect(store.get(created.game.id).moveCount).toBe(0);
+
+    await driver.dispose();
+    store.dispose();
+  });
+});
+
+
+
+
+describe('bot driver context', () => {
+  it('passes the board history and ply to the session', async () => {
+    const store = new GameStore({ autoTick: false });
+    const created = store.create({ as: 'white', name: 'Human', kind: 'human' });
+    store.fillBotSeat(created.game.id, 'black', {
+      presetId: 'maia3',
+      rating: 1500,
+      seed: 2,
+      name: 'Maia-3 1500'
+    });
+    if (!created.token) throw new Error('Expected a seat token.');
+
+    const contexts: Array<Readonly<BotMoveContext> | undefined> = [];
+    const driver = new BotDriver({
+      store,
+      dataDir: 'unused',
+      log: () => {},
+      book: null,
+      thinkDelayMs: () => 0,
+      createSession: () =>
+        Promise.resolve(
+          queuedSession(['e5', 'Nc6', 'Nf6'], (_fen, context) => {
+            contexts.push(context);
+          })
+        )
+    });
+    driver.start();
+
+    const line: ReadonlyArray<readonly [string, number]> = [
+      ['e4', 2],
+      ['Nf3', 4],
+      ['Bb5', 6]
+    ];
+    for (const [move, plies] of line) {
+      store.move(created.game.id, move, created.token);
+      // oxlint-disable-next-line no-await-in-loop -- moves are played in order
+      await until(() => store.get(created.game.id).moveCount === plies);
+    }
+
+    expect(contexts).toHaveLength(3);
+    expect(contexts[0]?.ply).toBe(1);
+    expect(contexts[0]?.history).toHaveLength(0);
+    expect(contexts[2]?.ply).toBe(5);
+    expect(contexts[2]?.history).toHaveLength(4);
+
+    await driver.dispose();
+    store.dispose();
+  });
+
+  it('takes a book move without starting an engine', async () => {
+    const store = new GameStore({ autoTick: false });
+    const created = store.create({ as: 'black', name: 'Human', kind: 'human' });
+    store.fillBotSeat(created.game.id, 'white', {
+      presetId: '4ku',
+      rating: 0,
+      seed: 3,
+      name: '4ku 5.1'
+    });
+
+    const afterE4 = new Chess();
+    afterE4.move('e4');
+    const key = normalizeFen(afterE4.fen());
+    if (!key) throw new Error('Expected a usable FEN.');
+
+    let sessions = 0;
+    const driver = new BotDriver({
+      store,
+      dataDir: 'unused',
+      log: () => {},
+      book: new Map<string, null>([[key, null]]),
+      thinkDelayMs: () => 0,
+      createSession: () => {
+        sessions += 1;
+        return Promise.resolve(fakeSession('e4', () => {}));
+      }
+    });
+    driver.start();
+    await until(() => store.get(created.game.id).moveCount === 1);
+
+    expect(store.getPublic(created.game.id).moves[0]?.san).toBe('e4');
+    expect(sessions).toBe(0);
+
+    await driver.dispose();
+    store.dispose();
+  });
+});
+

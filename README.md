@@ -351,15 +351,22 @@ preset to `installed` as its files land, and a bot cannot be seated until then.
 Use `--no-bot-download` (or `CHESS_MCP_NO_BOT_DOWNLOAD=1`) to skip the bot
 downloads, or `--no-engine-download` to disable every automatic download.
 
+The installer only fetches builds that exist for the host: Windows and Linux
+get their native 4ku/Koivisto binaries, Maia runs through ONNX everywhere, and
+the browser picker hides presets with no build for that platform. On Windows,
+NVIDIA's driver is probed (both that `nvidia-smi` answers and that its version
+supports CUDA 12); when it does, the CUDA build and the CPU fallback are both
+installed. A broken driver or failed CUDA start falls back to the CPU build.
+
 The catalog ships one human-like model and four engines:
 
-| Preset | Style | Strength | License |
-| --- | --- | --- | --- |
-| `maia3` | Human-like (Maia-3 79M ONNX) | relative 600–2600 | AGPL-3.0 |
-| `4ku` | Minimalist 4 KB engine | intermediate | MIT |
-| `koivisto` | Sharp, tactical NNUE | superhuman | GPL-3.0 |
-| `stockfish` | Universal reference engine | superhuman | GPL-3.0 |
-| `lc0` | AlphaZero-style MCTS (Leela Chess Zero, BT4) | full strength; GPU when available | GPL-3.0 |
+| Preset | Style | Strength | Platforms | License |
+| --- | --- | --- | --- | --- |
+| `maia3` | Human-like (Maia-3 79M ONNX) | relative 600–2600 | Windows, macOS, Linux | AGPL-3.0 |
+| `4ku` | Minimalist 4 KB engine | intermediate | Windows, Linux | MIT |
+| `koivisto` | Sharp, tactical NNUE | superhuman | Windows, Linux | GPL-3.0 |
+| `stockfish` | Universal reference engine | superhuman | Windows, macOS, Linux | GPL-3.0 |
+| `lc0` | AlphaZero-style MCTS (Leela Chess Zero, BT4) | full strength; GPU when available | Windows, macOS, Linux | GPL-3.0 |
 
 ### Seating a bot in the app
 
@@ -412,16 +419,22 @@ network the Lc0 project sends to engine competitions. The binary is chosen per
 platform and installed by the same `pnpm bots install` command as the other bots:
 
 - **Windows + NVIDIA:** the CUDA 12 build, with its CUDA libraries included
-  (about 555 MB). This is used automatically when `nvidia-smi` is present.
+  (about 555 MB). This is used when `nvidia-smi` answers and its driver meets the
+  CUDA 12 baseline (R527.41+ Windows), and the CPU build is installed beside it
+  as a fallback.
 - **Windows without NVIDIA:** the Intel DNNL CPU build (about 23 MB), still
   running the full BT4 network.
 - **macOS:** the official universal (Intel + Apple Silicon) v0.32.0 binary; the
-  launcher prefers Metal when that build reports it and falls back to BLAS.
+  launcher tries Metal first, then BLAS and Eigen when that build reports them.
   v0.32.1 shipped no macOS asset, so this pins the last stable one.
 - **Linux:** the `lc0` already on `PATH` (use your package manager or build it
   from source). `pnpm bots install lc0` fetches the network and the launcher
-  chooses CUDA, HIP, Metal, oneDNN, or BLAS from the backends that binary
-  actually reports.
+  tries CUDA, HIP, Metal, oneDNN, or BLAS in order, whichever the binary reports.
+
+At launch the engine is started with the preferred variant/backend, then each
+installed fallback and each reported backend in turn. A missing driver, an
+unsupported CUDA build, or a Metal backend that cannot initialize therefore
+falls through to the next option automatically.
 
 The selected variant is pinned by byte size and SHA-256 just like Stockfish, and
 the installer skips variants this host cannot run. Expect about 940 MB for the
@@ -448,10 +461,12 @@ size and SHA-256, verified before use, never bundled with the package.
 ```text
 <data-dir>/engine/
   sf_19/stockfish.exe        managed Stockfish
-  bots/4ku.exe               pinned engine binaries
+  bots/4ku.exe               pinned Windows engine binaries
   bots/koivisto.exe
+  bots/4ku-5.1-popcnt        pinned Linux binaries
+  bots/Koivisto_9.0-linux-avx2-pgo
   bots/lc0-v0.32.1-windows-gpu-nvidia-cuda12/  Leela CUDA build (NVIDIA)
-  bots/lc0-v0.32.1-windows-cpu-dnnl/           Leela CPU build (no NVIDIA)
+  bots/lc0-v0.32.1-windows-cpu-dnnl/           Leela CPU fallback (also no NVIDIA)
   bots/lc0-v0.32.0-macos_12.6.1               Leela macOS universal binary
   bots/BT4-1024x15x32h-swa-6147500-policytune-332.pb.gz  full-strength network
   bots/maia3_79m.onnx        pinned ONNX model (299 MB)

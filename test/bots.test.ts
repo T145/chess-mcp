@@ -16,6 +16,7 @@ import {
   resolveBotRating,
   searchFor,
   selectBotVariant,
+  usableVariantsFor,
   variantsFor,
   type BotPreset
 } from '../src/shared/bots.js';
@@ -176,6 +177,14 @@ describe('bot catalog', () => {
     expect(linux?.external).toBe(true);
     expect(linux?.executable).toBe('lc0');
 
+    expect(usableVariantsFor(lc0, 'win32', gpu).map((variant) => variant.executable)).toEqual([
+      'lc0-v0.32.1-windows-gpu-nvidia-cuda12/lc0.exe',
+      'lc0-v0.32.1-windows-cpu-dnnl/lc0.exe'
+    ]);
+    expect(usableVariantsFor(lc0, 'win32', noGpu).map((variant) => variant.executable)).toEqual([
+      'lc0-v0.32.1-windows-cpu-dnnl/lc0.exe'
+    ]);
+
     const network = windowsCpu?.assets.find((asset) => asset.file.startsWith('BT4-'));
     expect(network).toMatchObject({ bytes: 382_645_315 });
     expect(network?.sha256).toMatch(/^[a-f0-9]{64}$/u);
@@ -194,10 +203,11 @@ describe('bot catalog', () => {
     expect(pickBackend('no backend list here', ['blas'])).toBeNull();
   });
 
-  it('keeps Windows-only engine binaries off other platforms', () => {
+  it('publishes Linux builds for 4ku and Koivisto and skips their missing macOS builds', () => {
     expect(variantsFor(preset('4ku'), 'win32')).toHaveLength(1);
+    expect(variantsFor(preset('4ku'), 'linux')).toHaveLength(1);
     expect(variantsFor(preset('4ku'), 'darwin')).toHaveLength(0);
-    expect(variantsFor(preset('koivisto'), 'linux')).toHaveLength(0);
+    expect(variantsFor(preset('koivisto'), 'linux')).toHaveLength(1);
     expect(selectBotVariant(preset('4ku'), 'darwin', { nvidia: false })).toBeNull();
   });
 

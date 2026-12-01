@@ -65,7 +65,8 @@ export class BotDriver {
     this.options = options;
     this.createSession =
       options.createSession ??
-      ((preset, rating, seed) => openBotSession(preset, rating, seed, options.dataDir));
+      ((preset, rating, seed) =>
+        openBotSession(preset, rating, seed, options.dataDir, null, options.log));
     this.book = options.book === undefined ? loadBook(options.dataDir) : options.book;
     this.thinkDelayMs = options.thinkDelayMs ?? DEFAULT_THINK_DELAY;
   }

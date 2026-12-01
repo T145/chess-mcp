@@ -27,7 +27,7 @@ import { pipeline } from 'node:stream/promises';
 
 import {
   BOT_PRESETS,
-  selectBotVariant,
+  usableVariantsFor,
   type BotAsset,
   type BotCapabilities,
   type BotPlatform,
@@ -110,11 +110,36 @@ export function findOnPath(command: string): string | null {
 /** Detected once per process: the same host cannot grow a GPU mid-run. */
 let cachedCapabilities: BotCapabilities | null = null;
 
-export function botCapabilities(): BotCapabilities {
-  if (!cachedCapabilities) {
-    const nvidiaSmi = process.platform === 'win32' ? 'nvidia-smi.exe' : 'nvidia-smi';
-    cachedCapabilities = { nvidia: findOnPath(nvidiaSmi) !== null };
+/**
+ * True when an NVIDIA driver can actually run the pinned CUDA 12 build.
+ * Presence of nvidia-smi is not enough: the driver must also answer, and must
+ * be at least the R525.60 (Linux) / R527.41 (Windows) baseline for CUDA 12.
+ */
+function nvidiaDriverAvailable(): boolean {
+  const command = findOnPath(process.platform === 'win32' ? 'nvidia-smi.exe' : 'nvidia-smi');
+  if (!command) return false;
+
+  const result = spawnSync(
+    command,
+    ['--query-gpu=driver_version', '--format=csv,noheader'],
+    { encoding: 'utf8', timeout: 5_000, windowsHide: true }
+  );
+  if (result.status !== 0) return false;
+
+  const version = (result.stdout ?? '').split(/\r?\n/u)[0]?.trim() ?? '';
+  const [majorText, minorText] = version.split('.');
+  const major = Number(majorText);
+  const minor = Number(minorText);
+  if (!Number.isFinite(major) || !Number.isFinite(minor)) return false;
+
+  if (process.platform === 'win32') {
+    return major > 527 || (major === 527 && minor >= 41);
   }
+  return major > 525 || (major === 525 && minor >= 60);
+}
+
+export function botCapabilities(): BotCapabilities {
+  cachedCapabilities ??= { nvidia: nvidiaDriverAvailable() };
   return cachedCapabilities;
 }
 
@@ -186,21 +211,31 @@ function executableAvailable(variant: Readonly<BotVariant>, root: string): boole
   return existsSync(path.join(root, variant.executable));
 }
 
-/** True when every file the selected variant needs is present and runnable. */
+/** True when this exact variant's files and executable are present. */
+export function variantInstalled(
+  variant: Readonly<BotVariant>,
+  dataDir: string
+): boolean {
+  const root = botCacheDir(dataDir);
+  const manifest = readManifest(root);
+  if (!variant.assets.every((asset) => isAssetInstalled(root, asset, manifest))) return false;
+  return executableAvailable(variant, root);
+}
+
+/**
+ * True when any usable variant is installed. The preferred GPU build counts,
+ * and so does a CPU fallback (so an app can still play if the driver is gone).
+ */
 export function isPresetInstalled(
   preset: Readonly<BotPreset>,
   dataDir: string,
   platform: BotPlatform = hostBotPlatform(),
   capabilities: Readonly<BotCapabilities> = botCapabilities()
 ): boolean {
-  const variant = selectBotVariant(preset, platform, capabilities);
-  if (!variant) return false;
-
-  const root = botCacheDir(dataDir);
-  const manifest = readManifest(root);
-  if (!variant.assets.every((asset) => isAssetInstalled(root, asset, manifest))) return false;
+  const variants = usableVariantsFor(preset, platform, capabilities);
+  if (variants.length === 0) return false;
   if (preset.kind === 'onnx' && !hasOnnxRuntime()) return false;
-  return executableAvailable(variant, root);
+  return variants.some((variant) => variantInstalled(variant, dataDir));
 }
 
 function extractZip(archive: string, destination: string): void {
@@ -303,6 +338,43 @@ async function installAsset(
   }
 }
 
+/** Install one variant's assets. Throws when the variant cannot be made ready. */
+async function installVariant(
+  preset: Readonly<BotPreset>,
+  variant: Readonly<BotVariant>,
+  root: string,
+  manifest: Readonly<Manifest>,
+  seen: Set<string>,
+  log: (message: string) => void
+): Promise<Manifest> {
+  if (variant.external && findOnPath(variant.executable) === null) {
+    throw new Error(
+      `${preset.name} needs "${variant.executable}" on PATH. Install it with your ` +
+        `package manager or build it from source, then run ` +
+        `pnpm bots install ${preset.id} again to fetch its network.`
+    );
+  }
+
+  let next = manifest;
+  for (const asset of variant.assets) {
+    if (seen.has(asset.file)) continue;
+
+    if (isAssetInstalled(root, asset, next)) {
+      log(`  ${asset.file}: already installed`);
+      seen.add(asset.file);
+      continue;
+    }
+    // oxlint-disable-next-line no-await-in-loop -- one download at a time keeps progress readable
+    next = await installAsset(root, asset, next, log);
+    seen.add(asset.file);
+  }
+
+  if (!executableAvailable(variant, root)) {
+    throw new Error(`${preset.id}: ${variant.executable} is missing after install.`);
+  }
+  return next;
+}
+
 /** Install the requested presets (all of them by default). */
 export async function installBots(options: Readonly<InstallOptions>): Promise<void> {
   const root = botCacheDir(options.dataDir);
@@ -325,41 +397,42 @@ export async function installBots(options: Readonly<InstallOptions>): Promise<vo
   const seen = new Set<string>();
 
   for (const preset of selected) {
-    const variant = selectBotVariant(preset, platform, capabilities);
-    if (!variant) {
+    const variants = usableVariantsFor(preset, platform, capabilities);
+    if (variants.length === 0) {
       const message = `${preset.name} (${preset.id}) is not available on ${platform}.`;
       if (explicit) throw new Error(message);
       options.log(`${message} Skipped.`);
       continue;
     }
 
-    if (variant.external && findOnPath(variant.executable) === null) {
-      const message =
-        `${preset.name} needs "${variant.executable}" on PATH. Install it with your ` +
-        `package manager or build it from source, then run ` +
-        `pnpm bots install ${preset.id} again to fetch its network.`;
-      if (explicit) throw new Error(message);
-      options.log(`${preset.name} (${preset.id})`);
-      options.log(`  ${message} Skipped.`);
-      continue;
-    }
-
     options.log(`${preset.name} (${preset.id})`);
+    const failures: string[] = [];
+    let ready = false;
 
-    for (const asset of variant.assets) {
-      if (seen.has(asset.file)) continue;
-      seen.add(asset.file);
-
-      if (isAssetInstalled(root, asset, manifest)) {
-        options.log(`  ${asset.file}: already installed`);
-        continue;
+    for (const variant of variants) {
+      try {
+        // oxlint-disable-next-line no-await-in-loop -- variants are attempted in order
+        manifest = await installVariant(
+          preset,
+          variant,
+          root,
+          manifest,
+          seen,
+          options.log
+        );
+        ready = true;
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : String(error);
+        failures.push(detail);
+        options.log(`  ${detail}`);
       }
-      // oxlint-disable-next-line no-await-in-loop -- one download at a time keeps progress readable
-      manifest = await installAsset(root, asset, manifest, options.log);
     }
 
-    if (!executableAvailable(variant, root)) {
-      throw new Error(`${preset.id}: ${variant.executable} is missing after install.`);
+    if (!ready) {
+      const message = `${preset.name} (${preset.id}) could not be installed. ${failures.join('; ')}`;
+      if (explicit) throw new Error(message);
+      options.log(`${message} Skipped.`);
+      continue;
     }
     options.log('  ready');
   }

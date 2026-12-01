@@ -15,12 +15,14 @@ import { ENGINE_RELEASE } from '../engine/releases.js';
 import {
   searchFor,
   selectBotVariant,
+  usableVariantsFor,
   type BotCapabilities,
   type BotPlatform,
   type BotPreset,
-  type BotSearchBudget
+  type BotSearchBudget,
+  type BotVariant
 } from '../shared/bots.js';
-import { botCacheDir, botCapabilities, findOnPath, hostBotPlatform } from './cache.js';
+import { botCacheDir, botCapabilities, findOnPath, hostBotPlatform, variantInstalled } from './cache.js';
 import { BotEngine } from './uci.js';
 
 export interface BotLaunch {
@@ -91,25 +93,89 @@ export function pickBackend(helpText: string, preferred: readonly string[]): str
   return preferred.find((candidate) => choices.includes(candidate)) ?? null;
 }
 
-const backendCache = new Map<string, string | null>();
+const backendCache = new Map<string, string[]>();
 
-function detectBackend(command: string, preferred: readonly string[]): string | null {
+/** Backends the binary reports, cached per executable. */
+function reportedBackends(command: string): string[] {
   const cached = backendCache.get(command);
-  if (cached !== undefined) return cached;
+  if (cached) return cached;
 
-  let picked: string | null = null;
+  let choices: string[] = [];
   try {
     const result = spawnSync(command, ['--help'], {
       encoding: 'utf8',
       timeout: 5_000,
       windowsHide: true
     });
-    picked = pickBackend(`${result.stdout ?? ''}\n${result.stderr ?? ''}`, preferred);
+    choices = parseBackendChoices(`${result.stdout ?? ''}\n${result.stderr ?? ''}`);
   } catch {
-    picked = null;
+    choices = [];
   }
-  backendCache.set(command, picked);
-  return picked;
+  backendCache.set(command, choices);
+  return choices;
+}
+
+/** Actual backends, in the variant's preference order. */
+function orderedBackends(command: string, preferred: readonly string[]): string[] {
+  const reported = reportedBackends(command);
+  return preferred.filter((candidate) => reported.includes(candidate));
+}
+
+/**
+ * Launch candidates for a variant: one per backend it can use, or a single
+ * default launch when the engine has no backend switch.
+ */
+function backendCandidates(
+  command: string,
+  variant: Readonly<BotVariant>
+): Array<string | undefined> {
+  if (!variant.backends || variant.backends.length === 0) return [undefined];
+  const ordered = orderedBackends(command, variant.backends);
+  return ordered.length > 0 ? ordered : [undefined];
+}
+
+/** Resolve a variant's executable, whether cached or on PATH. */
+function variantCommand(
+  preset: Readonly<BotPreset>,
+  variant: Readonly<BotVariant>,
+  dataDir: string,
+  override?: string | null
+): string {
+  if (override) {
+    const command = path.resolve(override);
+    if (!existsSync(command)) throw new Error(`Engine not found at ${command}.`);
+    return command;
+  }
+
+  if (variant.external) {
+    const located = findOnPath(variant.executable);
+    if (!located) {
+      throw new Error(
+        `${preset.name} needs "${variant.executable}" on PATH. Install it with your package ` +
+          `manager or build it from source, then run: pnpm bots install ${preset.id}`
+      );
+    }
+    return located;
+  }
+
+  if (!variant.executable) throw new Error(`${preset.id} has no executable.`);
+  const command = path.join(botCacheDir(dataDir), variant.executable);
+  if (!existsSync(command)) {
+    throw new Error(`${preset.id} is not installed. Run: pnpm bots install ${preset.id}`);
+  }
+  return command;
+}
+
+/** Build a variant's argv, substituting the cache path and backend switch. */
+function variantArgs(
+  variant: Readonly<BotVariant>,
+  dataDir: string,
+  backend?: string
+): string[] {
+  const root = botCacheDir(dataDir);
+  const args = (variant.args ?? []).map((arg) => arg.replaceAll('{cache}', root));
+  if (backend) args.push(`--backend=${backend}`);
+  return args;
 }
 
 /** Build the launch description for a binary or Stockfish bot seat. */
@@ -137,36 +203,13 @@ export function resolveBotLaunch(
     throw new Error(`${preset.name} is not available on ${platform}.`);
   }
 
-  let command: string;
-  if (override) {
-    command = path.resolve(override);
-    if (!existsSync(command)) throw new Error(`Engine not found at ${command}.`);
-  } else if (variant.external) {
-    const located = findOnPath(variant.executable);
-    if (!located) {
-      throw new Error(
-        `${preset.name} needs "${variant.executable}" on PATH. Install it with your package ` +
-          'manager or build it from source, then run: pnpm bots install ' +
-          preset.id
-      );
-    }
-    command = located;
-  } else {
-    if (!variant.executable) throw new Error(`${preset.id} has no executable.`);
-    command = path.join(botCacheDir(dataDir), variant.executable);
-    if (!existsSync(command)) {
-      throw new Error(`${preset.id} is not installed. Run: pnpm bots install ${preset.id}`);
-    }
-  }
-
-  const root = botCacheDir(dataDir);
-  const args = (variant.args ?? []).map((arg) => arg.replaceAll('{cache}', root));
-  if (variant.backends && variant.backends.length > 0) {
-    const backend = detectBackend(command, variant.backends);
-    if (backend) args.push(`--backend=${backend}`);
-  }
-
-  return { command, args, uciOptions: variant.uciOptions ?? {} };
+  const command = variantCommand(preset, variant, dataDir, override);
+  const backend = backendCandidates(command, variant)[0];
+  return {
+    command,
+    args: variantArgs(variant, dataDir, backend),
+    uciOptions: variant.uciOptions ?? {}
+  };
 }
 
 /** How long one engine call may take before the driver gives up on the move. */
@@ -189,12 +232,18 @@ export function hostBotSearch(preset: Readonly<BotPreset>): BotSearchBudget {
   return searchFor(preset, hostBotPlatform(), botCapabilities());
 }
 
+/**
+ * Start an engine for a seat. Tries the preferred variant first (CUDA over CPU,
+ * Metal over BLAS), then each installed fallback, and finally each backend the
+ * binary reports, so a missing or broken graphics driver always falls back.
+ */
 export async function openBotSession(
   preset: Readonly<BotPreset>,
   rating: number,
   seed: number,
   dataDir: string,
-  override?: string | null
+  override?: string | null,
+  log: (message: string) => void = () => {}
 ): Promise<BotSession> {
   if (preset.kind === 'onnx') {
     // Loaded on demand so a server without the ONNX runtime never imports it.
@@ -202,10 +251,61 @@ export async function openBotSession(
     return openMaiaOnnx(preset, rating, seed, dataDir, override ?? null);
   }
 
-  const launch = resolveBotLaunch(preset, dataDir);
-  return BotEngine.start({
-    command: override ?? launch.command,
-    args: launch.args,
-    uciOptions: launch.uciOptions
-  });
+  if (preset.kind === 'stockfish') {
+    return BotEngine.start(resolveBotLaunch(preset, dataDir));
+  }
+
+  const platform = hostBotPlatform();
+  const capabilities = botCapabilities();
+  const variants = usableVariantsFor(preset, platform, capabilities);
+  if (variants.length === 0) {
+    throw new Error(`${preset.name} is not available on ${platform}.`);
+  }
+
+  const failures: string[] = [];
+  // A caller-supplied engine path only makes sense for the preferred variant;
+  // its args belong to that build.
+  const attempts = override ? variants.slice(0, 1) : variants;
+
+  for (const variant of attempts) {
+    if (!override && !variantInstalled(variant, dataDir)) {
+      const missing = `${variant.executable || preset.id}: not installed`;
+      failures.push(missing);
+      log(`${preset.name}: ${missing}; trying the next option.`);
+      continue;
+    }
+
+    let command: string;
+    try {
+      command = variantCommand(preset, variant, dataDir, override);
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      failures.push(detail);
+      log(`${preset.name}: ${detail}`);
+      continue;
+    }
+
+    for (const backend of backendCandidates(command, variant)) {
+      try {
+        // oxlint-disable-next-line no-await-in-loop -- fallbacks are tried in order
+        const session = await BotEngine.start({
+          command,
+          args: variantArgs(variant, dataDir, backend),
+          uciOptions: variant.uciOptions ?? {}
+        });
+        if (backend) log(`${preset.name}: using the ${backend} backend`);
+        return session;
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : String(error);
+        failures.push(
+          `${variant.executable || command}${backend ? ` (${backend})` : ''}: ${detail}`
+        );
+        log(
+          `${preset.name}: ${backend ?? 'default'} backend failed (${detail}); trying the next option.`
+        );
+      }
+    }
+  }
+
+  throw new Error(`${preset.name} could not start. ${failures.join('; ')}`);
 }

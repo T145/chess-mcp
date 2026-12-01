@@ -1,6 +1,12 @@
 import { useState, type SubmitEvent } from 'react';
 
-import { BOT_PRESETS, DEFAULT_BOT_PRESET, findBotPreset } from '../../../src/shared/bots';
+import {
+  BOT_PRESETS,
+  DEFAULT_BOT_PRESET,
+  findBotPreset,
+  isPresetSupported,
+  type BotPlatform
+} from '../../../src/shared/bots';
 import type { CreateGameColor, TimeControlCategory } from '../../../src/shared/protocol';
 import { TIME_CONTROL_CATEGORIES, TIME_CONTROL_PRESETS } from '../../../src/shared/timeControl';
 import { api } from '../lib/api';
@@ -25,6 +31,19 @@ const CATEGORY_ICONS: Record<TimeControlCategory, string> = {
 };
 
 const DEFAULT_TIME_CONTROL = '10+0';
+
+/** The platform whose builds this browser should offer. */
+function browserBotPlatform(): BotPlatform {
+  const userAgent = navigator.userAgent;
+  if (/Macintosh|Mac OS|iPhone|iPad/iu.test(userAgent)) return 'darwin';
+  if (/Linux|Android/iu.test(userAgent)) return 'linux';
+  return 'win32';
+}
+
+/** Hide presets whose upstream project has no build for this platform. */
+const AVAILABLE_BOTS = BOT_PRESETS.filter((preset) =>
+  isPresetSupported(preset, browserBotPlatform())
+);
 
 /** Who fills the game: no bot, one bot, or two bots to spectate. */
 type OpponentMode = 'human' | 'bot' | 'spectate';
@@ -69,7 +88,7 @@ function BotPicker({
         aria-label={`${label} engine`}
         onChange={(event) =>{  onPreset(event.target.value); }}
       >
-        {BOT_PRESETS.map((entry) => (
+        {AVAILABLE_BOTS.map((entry) => (
           <option key={entry.id} value={entry.id}>
             {entry.name}
           </option>
@@ -260,7 +279,7 @@ export function NewGameDialog({
                 value={botPreset.id}
                 onChange={(event) =>{  chooseBot(event.target.value); }}
               >
-                {BOT_PRESETS.map((entry) => (
+                {AVAILABLE_BOTS.map((entry) => (
                   <option key={entry.id} value={entry.id}>
                     {entry.name}
                   </option>

@@ -139,6 +139,22 @@ const MAIA3: BotPreset = {
   model: '79m'
 };
 
+const FOURKU_WINDOWS: BotAsset = {
+  file: '4ku.exe',
+  url: 'https://github.com/kz04px/4ku/releases/download/v5.1/4ku-5.1-popcnt.exe',
+  bytes: 3_105_187,
+  sha256: '4787aa6bc91271fcc7a8077a9bcf6e61b0103290e2c396a091aeee79784dbb66'
+};
+
+const FOURKU_LINUX: BotAsset = {
+  file: '4ku-5.1-popcnt',
+  url: 'https://github.com/kz04px/4ku/releases/download/v5.1/4ku-5.1-popcnt',
+  bytes: 10_952_384,
+  sha256: 'ef284cdf5bf69bc540053e109282d426a0192d77ac037e3ea99d7b6a275bef30'
+};
+
+const FOURKU_SEARCH: BotSearchBudget = { kind: 'clock', fallbackMs: 3_000 };
+
 const FOURKU: BotPreset = {
   id: '4ku',
   name: '4ku 5.1',
@@ -149,19 +165,41 @@ const FOURKU: BotPreset = {
   source: 'https://github.com/kz04px/4ku',
   ratings: [],
   defaultRating: 0,
-  platforms: ['win32'],
-  executable: '4ku.exe',
-  search: { kind: 'clock', fallbackMs: 3_000 },
+  search: FOURKU_SEARCH,
   bookPlies: 6,
-  assets: [
+  assets: [],
+  variants: [
     {
-      file: '4ku.exe',
-      url: 'https://github.com/kz04px/4ku/releases/download/v5.1/4ku-5.1-popcnt.exe',
-      bytes: 3_105_187,
-      sha256: '4787aa6bc91271fcc7a8077a9bcf6e61b0103290e2c396a091aeee79784dbb66'
+      platforms: ['win32'],
+      executable: FOURKU_WINDOWS.file,
+      assets: [FOURKU_WINDOWS],
+      search: FOURKU_SEARCH
+    },
+    {
+      platforms: ['linux'],
+      executable: FOURKU_LINUX.file,
+      assets: [FOURKU_LINUX],
+      search: FOURKU_SEARCH
     }
   ]
 };
+
+const KOIVISTO_WINDOWS: BotAsset = {
+  file: 'koivisto.exe',
+  url: 'https://github.com/Luecx/Koivisto/releases/download/v9.0/Koivisto_9.0-windows-avx2-pgo.exe',
+  bytes: 15_685_147,
+  sha256: '9fcea126ed7dc882718bd22804d6c1227377009cd24fb983a1694a6d625e443e'
+};
+
+const KOIVISTO_LINUX: BotAsset = {
+  file: 'Koivisto_9.0-linux-avx2-pgo',
+  url: 'https://github.com/Luecx/Koivisto/releases/download/v9.0/Koivisto_9.0-linux-avx2-pgo',
+  bytes: 17_880_248,
+  sha256: '1c28f937c0dae37e7f3834f8d0ce318d77da33bf2d392b23597c4b4b67e99b36'
+};
+
+const KOIVISTO_OPTIONS: Readonly<Record<string, string>> = { Threads: '1', Hash: '16' };
+const KOIVISTO_SEARCH: BotSearchBudget = { kind: 'depth', depth: 14, movetimeMs: 500 };
 
 const KOIVISTO: BotPreset = {
   id: 'koivisto',
@@ -173,17 +211,23 @@ const KOIVISTO: BotPreset = {
   source: 'https://github.com/Luecx/Koivisto',
   ratings: [],
   defaultRating: 0,
-  platforms: ['win32'],
-  executable: 'koivisto.exe',
-  uciOptions: { Threads: '1', Hash: '16' },
-  search: { kind: 'depth', depth: 14, movetimeMs: 500 },
+  search: KOIVISTO_SEARCH,
   bookPlies: 8,
-  assets: [
+  assets: [],
+  variants: [
     {
-      file: 'koivisto.exe',
-      url: 'https://github.com/Luecx/Koivisto/releases/download/v9.0/Koivisto_9.0-windows-avx2-pgo.exe',
-      bytes: 15_685_147,
-      sha256: '9fcea126ed7dc882718bd22804d6c1227377009cd24fb983a1694a6d625e443e'
+      platforms: ['win32'],
+      executable: KOIVISTO_WINDOWS.file,
+      uciOptions: KOIVISTO_OPTIONS,
+      assets: [KOIVISTO_WINDOWS],
+      search: KOIVISTO_SEARCH
+    },
+    {
+      platforms: ['linux'],
+      executable: KOIVISTO_LINUX.file,
+      uciOptions: KOIVISTO_OPTIONS,
+      assets: [KOIVISTO_LINUX],
+      search: KOIVISTO_SEARCH
     }
   ]
 };
@@ -387,6 +431,33 @@ export function searchFor(
   capabilities: Readonly<BotCapabilities>
 ): BotSearchBudget {
   return selectBotVariant(preset, platform, capabilities)?.search ?? preset.search;
+}
+
+/** True when the catalog has any build for this platform. */
+export function isPresetSupported(
+  preset: Readonly<BotPreset>,
+  platform: BotPlatform
+): boolean {
+  return variantsFor(preset, platform).length > 0;
+}
+
+/**
+ * Variants to install and try, best first: the preferred one, then every
+ * fallback that has no special requirement (the CPU build behind CUDA, BLAS
+ * behind Metal, and so on). Duplicates are removed.
+ */
+export function usableVariantsFor(
+  preset: Readonly<BotPreset>,
+  platform: BotPlatform,
+  capabilities: Readonly<BotCapabilities>
+): BotVariant[] {
+  const preferred = selectBotVariant(preset, platform, capabilities);
+  if (!preferred) return [];
+  const result = [preferred];
+  for (const variant of variantsFor(preset, platform)) {
+    if (!variant.requiresNvidia && !result.includes(variant)) result.push(variant);
+  }
+  return result;
 }
 
 /** Display name for a seat, e.g. "Maia-3 1600" or "4ku 5.1". */

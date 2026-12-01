@@ -351,7 +351,7 @@ The catalog ships one human-like model and four engines:
 | `4ku` | Minimalist 4 KB engine | intermediate | MIT |
 | `koivisto` | Sharp, tactical NNUE | superhuman | GPL-3.0 |
 | `stockfish` | Universal reference engine | superhuman | GPL-3.0 |
-| `lc0` | AlphaZero-style MCTS (Leela Chess Zero 0.32.1 CPU) | strategic; about 600 visits per move on CPU | GPL-3.0 |
+| `lc0` | AlphaZero-style MCTS (Leela Chess Zero, BT4) | full strength; GPU when available | GPL-3.0 |
 
 ### Seating a bot in the app
 
@@ -398,13 +398,27 @@ moves of people near a rating; "Maia-3 1600" is a style and strength target, not
 a measured Elo, and it never rates you. The picker says so, and the API returns
 the same note in `ratingNote`.
 
-**Leela Chess Zero** is the AlphaZero-style option. `lc0` pins the official
-v0.32.1 **Windows CPU/OpenBLAS** build and the small 15×192 network shipped inside
-that archive, then searches for about two seconds per move (roughly 600 visits
-on a CPU). That makes it a strategic sparring partner, not the full-strength GPU
-build you see in engine tournaments; Stockfish and Koivisto remain the strength
-tier. The network travels inside the verified zip, so a seat needs only one
-pinned asset.
+**Leela Chess Zero** is the AlphaZero-style full-strength option. It always uses
+the current **BT4 policytune** network (382 MB) with 5-second searches, the same
+network the Lc0 project sends to engine competitions. The binary is chosen per
+platform and installed by the same `pnpm bots install` command as the other bots:
+
+- **Windows + NVIDIA:** the CUDA 12 build, with its CUDA libraries included
+  (about 555 MB). This is used automatically when `nvidia-smi` is present.
+- **Windows without NVIDIA:** the Intel DNNL CPU build (about 23 MB), still
+  running the full BT4 network.
+- **macOS:** the official universal (Intel + Apple Silicon) v0.32.0 binary; the
+  launcher prefers Metal when that build reports it and falls back to BLAS.
+  v0.32.1 shipped no macOS asset, so this pins the last stable one.
+- **Linux:** the `lc0` already on `PATH` (use your package manager or build it
+  from source). `pnpm bots install lc0` fetches the network and the launcher
+  chooses CUDA, HIP, Metal, oneDNN, or BLAS from the backends that binary
+  actually reports.
+
+The selected variant is pinned by byte size and SHA-256 just like Stockfish, and
+the installer skips variants this host cannot run. Expect about 940 MB for the
+Windows NVIDIA install (CUDA build + network) and about 405 MB for the Windows
+CPU fallback.
 
 ### Seeds: no two bot games are scripted
 
@@ -426,7 +440,10 @@ size and SHA-256, verified before use, never bundled with the package.
   sf_19/stockfish.exe        managed Stockfish
   bots/4ku.exe               pinned engine binaries
   bots/koivisto.exe
-  bots/lc0-v0.32.1-windows-cpu-openblas/  Leela CPU build + bundled network
+  bots/lc0-v0.32.1-windows-gpu-nvidia-cuda12/  Leela CUDA build (NVIDIA)
+  bots/lc0-v0.32.1-windows-cpu-dnnl/           Leela CPU build (no NVIDIA)
+  bots/lc0-v0.32.0-macos_12.6.1               Leela macOS universal binary
+  bots/BT4-1024x15x32h-swa-6147500-policytune-332.pb.gz  full-strength network
   bots/maia3_79m.onnx        pinned ONNX model (299 MB)
   bots/install.json
 ```
@@ -1002,7 +1019,7 @@ The repository ships with:
   persistence/tokens, step/quiz grading, progress persistence, REST attempts and
   quiz answers with live `course-progress` broadcasts, and disjoint `tools/list`
   results for `/mcp` vs `/mcp/courses`.
-- **241/241 Vitest tests pass.**
+- **242/242 Vitest tests pass.**
 
 The server was also smoke-tested over the wire with the official MCP client
 (`tools/list`, `create_game`, `join_game`, UCI moves, `get_game`) and the UI was
@@ -1028,6 +1045,10 @@ checked in a headless browser, including a live WebSocket move update.
   `src/openings/release.ts`. Downloads are verified before use, and archive paths
   are checked for traversal. Use `--no-engine-download` to disable all three
   downloads, or `--engine <path>` to replace the engine download.
+- Optional bot installs add their own verified downloads: Maia-3 (~300 MB),
+  Lc0's full BT4 network (~365 MB) plus the platform build (Windows CUDA
+  ~555 MB, Windows CPU ~23 MB, macOS ~5 MB), 4ku, and Koivisto. Each asset is
+  pinned by byte size and SHA-256 before it is used.
 - Stockfish runs as a local child process. Only the configured path is executed;
   no part of an HTTP/MCP request can choose the binary.
 - The MCP server has no resources or prompts; all state is returned by tools.

@@ -10,6 +10,7 @@
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import {
+  chmodSync,
   createWriteStream,
   existsSync,
   mkdirSync,
@@ -24,7 +25,15 @@ import path from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 
-import { BOT_PRESETS, type BotAsset, type BotPreset } from '../shared/bots.js';
+import {
+  BOT_PRESETS,
+  selectBotVariant,
+  type BotAsset,
+  type BotCapabilities,
+  type BotPlatform,
+  type BotPreset,
+  type BotVariant
+} from '../shared/bots.js';
 
 const ATTEMPTS = 3;
 const TIMEOUT_MS = 300_000;
@@ -42,6 +51,9 @@ export interface InstallOptions {
   /** Preset ids to install; every preset in the catalog when omitted. */
   readonly ids?: readonly string[];
   readonly log: (message: string) => void;
+  /** Override host detection in tests. */
+  readonly platform?: BotPlatform;
+  readonly capabilities?: Readonly<BotCapabilities>;
 }
 
 /** `<data-dir>/engine/bots`, beside the managed Stockfish download. */
@@ -51,6 +63,59 @@ export function botCacheDir(dataDir: string): string {
 
 export function botCachePath(dataDir: string, file: string): string {
   return path.join(botCacheDir(dataDir), file);
+}
+
+/** The three platforms the bot catalog describes. */
+export function hostBotPlatform(): BotPlatform {
+  if (process.platform === 'win32') return 'win32';
+  if (process.platform === 'darwin') return 'darwin';
+  return 'linux';
+}
+
+/**
+ * Resolve a bare command on PATH. On Windows, also checks NVIDIA's NVSMI folder
+ * so an installed driver is recognized even when that directory is not on PATH.
+ */
+export function findOnPath(command: string): string | null {
+  const withExtensions = !command.includes('.');
+  const extensions =
+    process.platform === 'win32'
+      ? (process.env.PATHEXT ?? '.EXE;.CMD;.BAT').split(';').filter(Boolean)
+      : [''];
+  const names = withExtensions
+    ? extensions.map((extension) =>
+        process.platform === 'win32' ? `${command}${extension.toLowerCase()}` : `${command}${extension}`
+      )
+    : [command];
+
+  for (const directory of (process.env.PATH ?? '').split(path.delimiter)) {
+    if (!directory) continue;
+    for (const name of names) {
+      const candidate = path.join(directory, name);
+      try {
+        if (statSync(candidate).isFile()) return candidate;
+      } catch {
+        // Keep looking.
+      }
+    }
+  }
+
+  if (process.platform === 'win32' && process.env.ProgramFiles) {
+    const nvsmi = path.join(process.env.ProgramFiles, 'NVIDIA Corporation', 'NVSMI', command);
+    if (existsSync(nvsmi)) return nvsmi;
+  }
+  return null;
+}
+
+/** Detected once per process: the same host cannot grow a GPU mid-run. */
+let cachedCapabilities: BotCapabilities | null = null;
+
+export function botCapabilities(): BotCapabilities {
+  if (!cachedCapabilities) {
+    const nvidiaSmi = process.platform === 'win32' ? 'nvidia-smi.exe' : 'nvidia-smi';
+    cachedCapabilities = { nvidia: findOnPath(nvidiaSmi) !== null };
+  }
+  return cachedCapabilities;
 }
 
 /**
@@ -114,13 +179,28 @@ function isAssetInstalled(
   }
 }
 
-/** True when every file a preset needs is present and its runtime is available. */
-export function isPresetInstalled(preset: Readonly<BotPreset>, dataDir: string): boolean {
+/** True when the variant's executable is present (cached or on PATH). */
+function executableAvailable(variant: Readonly<BotVariant>, root: string): boolean {
+  if (variant.external) return findOnPath(variant.executable) !== null;
+  if (!variant.executable) return true;
+  return existsSync(path.join(root, variant.executable));
+}
+
+/** True when every file the selected variant needs is present and runnable. */
+export function isPresetInstalled(
+  preset: Readonly<BotPreset>,
+  dataDir: string,
+  platform: BotPlatform = hostBotPlatform(),
+  capabilities: Readonly<BotCapabilities> = botCapabilities()
+): boolean {
+  const variant = selectBotVariant(preset, platform, capabilities);
+  if (!variant) return false;
+
   const root = botCacheDir(dataDir);
   const manifest = readManifest(root);
-  if (!preset.assets.every((asset) => isAssetInstalled(root, asset, manifest))) return false;
+  if (!variant.assets.every((asset) => isAssetInstalled(root, asset, manifest))) return false;
   if (preset.kind === 'onnx' && !hasOnnxRuntime()) return false;
-  return preset.executable === undefined || existsSync(path.join(root, preset.executable));
+  return executableAvailable(variant, root);
 }
 
 function extractZip(archive: string, destination: string): void {
@@ -212,6 +292,8 @@ async function installAsset(
       const target = path.join(root, asset.file);
       rmSync(target, { force: true });
       renameSync(temporary, target);
+      // A fetched macOS/Linux binary must stay executable after the move.
+      if (process.platform !== 'win32') chmodSync(target, 0o755);
     }
 
     writeManifest(root, next);
@@ -225,6 +307,9 @@ async function installAsset(
 export async function installBots(options: Readonly<InstallOptions>): Promise<void> {
   const root = botCacheDir(options.dataDir);
   mkdirSync(root, { recursive: true });
+  const platform = options.platform ?? hostBotPlatform();
+  const capabilities = options.capabilities ?? botCapabilities();
+  const explicit = options.ids !== undefined && options.ids.length > 0;
 
   const selected =
     options.ids && options.ids.length > 0
@@ -240,9 +325,28 @@ export async function installBots(options: Readonly<InstallOptions>): Promise<vo
   const seen = new Set<string>();
 
   for (const preset of selected) {
+    const variant = selectBotVariant(preset, platform, capabilities);
+    if (!variant) {
+      const message = `${preset.name} (${preset.id}) is not available on ${platform}.`;
+      if (explicit) throw new Error(message);
+      options.log(`${message} Skipped.`);
+      continue;
+    }
+
+    if (variant.external && findOnPath(variant.executable) === null) {
+      const message =
+        `${preset.name} needs "${variant.executable}" on PATH. Install it with your ` +
+        `package manager or build it from source, then run ` +
+        `pnpm bots install ${preset.id} again to fetch its network.`;
+      if (explicit) throw new Error(message);
+      options.log(`${preset.name} (${preset.id})`);
+      options.log(`  ${message} Skipped.`);
+      continue;
+    }
+
     options.log(`${preset.name} (${preset.id})`);
 
-    for (const asset of preset.assets) {
+    for (const asset of variant.assets) {
       if (seen.has(asset.file)) continue;
       seen.add(asset.file);
 
@@ -254,8 +358,8 @@ export async function installBots(options: Readonly<InstallOptions>): Promise<vo
       manifest = await installAsset(root, asset, manifest, options.log);
     }
 
-    if (preset.executable && !existsSync(path.join(root, preset.executable))) {
-      throw new Error(`${preset.id}: ${preset.executable} is missing after install.`);
+    if (!executableAvailable(variant, root)) {
+      throw new Error(`${preset.id}: ${variant.executable} is missing after install.`);
     }
     options.log('  ready');
   }

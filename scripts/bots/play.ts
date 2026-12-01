@@ -25,7 +25,12 @@ import type {
 import { loadBook, pickBookMove } from '../../src/bots/book.js';
 import { boardHistory } from '../../src/bots/history.js';
 import { newBotSeed, seededRandom } from '../../src/bots/random.js';
-import { botMoveTimeoutMs, openBotSession, type BotSession } from '../../src/bots/runtime.js';
+import {
+  botMoveTimeoutMs,
+  hostBotSearch,
+  openBotSession,
+  type BotSession
+} from '../../src/bots/runtime.js';
 import { numberOption, optionalCount } from './args.js';
 
 interface RequestOptions {
@@ -161,7 +166,7 @@ async function playGame(
     // oxlint-disable-next-line no-await-in-loop -- a bot answers one move at a time
     const engineMove = await engine.move(
       fen,
-      goTokens(preset.search, clock),
+      goTokens(hostBotSearch(preset), clock),
       botMoveTimeoutMs(preset),
       {
         history: boardHistory(

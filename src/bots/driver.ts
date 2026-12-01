@@ -16,7 +16,7 @@ import type { GameStore } from '../store.js';
 import { loadBook, pickBookMove } from './book.js';
 import { boardHistory } from './history.js';
 import { seededRandom } from './random.js';
-import { botMoveTimeoutMs, openBotSession, type BotSession } from './runtime.js';
+import { botMoveTimeoutMs, hostBotSearch, openBotSession, type BotSession } from './runtime.js';
 
 export interface BotDriverOptions {
   readonly store: Readonly<GameStore>;
@@ -160,7 +160,7 @@ export class BotDriver {
       const session = await this.acquire(gameId, seat, preset, bot.rating, bot.seed);
       move = await session.move(
         fen,
-        goTokens(preset.search, clock ? { whiteMs: clock.whiteMs, blackMs: clock.blackMs } : null),
+        goTokens(hostBotSearch(preset), clock ? { whiteMs: clock.whiteMs, blackMs: clock.blackMs } : null),
         botMoveTimeoutMs(preset),
         { history: boardHistory(bound.initialFen, bound.sanMoves), ply }
       );

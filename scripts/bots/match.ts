@@ -19,7 +19,12 @@ import {
 import { resolveDataDir } from '../../src/shared/paths.js';
 import { loadBook, pickBookMove } from '../../src/bots/book.js';
 import { newBotSeed, seededRandom } from '../../src/bots/random.js';
-import { botMoveTimeoutMs, openBotSession, type BotSession } from '../../src/bots/runtime.js';
+import {
+  botMoveTimeoutMs,
+  hostBotSearch,
+  openBotSession,
+  type BotSession
+} from '../../src/bots/runtime.js';
 import { numberOption, optionalCount } from './args.js';
 
 interface GameResult {
@@ -107,7 +112,7 @@ async function playGame(
     // oxlint-disable-next-line no-await-in-loop -- the engines take turns by definition
     const engineMove = await side.engine.move(
       fen,
-      goTokens(side.preset.search, null),
+      goTokens(hostBotSearch(side.preset), null),
       botMoveTimeoutMs(side.preset),
       { history, ply }
     );

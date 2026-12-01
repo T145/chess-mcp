@@ -9,9 +9,16 @@
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 
-import { BOT_PRESETS } from '../../src/shared/bots.js';
+import { BOT_PRESETS, selectBotVariant } from '../../src/shared/bots.js';
 import { resolveDataDir } from '../../src/shared/paths.js';
-import { botCacheDir, hasOnnxRuntime, installBots, isPresetInstalled } from '../../src/bots/cache.js';
+import {
+  botCacheDir,
+  botCapabilities,
+  hasOnnxRuntime,
+  hostBotPlatform,
+  installBots,
+  isPresetInstalled
+} from '../../src/bots/cache.js';
 import { matchCommand } from './match.js';
 import { playCommand } from './play.js';
 
@@ -45,13 +52,18 @@ function listCommand(argv: readonly string[]): void {
   }
 
   const dataDir = dataDirFrom(values['data-dir']);
+  const platform = hostBotPlatform();
+  const capabilities = botCapabilities();
   console.log(`Bots in ${botCacheDir(dataDir)}`);
   console.log(`ONNX runtime: ${hasOnnxRuntime() ? 'available' : 'missing (pnpm install)'}\n`);
 
   for (const preset of BOT_PRESETS) {
-    const status = isPresetInstalled(preset, dataDir)
-      ? 'installed'
-      : `missing (pnpm bots -- install ${preset.id})`;
+    const variant = selectBotVariant(preset, platform, capabilities);
+    const status = variant
+      ? isPresetInstalled(preset, dataDir, platform, capabilities)
+        ? 'installed'
+        : `missing (pnpm bots -- install ${preset.id})`
+      : `not available on ${platform}`;
     console.log(`${preset.id}  ${status}`);
     console.log(`  ${preset.name} - ${preset.style}`);
     console.log(
@@ -59,6 +71,7 @@ function listCommand(argv: readonly string[]): void {
         ? `  ratings: ${preset.ratings.join(', ')}`
         : `  ${preset.ratingNote}`
     );
+    if (variant?.external) console.log(`  uses ${variant.executable} from PATH`);
     console.log(`  ${preset.license} | ${preset.source}`);
   }
 

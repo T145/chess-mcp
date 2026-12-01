@@ -10,6 +10,14 @@
 
 export type BotEngineKind = 'onnx' | 'stockfish' | 'binary';
 
+/** Platforms a variant can run on. Unsupported platforms map to the nearest. */
+export type BotPlatform = 'win32' | 'darwin' | 'linux';
+
+/** What the host can do, used to choose between same-platform variants. */
+export interface BotCapabilities {
+  readonly nvidia: boolean;
+}
+
 /** A pinned download, verified by size and SHA-256 before use. */
 export interface BotAsset {
   readonly file: string;
@@ -27,6 +35,30 @@ export type BotSearchBudget =
   | { readonly kind: 'movetime'; readonly movetimeMs: number }
   /** Engines that only accept `go wtime/btime` (4ku); the clock is the budget. */
   | { readonly kind: 'clock'; readonly fallbackMs: number };
+
+/**
+ * One way to run a preset on a platform. The installer downloads `assets` and
+ * the launcher runs `executable` (cache-relative, or a PATH command when
+ * `external`), applying `args`, `uciOptions`, and the search budget.
+ */
+export interface BotVariant {
+  readonly platforms: readonly BotPlatform[];
+  /** Prefer this variant only when an NVIDIA GPU is present. */
+  readonly requiresNvidia?: boolean;
+  readonly executable: string;
+  /** The executable is a system command on PATH rather than a cached file. */
+  readonly external?: boolean;
+  /** Extra argv; `{cache}` is replaced by the bot cache directory. */
+  readonly args?: readonly string[];
+  /**
+   * Candidate backend names, preferred first. The launcher asks the binary which
+   * backends it actually reports and appends the first match.
+   */
+  readonly backends?: readonly string[];
+  readonly uciOptions?: Readonly<Record<string, string>>;
+  readonly search: BotSearchBudget;
+  readonly assets: readonly BotAsset[];
+}
 
 export interface BotPreset {
   readonly id: string;
@@ -56,6 +88,11 @@ export interface BotPreset {
   readonly uciOptions?: Readonly<Record<string, string>>;
   /** Model variant for ONNX presets, e.g. "79m". */
   readonly model?: string;
+  /**
+   * Platform-specific run configurations. When present the installer and
+   * launcher use only the matching variant; otherwise the fields above are used.
+   */
+  readonly variants?: readonly BotVariant[];
 }
 
 /** The Maia-3 ladder, matching the levels the Maia site offers. */
@@ -161,37 +198,102 @@ const STOCKFISH: BotPreset = {
 };
 
 /**
- * Leela Chess Zero's Windows CPU build (OpenBLAS). The release archive ships a
- * small 15×192 SE network, so a seat needs only one pinned asset; a GPU build
- * would be much stronger but is not portable enough to pin for every user.
+ * Full-strength Leela: the current top BT4 network plus the platform's best
+ * available build. Windows prefers CUDA when an NVIDIA GPU is present and falls
+ * back to the Intel DNNL CPU build; macOS uses the official universal binary and
+ * picks Metal when the build reports it; Linux uses an `lc0` already on PATH.
  */
+const LC0_NETWORK: BotAsset = {
+  file: 'BT4-1024x15x32h-swa-6147500-policytune-332.pb.gz',
+  url: 'https://storage.lczero.org/files/networks-contrib/BT4-1024x15x32h-swa-6147500-policytune-332.pb.gz',
+  bytes: 382_645_315,
+  sha256: 'e6ada9d6c4a769bfab3aa0848d82caeb809aa45f83e6c605fc58a31d21bdd618'
+};
+
+const LC0_CUDA: BotAsset = {
+  file: 'lc0-v0.32.1-windows-gpu-nvidia-cuda12.zip',
+  url: 'https://github.com/LeelaChessZero/lc0/releases/download/v0.32.1/lc0-v0.32.1-windows-gpu-nvidia-cuda12.zip',
+  bytes: 581_970_338,
+  sha256: '8d0ce17676eb15e303bea9e790742d31c94ce5d24107f6187adc58e820f6d2f7',
+  extract: 'zip'
+};
+
+const LC0_CPU: BotAsset = {
+  file: 'lc0-v0.32.1-windows-cpu-dnnl.zip',
+  url: 'https://github.com/LeelaChessZero/lc0/releases/download/v0.32.1/lc0-v0.32.1-windows-cpu-dnnl.zip',
+  bytes: 24_001_097,
+  sha256: 'b9cfcfbd3dabffbfd452f6e8e087c22273721bef48eba19640b6d92006c142f5',
+  extract: 'zip'
+};
+
+/**
+ * The last stable macOS build: v0.32.1 shipped no macOS asset, while v0.32.0
+ * published a universal (Intel + Apple Silicon) binary.
+ */
+const LC0_MACOS: BotAsset = {
+  file: 'lc0-v0.32.0-macos_12.6.1',
+  url: 'https://github.com/LeelaChessZero/lc0/releases/download/v0.32.0/lc0-v0.32.0-macos_12.6.1',
+  bytes: 5_042_416,
+  sha256: '2d276ad784fc0a9a00dc6e0a71d0340fb8805acf27a1874c769f3d8e7c60c81e'
+};
+
+const LC0_WEIGHTS = `--weights={cache}/${LC0_NETWORK.file}`;
+const LC0_SEARCH: BotSearchBudget = { kind: 'movetime', movetimeMs: 5_000 };
+
 const LC0: BotPreset = {
   id: 'lc0',
-  name: 'Leela Chess Zero 0.32.1',
+  name: 'Leela Chess Zero',
   kind: 'binary',
-  style: 'AlphaZero-style: a neural network guides Monte Carlo tree search, with a strategic, human-free style',
+  style:
+    'AlphaZero-style: a neural-net policy and value guide Monte Carlo tree search, ' +
+    'for a strategic, human-free style',
   ratingNote:
-    'AlphaZero-style MCTS on CPU: the bundled small net gets roughly 600 visits per move, ' +
-    'so it is a strategic sparring partner rather than full GPU strength',
+    'Full strength: the BT4 policytune network with 5-second searches. Windows uses ' +
+    'CUDA on NVIDIA GPUs (Intel DNNL CPU otherwise), macOS prefers Metal, and Linux ' +
+    'runs the lc0 already on PATH.',
   license: 'GPL-3.0',
   source: 'https://github.com/LeelaChessZero/lc0',
   ratings: [],
   defaultRating: 0,
-  executable: 'lc0-v0.32.1-windows-cpu-openblas/lc0.exe',
-  args: [
-    '--backend=blas',
-    '--weights={cache}/lc0-v0.32.1-windows-cpu-openblas/791556.pb.gz'
-  ],
-  uciOptions: { Threads: '2', NNCacheSize: '200000' },
-  search: { kind: 'movetime', movetimeMs: 2_000 },
+  search: LC0_SEARCH,
   bookPlies: 8,
-  assets: [
+  assets: [],
+  variants: [
     {
-      file: 'lc0-v0.32.1-windows-cpu-openblas.zip',
-      url: 'https://github.com/LeelaChessZero/lc0/releases/download/v0.32.1/lc0-v0.32.1-windows-cpu-openblas.zip',
-      bytes: 23_818_982,
-      sha256: 'b2caa8443f0e0cb15cf76c335c53985f2973cd6438e77d3e2366cd21d2effa38',
-      extract: 'zip'
+      platforms: ['win32'],
+      requiresNvidia: true,
+      executable: 'lc0-v0.32.1-windows-gpu-nvidia-cuda12/lc0.exe',
+      args: ['--backend=cuda', LC0_WEIGHTS],
+      uciOptions: { Threads: '2', NNCacheSize: '200000' },
+      search: LC0_SEARCH,
+      assets: [LC0_CUDA, LC0_NETWORK]
+    },
+    {
+      platforms: ['win32'],
+      executable: 'lc0-v0.32.1-windows-cpu-dnnl/lc0.exe',
+      args: ['--backend=blas', LC0_WEIGHTS],
+      uciOptions: { Threads: '4', NNCacheSize: '50000' },
+      search: LC0_SEARCH,
+      assets: [LC0_CPU, LC0_NETWORK]
+    },
+    {
+      platforms: ['darwin'],
+      executable: LC0_MACOS.file,
+      backends: ['metal', 'blas', 'eigen'],
+      args: [LC0_WEIGHTS],
+      uciOptions: { Threads: '2', NNCacheSize: '200000' },
+      search: LC0_SEARCH,
+      assets: [LC0_MACOS, LC0_NETWORK]
+    },
+    {
+      platforms: ['linux'],
+      executable: 'lc0',
+      external: true,
+      backends: ['cuda', 'hip', 'metal', 'onednn', 'dnnl', 'blas', 'eigen'],
+      args: [LC0_WEIGHTS],
+      uciOptions: { Threads: '2', NNCacheSize: '200000' },
+      search: LC0_SEARCH,
+      assets: [LC0_NETWORK]
     }
   ]
 };
@@ -228,6 +330,53 @@ export function goTokens(
 
 export function findBotPreset(id: string): BotPreset | null {
   return BOT_PRESETS.find((preset) => preset.id === id) ?? null;
+}
+
+/** A legacy preset's single run configuration, expressed as a variant. */
+function legacyVariant(preset: Readonly<BotPreset>): BotVariant {
+  return {
+    platforms: ['win32', 'darwin', 'linux'],
+    executable: preset.executable ?? '',
+    ...(preset.args ? { args: preset.args } : {}),
+    ...(preset.uciOptions ? { uciOptions: preset.uciOptions } : {}),
+    search: preset.search,
+    assets: preset.assets
+  };
+}
+
+/** Every variant that can run on `platform`, in catalog order. */
+export function variantsFor(
+  preset: Readonly<BotPreset>,
+  platform: BotPlatform
+): BotVariant[] {
+  if (!preset.variants) return [legacyVariant(preset)];
+  return preset.variants.filter((variant) => variant.platforms.includes(platform));
+}
+
+/**
+ * Pick the best available variant for a host: a matching NVIDIA variant wins,
+ * otherwise the first variant with no special requirement.
+ */
+export function selectBotVariant(
+  preset: Readonly<BotPreset>,
+  platform: BotPlatform,
+  capabilities: Readonly<BotCapabilities>
+): BotVariant | null {
+  const candidates = variantsFor(preset, platform);
+  return (
+    candidates.find((variant) => variant.requiresNvidia && capabilities.nvidia) ??
+    candidates.find((variant) => !variant.requiresNvidia) ??
+    null
+  );
+}
+
+/** The search budget the selected variant uses on this host. */
+export function searchFor(
+  preset: Readonly<BotPreset>,
+  platform: BotPlatform,
+  capabilities: Readonly<BotCapabilities>
+): BotSearchBudget {
+  return selectBotVariant(preset, platform, capabilities)?.search ?? preset.search;
 }
 
 /** Display name for a seat, e.g. "Maia-3 1600" or "4ku 5.1". */

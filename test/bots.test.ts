@@ -6,7 +6,7 @@ import { BotDriver } from '../src/bots/driver.js';
 import { boardHistory } from '../src/bots/history.js';
 import { samplePolicy } from '../src/bots/policy.js';
 import { seededRandom } from '../src/bots/random.js';
-import type { BotMoveContext, BotSession } from '../src/bots/runtime.js';
+import { pickBackend, type BotMoveContext, type BotSession } from '../src/bots/runtime.js';
 import {
   BOT_PRESETS,
   DEFAULT_BOT_PRESET,
@@ -14,6 +14,9 @@ import {
   findBotPreset,
   goTokens,
   resolveBotRating,
+  searchFor,
+  selectBotVariant,
+  variantsFor,
   type BotPreset
 } from '../src/shared/bots.js';
 import { normalizeFen } from '../src/shared/openings.js';
@@ -137,7 +140,7 @@ describe('bot catalog', () => {
       '500'
     ]);
     expect(goTokens(preset('maia3').search, null)).toEqual(['nodes', '1']);
-    expect(goTokens(preset('lc0').search, null)).toEqual(['movetime', '2000']);
+    expect(goTokens(preset('lc0').search, null)).toEqual(['movetime', '5000']);
     expect(goTokens(preset('4ku').search, { whiteMs: 5_000, blackMs: 4_000 })).toEqual([
       'wtime',
       '5000',
@@ -146,25 +149,58 @@ describe('bot catalog', () => {
     ]);
   });
 
-  it('seats Leela with a pinned CPU build and its bundled network', () => {
+  it('offers full-strength Leela builds for Windows, macOS, and Linux', () => {
     const lc0 = preset('lc0');
-    expect(lc0.name).toBe('Leela Chess Zero 0.32.1');
+    const noGpu = { nvidia: false };
+    const gpu = { nvidia: true };
+
     expect(lc0.kind).toBe('binary');
-    expect(lc0.executable).toBe('lc0-v0.32.1-windows-cpu-openblas/lc0.exe');
-    expect(lc0.args).toContain('--backend=blas');
-    expect(lc0.args?.join(' ')).toContain('791556.pb.gz');
-    expect(lc0.assets).toHaveLength(1);
-    expect(lc0.assets[0]).toMatchObject({
-      file: 'lc0-v0.32.1-windows-cpu-openblas.zip',
-      bytes: 23_818_982,
-      extract: 'zip'
-    });
-    expect(lc0.search.kind).toBe('movetime');
+    expect(lc0.name).toBe('Leela Chess Zero');
+    expect(variantsFor(lc0, 'win32')).toHaveLength(2);
+
+    const windowsGpu = selectBotVariant(lc0, 'win32', gpu);
+    expect(windowsGpu?.requiresNvidia).toBe(true);
+    expect(windowsGpu?.executable).toContain('cuda12');
+    expect(windowsGpu?.args).toContain('--backend=cuda');
+    expect(windowsGpu?.search).toEqual({ kind: 'movetime', movetimeMs: 5_000 });
+
+    const windowsCpu = selectBotVariant(lc0, 'win32', noGpu);
+    expect(windowsCpu?.executable).toContain('cpu-dnnl');
+    expect(windowsCpu?.requiresNvidia).toBeUndefined();
+
+    const macos = selectBotVariant(lc0, 'darwin', noGpu);
+    expect(macos?.executable).toBe('lc0-v0.32.0-macos_12.6.1');
+    expect(macos?.backends?.[0]).toBe('metal');
+
+    const linux = selectBotVariant(lc0, 'linux', noGpu);
+    expect(linux?.external).toBe(true);
+    expect(linux?.executable).toBe('lc0');
+
+    const network = windowsCpu?.assets.find((asset) => asset.file.startsWith('BT4-'));
+    expect(network).toMatchObject({ bytes: 382_645_315 });
+    expect(network?.sha256).toMatch(/^[a-f0-9]{64}$/u);
+    expect(searchFor(lc0, 'win32', noGpu)).toEqual({ kind: 'movetime', movetimeMs: 5_000 });
+  });
+
+  it('picks the first backend the binary reports', () => {
+    const help = [
+      '  -b,  --backend=CHOICE',
+      '               [UCI: Backend  DEFAULT: blas  VALUES: blas,eigen,metal,cuda]',
+      ''
+    ].join('\n');
+    expect(pickBackend(help, ['metal', 'blas'])).toBe('metal');
+    expect(pickBackend(help, ['cuda', 'hip'])).toBe('cuda');
+    expect(pickBackend(help, ['hip'])).toBeNull();
+    expect(pickBackend('no backend list here', ['blas'])).toBeNull();
   });
 
   it('pins every downloaded asset by byte size and SHA-256', () => {
     for (const entry of BOT_PRESETS) {
-      for (const asset of entry.assets) {
+      const assets = [
+        ...entry.assets,
+        ...(entry.variants ?? []).flatMap((variant) => variant.assets)
+      ];
+      for (const asset of assets) {
         expect(asset.bytes).toBeGreaterThan(0);
         expect(asset.sha256).toMatch(/^[a-f0-9]{64}$/u);
         expect(asset.url).toMatch(/^https:\/\//u);

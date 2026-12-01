@@ -16,6 +16,7 @@ import {
   type BotPreset
 } from '../../src/shared/bots.js';
 import { resolveDataDir } from '../../src/shared/paths.js';
+import { remainingMs } from '../../src/shared/timeControl.js';
 import type {
   Color,
   CreateGameResponse,
@@ -156,8 +157,14 @@ async function playGame(
     }
 
     const fen = game.fen;
+    const now = Date.now();
     const clock = game.clock
-      ? { whiteMs: game.clock.whiteMs, blackMs: game.clock.blackMs }
+      ? {
+          whiteMs: remainingMs(game.clock, 'white', now),
+          blackMs: remainingMs(game.clock, 'black', now),
+          incrementMs: game.clock.incrementMs,
+          turn: game.turn
+        }
       : null;
     const random = seededRandom((seed + game.moves.length * 0x9e3779b1) >>> 0);
     const allowance = bookPlies ?? preset.bookPlies;

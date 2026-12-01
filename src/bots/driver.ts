@@ -10,8 +10,15 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 
 import type { OpeningBook } from '../shared/openings.js';
-import { botDisplayName, findBotPreset, goTokens, type BotPreset } from '../shared/bots.js';
-import type { BotSeatInfo, Color } from '../shared/protocol.js';
+import {
+  botDisplayName,
+  findBotPreset,
+  goTokens,
+  type BotClockBudget,
+  type BotPreset
+} from '../shared/bots.js';
+import type { BotSeatInfo, Color, GameClock } from '../shared/protocol.js';
+import { remainingMs } from '../shared/timeControl.js';
 import type { GameStore } from '../store.js';
 import { loadBook, pickBookMove } from './book.js';
 import { boardHistory } from './history.js';
@@ -28,7 +35,8 @@ export interface BotDriverOptions {
   readonly createSession?: (
     preset: Readonly<BotPreset>,
     rating: number,
-    seed: number
+    seed: number,
+    clock: Readonly<GameClock> | null
   ) => Promise<BotSession>;
   /** Opening book; loaded from the data directory when omitted. */
   readonly book?: OpeningBook | null;
@@ -42,6 +50,20 @@ interface SessionEntry {
 }
 
 const DEFAULT_THINK_DELAY = (random: () => number): number => 150 + Math.floor(random() * 450);
+
+/** Cap the cosmetic pause when the move is spending a real clock. */
+const CLOCKED_THINK_DELAY_MAX_MS = 100;
+
+/** Clock-aware search budget for the side to move, or null in an untimed game. */
+function clockBudget(clock: Readonly<GameClock>, seat: Color): BotClockBudget {
+  const now = Date.now();
+  return {
+    whiteMs: remainingMs(clock, 'white', now),
+    blackMs: remainingMs(clock, 'black', now),
+    incrementMs: clock.incrementMs,
+    turn: seat
+  };
+}
 
 /**
  * Key a live session or an in-flight move by its seat. A bot-vs-bot game has two
@@ -65,8 +87,8 @@ export class BotDriver {
     this.options = options;
     this.createSession =
       options.createSession ??
-      ((preset, rating, seed) =>
-        openBotSession(preset, rating, seed, options.dataDir, null, options.log));
+      ((preset, rating, seed, clock) =>
+        openBotSession(preset, rating, seed, options.dataDir, null, options.log, clock));
     this.book = options.book === undefined ? loadBook(options.dataDir) : options.book;
     this.thinkDelayMs = options.thinkDelayMs ?? DEFAULT_THINK_DELAY;
   }
@@ -151,6 +173,7 @@ export class BotDriver {
     const random = seededRandom((bot.seed + ply * 0x9e3779b1) >>> 0);
     const bound = this.options.store.get(gameId);
     const clock = bound.currentClock;
+    const budget = clock ? clockBudget(clock, seat) : null;
     const theory =
       this.book && ply < preset.bookPlies ? pickBookMove(fen, this.book, random) : null;
 
@@ -158,17 +181,20 @@ export class BotDriver {
     // a bot actually has to think.
     let move = theory;
     if (!move) {
-      const session = await this.acquire(gameId, seat, preset, bot.rating, bot.seed);
+      const session = await this.acquire(gameId, seat, preset, bot.rating, bot.seed, clock);
       move = await session.move(
         fen,
-        goTokens(hostBotSearch(preset), clock ? { whiteMs: clock.whiteMs, blackMs: clock.blackMs } : null),
+        goTokens(hostBotSearch(preset), budget),
         botMoveTimeoutMs(preset),
         { history: boardHistory(bound.initialFen, bound.sanMoves), ply }
       );
     }
     if (!move) throw new Error(`${preset.id} returned no move for ${fen}.`);
 
-    await sleep(this.thinkDelayMs(random));
+    const delay = this.thinkDelayMs(random);
+    // Skip the cosmetic pause entirely when the mover is nearly out of time.
+    const remaining = budget ? (seat === 'white' ? budget.whiteMs : budget.blackMs) : Infinity;
+    await sleep(clock ? (remaining < 1_000 ? 0 : Math.min(delay, CLOCKED_THINK_DELAY_MAX_MS)) : delay);
 
     // The position may have moved on (resignation, flag fall, deletion) while
     // the engine searched; never apply a stale move.
@@ -183,7 +209,8 @@ export class BotDriver {
     seat: Color,
     preset: Readonly<BotPreset>,
     rating: number,
-    seed: number
+    seed: number,
+    clock: Readonly<GameClock> | null
   ): Promise<BotSession> {
     const key = seatKey(gameId, seat);
     const existing = this.sessions.get(key);
@@ -192,7 +219,7 @@ export class BotDriver {
       return existing.session;
     }
 
-    const session = await this.createSession(preset, rating, seed);
+    const session = await this.createSession(preset, rating, seed, clock);
     this.sessions.set(key, { session, lastUsed: Date.now() });
     await this.evict();
     return session;

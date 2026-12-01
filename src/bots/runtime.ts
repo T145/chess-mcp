@@ -8,6 +8,7 @@
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
+import { availableParallelism } from 'node:os';
 import path from 'node:path';
 
 import { engineCandidates, managedEnginePath } from '../engine/locate.js';
@@ -22,6 +23,7 @@ import {
   type BotSearchBudget,
   type BotVariant
 } from '../shared/bots.js';
+import type { ClockConfig, TimeControlCategory } from '../shared/protocol.js';
 import { botCacheDir, botCapabilities, findOnPath, hostBotPlatform, variantInstalled } from './cache.js';
 import { BotEngine } from './uci.js';
 
@@ -178,19 +180,76 @@ function variantArgs(
   return args;
 }
 
+/**
+ * Threads per engine. Stockfish's FAQ says to leave one or two processors free;
+ * here two bot seats and the review engine can run at the same time, so each
+ * engine gets half of what remains, capped at 8.
+ */
+function botThreads(): number {
+  let available = 4;
+  try {
+    available = availableParallelism();
+  } catch {
+    // Fall back to a conservative value on platforms without the API.
+  }
+  return Math.max(1, Math.min(8, Math.floor((available - 2) / 2)));
+}
+
+/**
+ * Hash size by time control, following Stockfish's published gameplay guidance
+ * (16 MB for ultra-bullet, 64 for bullet, 192 for blitz) and growing it for
+ * rapid and daily games. Untimed games sit between blitz and rapid.
+ */
+const BOT_HASH_MB: Readonly<Record<TimeControlCategory, number>> = {
+  bullet: 64,
+  blitz: 192,
+  rapid: 256,
+  daily: 256
+};
+
+export function botHashMb(category: TimeControlCategory | null): number {
+  return category ? BOT_HASH_MB[category] : 128;
+}
+
+/**
+ * The UCI options a preset asks the host to derive. Empty for engines whose
+ * settings are fixed (4ku), model-driven (Maia), or already supplied per variant
+ * (lc0's backend threads and network cache).
+ */
+export function botTuningOptions(
+  preset: Readonly<BotPreset>,
+  clock: Readonly<ClockConfig> | null = null
+): Record<string, string> {
+  if (!preset.tuning) return {};
+  const options: Record<string, string> = {};
+  if (preset.tuning.threads) options.Threads = String(botThreads());
+  if (preset.tuning.hash) options.Hash = String(botHashMb(clock?.category ?? null));
+  return options;
+}
+
+/** Preset/variant options with the host-derived settings layered on top. */
+function tunedOptions(
+  preset: Readonly<BotPreset>,
+  base: Readonly<Record<string, string>>,
+  clock: Readonly<ClockConfig> | null
+): Record<string, string> {
+  return { ...base, ...botTuningOptions(preset, clock) };
+}
+
 /** Build the launch description for a binary or Stockfish bot seat. */
 export function resolveBotLaunch(
   preset: Readonly<BotPreset>,
   dataDir: string,
   override?: string | null,
   platform: BotPlatform = hostBotPlatform(),
-  capabilities: Readonly<BotCapabilities> = botCapabilities()
+  capabilities: Readonly<BotCapabilities> = botCapabilities(),
+  clock: Readonly<ClockConfig> | null = null
 ): BotLaunch {
   if (preset.kind === 'stockfish') {
     return {
       command: resolveStockfishPath(dataDir),
       args: [],
-      uciOptions: preset.uciOptions ?? {}
+      uciOptions: tunedOptions(preset, preset.uciOptions ?? {}, clock)
     };
   }
 
@@ -208,7 +267,7 @@ export function resolveBotLaunch(
   return {
     command,
     args: variantArgs(variant, dataDir, backend),
-    uciOptions: variant.uciOptions ?? {}
+    uciOptions: tunedOptions(preset, variant.uciOptions ?? {}, clock)
   };
 }
 
@@ -243,7 +302,8 @@ export async function openBotSession(
   seed: number,
   dataDir: string,
   override?: string | null,
-  log: (message: string) => void = () => {}
+  log: (message: string) => void = () => {},
+  clock: Readonly<ClockConfig> | null = null
 ): Promise<BotSession> {
   if (preset.kind === 'onnx') {
     // Loaded on demand so a server without the ONNX runtime never imports it.
@@ -252,7 +312,7 @@ export async function openBotSession(
   }
 
   if (preset.kind === 'stockfish') {
-    return BotEngine.start(resolveBotLaunch(preset, dataDir));
+    return BotEngine.start(resolveBotLaunch(preset, dataDir, null, undefined, undefined, clock));
   }
 
   const platform = hostBotPlatform();
@@ -291,7 +351,7 @@ export async function openBotSession(
         const session = await BotEngine.start({
           command,
           args: variantArgs(variant, dataDir, backend),
-          uciOptions: variant.uciOptions ?? {}
+          uciOptions: tunedOptions(preset, variant.uciOptions ?? {}, clock)
         });
         if (backend) log(`${preset.name}: using the ${backend} backend`);
         return session;

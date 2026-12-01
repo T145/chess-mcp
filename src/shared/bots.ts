@@ -7,6 +7,7 @@
  * file system, so the web app can render the picker from the same data the
  * server validates against.
  */
+import type { Color } from './protocol.js';
 
 export type BotEngineKind = 'onnx' | 'stockfish' | 'binary';
 
@@ -32,9 +33,40 @@ export interface BotAsset {
 export type BotSearchBudget =
   | { readonly kind: 'depth'; readonly depth: number; readonly movetimeMs: number }
   | { readonly kind: 'nodes'; readonly nodes: number }
-  | { readonly kind: 'movetime'; readonly movetimeMs: number }
+  | {
+      readonly kind: 'movetime';
+      /** Per-move ceiling used when the game has a clock. */
+      readonly movetimeMs: number;
+      /** Per-move budget when the game has no clock; defaults to the ceiling. */
+      readonly untimedMs?: number;
+    }
   /** Engines that only accept `go wtime/btime` (4ku); the clock is the budget. */
   | { readonly kind: 'clock'; readonly fallbackMs: number };
+
+/**
+ * The clock handed to an engine for its own time management. Values are the
+ * time left at the instant the search starts, so an engine never budgets more
+ * than the game has. `incrementMs` and `turn` are optional so older callers can
+ * still pass a plain pair of clocks.
+ */
+export interface BotClockBudget {
+  readonly whiteMs: number;
+  readonly blackMs: number;
+  /** Per-move increment; only sent when greater than zero. */
+  readonly incrementMs?: number;
+  /** Side to move, used to cap one move safely inside the clock. */
+  readonly turn?: Color;
+}
+
+/**
+ * UCI settings the host should derive instead of pinning. Stockfish documents
+ * both: threads from the available processors and a hash size that grows with
+ * the time control. Only engines that document these options opt in.
+ */
+export interface BotTuning {
+  readonly threads?: boolean;
+  readonly hash?: boolean;
+}
 
 /**
  * One way to run a preset on a platform. The installer downloads `assets` and
@@ -86,6 +118,8 @@ export interface BotPreset {
   /** Extra argv; `{cache}` is replaced by the bot cache directory. */
   readonly args?: readonly string[];
   readonly uciOptions?: Readonly<Record<string, string>>;
+  /** Host-derived UCI settings (see {@link BotTuning}). */
+  readonly tuning?: BotTuning;
   /** Model variant for ONNX presets, e.g. "79m". */
   readonly model?: string;
   /**
@@ -199,7 +233,20 @@ const KOIVISTO_LINUX: BotAsset = {
 };
 
 const KOIVISTO_OPTIONS: Readonly<Record<string, string>> = { Threads: '1', Hash: '16' };
-const KOIVISTO_SEARCH: BotSearchBudget = { kind: 'depth', depth: 14, movetimeMs: 500 };
+/**
+ * Engines with real time management get a per-move ceiling and the game clock.
+ * Two seconds keeps bot-vs-bot games watchable while letting 10-minute games
+ * use far more of the clock than the old fixed 500 ms (which a depth-14 search
+ * never exhausted).
+ */
+const UCI_TIME_CAP_MS = 2_000;
+/** Untimed games and CLI matches keep the old snappy 500 ms budget. */
+const UCI_UNTIMED_MS = 500;
+const KOIVISTO_SEARCH: BotSearchBudget = {
+  kind: 'movetime',
+  movetimeMs: UCI_TIME_CAP_MS,
+  untimedMs: UCI_UNTIMED_MS
+};
 
 const KOIVISTO: BotPreset = {
   id: 'koivisto',
@@ -213,6 +260,9 @@ const KOIVISTO: BotPreset = {
   defaultRating: 0,
   search: KOIVISTO_SEARCH,
   bookPlies: 8,
+  // Koivisto documents Hash, Threads, and SyzygyPath; the first two are sized
+  // from the host and time control like Stockfish's documented values.
+  tuning: { threads: true, hash: true },
   assets: [],
   variants: [
     {
@@ -242,8 +292,16 @@ const STOCKFISH: BotPreset = {
   source: 'https://github.com/official-stockfish/Stockfish',
   ratings: [],
   defaultRating: 0,
-  uciOptions: { Threads: '1', Hash: '16' },
-  search: { kind: 'depth', depth: 14, movetimeMs: 500 },
+  // Move Overhead is raised from the default of 10 ms: Stockfish documents a
+  // larger value for systems that are not dedicated engine hardware, and this
+  // server shares the CPU with a second bot seat and the review engine.
+  uciOptions: { 'Move Overhead': '50' },
+  tuning: { threads: true, hash: true },
+  search: {
+    kind: 'movetime',
+    movetimeMs: UCI_TIME_CAP_MS,
+    untimedMs: UCI_UNTIMED_MS
+  },
   bookPlies: 8,
   assets: []
 };
@@ -361,18 +419,62 @@ export interface BotClockBudget {
 }
 
 /**
+ * Time left for the side to move. When the caller cannot say whose turn it is,
+ * the smaller clock is used so the resulting move stays safe for either side.
+ */
+function remainingFor(clock: Readonly<BotClockBudget>): number {
+  if (clock.turn === 'white') return clock.whiteMs;
+  if (clock.turn === 'black') return clock.blackMs;
+  return Math.min(clock.whiteMs, clock.blackMs);
+}
+
+/** Leave this much of the bank for process and move-application overhead. */
+const CLOCK_OVERHEAD_MS = 100;
+
+/** `go` tokens that let an engine manage the game clock itself. */
+function clockTokens(clock: Readonly<BotClockBudget>): string[] {
+  const tokens = [
+    'wtime',
+    String(Math.max(1, Math.floor(clock.whiteMs))),
+    'btime',
+    String(Math.max(1, Math.floor(clock.blackMs)))
+  ];
+  const increment = Math.max(0, Math.floor(clock.incrementMs ?? 0));
+  if (increment > 0) {
+    tokens.push('winc', String(increment), 'binc', String(increment));
+  }
+  return tokens;
+}
+
+/**
+ * Never let one move spend the whole bank, even if an engine ignores its own
+ * time manager: a ceiling of the preset's cap, the remaining clock minus the
+ * overhead, or both.
+ */
+function cappedMoveTime(requested: number, clock: Readonly<BotClockBudget>): number {
+  const safe = Math.max(1, remainingFor(clock) - CLOCK_OVERHEAD_MS);
+  return Math.max(1, Math.min(requested, safe));
+}
+
+/**
  * The tokens after `go` for one move. 4ku only understands `wtime`/`btime`, so
  * its budget is the real clock (or a fixed fallback in bot-vs-bot matches).
+ * Engines with real time management receive the clock, the increment, and a
+ * per-move ceiling, so they use more of a slow game's time without risking a
+ * flag in bullet.
  */
 export function goTokens(
   search: Readonly<BotSearchBudget>,
-  clock?: BotClockBudget | null
+  clock?: Readonly<BotClockBudget> | null
 ): string[] {
   if (search.kind === 'depth') {
     return ['depth', String(search.depth), 'movetime', String(search.movetimeMs)];
   }
   if (search.kind === 'nodes') return ['nodes', String(search.nodes)];
-  if (search.kind === 'movetime') return ['movetime', String(search.movetimeMs)];
+  if (search.kind === 'movetime') {
+    if (!clock) return ['movetime', String(search.untimedMs ?? search.movetimeMs)];
+    return [...clockTokens(clock), 'movetime', String(cappedMoveTime(search.movetimeMs, clock))];
+  }
 
   const white = Math.max(200, Math.floor(clock?.whiteMs ?? search.fallbackMs));
   const black = Math.max(200, Math.floor(clock?.blackMs ?? search.fallbackMs));

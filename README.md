@@ -414,9 +414,10 @@ a measured Elo, and it never rates you. The picker says so, and the API returns
 the same note in `ratingNote`.
 
 **Leela Chess Zero** is the AlphaZero-style full-strength option. It always uses
-the current **BT4 policytune** network (382 MB) with 5-second searches, the same
-network the Lc0 project sends to engine competitions. The binary is chosen per
-platform and installed by the same `pnpm bots install` command as the other bots:
+the current **BT4 policytune** network (382 MB) with a 5-second per-move ceiling,
+the same network the Lc0 project sends to engine competitions. The binary is
+chosen per platform and installed by the same `pnpm bots install` command as the
+other bots:
 
 - **Windows + NVIDIA:** the CUDA 12 build, with its CUDA libraries included
   (about 555 MB). This is used when `nvidia-smi` answers and its driver meets the
@@ -442,6 +443,34 @@ Windows NVIDIA install (CUDA build + network) and about 405 MB for the Windows
 CPU fallback. The CPU fallback runs the same BT4 network and is correspondingly
 slow; it exists so the preset still works without a supported GPU. A bot-vs-bot
 game loads the network once per seat, so leave GPU memory for that mode.
+
+### How bots spend the clock
+
+In a timed game the engine is given the game clock, not just a fixed slice: the
+side-to-move's remaining time plus the increment (`wtime`/`btime`/`winc`/`binc`)
+and a per-move ceiling. The engine manages its own budget, so a 10+5 game gets
+much more thought than a 1+0 game, and the bot still cannot flag: the ceiling is
+also clamped to the remaining bank minus 100 ms. `stockfish` and `koivisto` use
+a 2-second ceiling, `lc0` 5 seconds, and `4ku` uses its clock-only protocol
+(exactly `wtime`/`btime`). Untimed games keep the snappy per-move budget
+(500 ms for `stockfish`/`koivisto`, 5 s for `lc0`). The 150–600 ms cosmetic pause
+between moves is reduced to at most 100 ms in timed games so it does not eat the
+bank.
+
+Two Stockfish settings are derived from the host and the game's time control,
+using the engine's published guidance (its FAQ recommends leaving one or two
+processors free, and gives hash sizes by time control):
+
+- **Threads** — half of `available processors − 2`, capped at 8, because two bot
+  seats and the review engine can run at once. A 16-thread machine therefore
+  gives each bot 7 threads; a 4-thread machine gives 1.
+- **Hash** — 64 MB for bullet, 192 MB for blitz, 256 MB for rapid/daily, and
+  128 MB when untimed. `Move Overhead` is raised to 50 ms from the default 10 ms
+  for the same reason Stockfish's documentation gives: this is a loaded system,
+  not dedicated engine hardware. Koivisto documents the same Threads/Hash
+  options and is sized the same way. Leela's documented defaults (threads and
+  network cache per backend) are already supplied by its variants; Maia has no
+  search settings and 4ku accepts no options.
 
 ### Seeds: no two bot games are scripted
 

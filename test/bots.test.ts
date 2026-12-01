@@ -6,7 +6,7 @@ import { BotDriver } from '../src/bots/driver.js';
 import { boardHistory } from '../src/bots/history.js';
 import { samplePolicy } from '../src/bots/policy.js';
 import { seededRandom } from '../src/bots/random.js';
-import { pickBackend, type BotMoveContext, type BotSession } from '../src/bots/runtime.js';
+import { pickBackend, botHashMb, botTuningOptions, type BotMoveContext, type BotSession } from '../src/bots/runtime.js';
 import {
   BOT_PRESETS,
   DEFAULT_BOT_PRESET,
@@ -134,12 +134,7 @@ describe('bot catalog', () => {
   });
 
   it('builds the right go command per budget', () => {
-    expect(goTokens(preset('koivisto').search, null)).toEqual([
-      'depth',
-      '14',
-      'movetime',
-      '500'
-    ]);
+    expect(goTokens(preset('koivisto').search, null)).toEqual(['movetime', '500']);
     expect(goTokens(preset('maia3').search, null)).toEqual(['nodes', '1']);
     expect(goTokens(preset('lc0').search, null)).toEqual(['movetime', '5000']);
     expect(goTokens(preset('4ku').search, { whiteMs: 5_000, blackMs: 4_000 })).toEqual([
@@ -148,6 +143,66 @@ describe('bot catalog', () => {
       'btime',
       '4000'
     ]);
+  });
+
+  it('gives clock-managed engines the remaining time and increment', () => {
+    expect(
+      goTokens(preset('stockfish').search, {
+        whiteMs: 60_000,
+        blackMs: 45_000,
+        incrementMs: 2_000,
+        turn: 'white'
+      })
+    ).toEqual([
+      'wtime',
+      '60000',
+      'btime',
+      '45000',
+      'winc',
+      '2000',
+      'binc',
+      '2000',
+      'movetime',
+      '2000'
+    ]);
+
+    // The per-move ceiling never spends the bank, even with a tiny clock.
+    expect(
+      goTokens(preset('stockfish').search, {
+        whiteMs: 800,
+        blackMs: 60_000,
+        turn: 'white'
+      })
+    ).toEqual(['wtime', '800', 'btime', '60000', 'movetime', '700']);
+
+    // Without a turn, the smaller clock is the safe ceiling.
+    expect(
+      goTokens(preset('lc0').search, { whiteMs: 4_000, blackMs: 60_000 })
+    ).toEqual(['wtime', '4000', 'btime', '60000', 'movetime', '3900']);
+  });
+
+  it('applies the documented Stockfish settings from the host and time control', () => {
+    expect(botHashMb('bullet')).toBe(64);
+    expect(botHashMb('blitz')).toBe(192);
+    expect(botHashMb('rapid')).toBe(256);
+    expect(botHashMb(null)).toBe(128);
+
+    const stockfish = preset('stockfish');
+    const options = botTuningOptions(stockfish, {
+      category: 'blitz',
+      label: '3 + 2',
+      baseMs: 180_000,
+      incrementMs: 2_000
+    });
+    expect(options.Hash).toBe('192');
+    expect(Number(options.Threads)).toBeGreaterThanOrEqual(1);
+    expect(Number(options.Threads)).toBeLessThanOrEqual(8);
+    expect(stockfish.uciOptions?.['Move Overhead']).toBe('50');
+
+    // Engines without documented tunables keep their own settings.
+    expect(botTuningOptions(preset('maia3'), null)).toEqual({});
+    expect(botTuningOptions(preset('lc0'), null)).toEqual({});
+    expect(botTuningOptions(preset('4ku'), null)).toEqual({});
   });
 
   it('offers full-strength Leela builds for Windows, macOS, and Linux', () => {

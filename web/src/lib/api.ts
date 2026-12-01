@@ -117,6 +117,7 @@ export const api = {
     timeControl?: string | null;
     profileToken?: string | null;
     bot?: BotSeatRequest | null;
+    bots?: readonly BotSeatRequest[] | null;
   }>): Promise<CreateGameResponse> {
     return request('/api/games', { method: 'POST', body: JSON.stringify(body) });
   },

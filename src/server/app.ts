@@ -39,6 +39,7 @@ import { firstNonEmpty } from '../shared/text.js';
 import type { ThemeRoutes } from '../themes/service.js';
 import {
   PROFILE_IMAGE_MAX_LENGTH,
+  type BotSeatRequest,
   type Color,
   type CreateGameRequest,
   type DrawRequest,
@@ -58,19 +59,21 @@ import {
 import { findTimeControlPreset, timeControlIds, toClockConfig } from '../shared/timeControl.js';
 import type { GameStore } from '../store.js';
 
+const botSeatSchema = z.object({
+  presetId: z.string().min(1).max(40),
+  rating: z.number().int().min(0).max(5000).optional(),
+  seed: z.number().int().min(0).max(2 ** 31 - 1).optional(),
+  seat: z.enum(['white', 'black']).optional()
+});
+
 const createGameSchema = z.object({
   name: z.string().min(1).max(40),
   color: z.enum(['white', 'black', 'random', 'none']),
   timeControl: z.string().min(1).max(20).nullish(),
   profileToken: z.string().min(1).nullish(),
-  bot: z
-    .object({
-      presetId: z.string().min(1).max(40),
-      rating: z.number().int().min(0).max(5000).optional(),
-      seed: z.number().int().min(0).max(2 ** 31 - 1).optional(),
-      seat: z.enum(['white', 'black']).optional()
-    })
-    .nullish()
+  bot: botSeatSchema.nullish(),
+  // Two entries (one per side) is the bot-vs-bot case the web app creates.
+  bots: z.array(botSeatSchema).min(1).max(2).nullish()
 }) satisfies z.ZodType<CreateGameRequest>;
 
 /** Resolve a preset id from a request into a clock config (or null = untimed). */
@@ -495,17 +498,25 @@ export function createApp(store: Readonly<GameStore>, options: AppOptions = {}):
     const profile =
       profileFromToken(profiles, body.profileToken) ?? sessionProfile(profiles, req);
 
-    // Validate the bot request before anything is created: a rejected seat must
-    // not leave an empty game behind.
-    let botSeat: { preset: BotPreset; rating: number; seat: Color } | null = null;
-    if (body.bot) {
+    // Validate every bot before anything is created: a rejected seat must not
+    // leave an empty game behind.
+    type PreparedBot = {
+      preset: BotPreset;
+      rating: number;
+      seat: Color;
+      seed?: number;
+    };
+
+    const prepareBot = (request: Readonly<BotSeatRequest>, seat: Color): PreparedBot => {
       if (!options.bots) {
         throw new UserError('Bots are disabled on this server (--no-bots).');
       }
-      const preset = findBotPreset(body.bot.presetId);
+      if (seat === color) throw new UserError('The bot cannot take your seat.');
+
+      const preset = findBotPreset(request.presetId);
       if (!preset) {
         throw new UserError(
-          `Unknown bot "${body.bot.presetId}". Use one of: ${BOT_PRESETS.map((entry) => entry.id).join(', ')}.`
+          `Unknown bot "${request.presetId}". Use one of: ${BOT_PRESETS.map((entry) => entry.id).join(', ')}.`
         );
       }
       if (!options.bots.installed(preset.id)) {
@@ -514,18 +525,44 @@ export function createApp(store: Readonly<GameStore>, options: AppOptions = {}):
         );
       }
 
-      const seat = body.bot.seat ?? oppositeSeat(color === 'none' ? null : color);
-      if (!seat) throw new UserError('Pass bot.seat when the game has no human seat.');
-      if (seat === color) throw new UserError('The bot cannot take your seat.');
-
       let rating: number;
       try {
-        rating = resolveBotRating(preset, body.bot.rating ?? null);
+        rating = resolveBotRating(preset, request.rating ?? null);
       } catch (error) {
         throw new UserError(error instanceof Error ? error.message : String(error));
       }
+      return {
+        preset,
+        rating,
+        seat,
+        ...(request.seed === undefined ? {} : { seed: request.seed })
+      };
+    };
 
-      botSeat = { preset, rating, seat };
+    if (body.bot && body.bots) {
+      throw new UserError('Pass either "bot" (one bot) or "bots" (explicit seats), not both.');
+    }
+
+    const botSeats: PreparedBot[] = [];
+    if (body.bots) {
+      // Explicit bot seats make a game nobody plays: both sides are engines, so
+      // there is no human seat to claim and the creator spectates.
+      if (color !== 'none') {
+        throw new UserError('A game with explicit "bots" needs color "none" (spectate).');
+      }
+      for (const request of body.bots) {
+        if (!request.seat) {
+          throw new UserError('Each entry in "bots" needs a seat ("white" or "black").');
+        }
+        botSeats.push(prepareBot(request, request.seat));
+      }
+      if (new Set(botSeats.map((entry) => entry.seat)).size !== botSeats.length) {
+        throw new UserError('Each bot in "bots" must take a different seat.');
+      }
+    } else if (body.bot) {
+      const seat = body.bot.seat ?? oppositeSeat(color === 'none' ? null : color);
+      if (!seat) throw new UserError('Pass bot.seat when the game has no human seat.');
+      botSeats.push(prepareBot(body.bot, seat));
     }
 
     const created = store.create({
@@ -536,13 +573,18 @@ export function createApp(store: Readonly<GameStore>, options: AppOptions = {}):
       profileId: profile?.id ?? null
     });
 
-    if (botSeat && body.bot) {
-      store.fillBotSeat(created.game.id, botSeat.seat, {
-        presetId: botSeat.preset.id,
-        rating: botSeat.rating,
-        seed: body.bot.seed ?? newBotSeed(),
-        name: botDisplayName(botSeat.preset, botSeat.rating)
-      });
+    if (botSeats.length > 0) {
+      // Fill Black first so a White bot is only scheduled once both seats exist.
+      for (const seat of ['black', 'white'] as const) {
+        const bot = botSeats.find((entry) => entry.seat === seat);
+        if (!bot) continue;
+        store.fillBotSeat(created.game.id, seat, {
+          presetId: bot.preset.id,
+          rating: bot.rating,
+          seed: bot.seed ?? newBotSeed(),
+          name: botDisplayName(bot.preset, bot.rating)
+        });
+      }
       res.status(201).json({ ...created, game: store.getPublic(created.game.id) });
       return;
     }

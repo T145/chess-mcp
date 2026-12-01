@@ -26,11 +26,14 @@ const CATEGORY_ICONS: Record<TimeControlCategory, string> = {
 
 const DEFAULT_TIME_CONTROL = '10+0';
 
-/** One row of the bot picker: presets plus the currently selected rating. */
-const OPPONENTS = [
+/** Who fills the game: no bot, one bot, or two bots to spectate. */
+type OpponentMode = 'human' | 'bot' | 'spectate';
+
+const OPPONENTS: ReadonlyArray<{ value: OpponentMode; label: string; hint: string }> = [
   { value: 'human', label: 'Human', hint: 'Invite a person or an MCP agent' },
-  { value: 'bot', label: 'Bot', hint: 'Plays on this machine' }
-] as const;
+  { value: 'bot', label: 'Bot', hint: 'Plays on this machine' },
+  { value: 'spectate', label: 'Bot vs bot', hint: 'Two engines — sit back and watch' }
+];
 
 function presetClass(active: boolean): string {
   return `rounded-lg border px-2 py-2 text-xs font-semibold transition-colors ${
@@ -38,6 +41,57 @@ function presetClass(active: boolean): string {
       ? 'border-accent/70 bg-accent/10 text-ink'
       : 'border-line bg-panel-2 text-muted hover:border-slate-500/60 hover:text-ink'
   }`;
+}
+
+/** Engine and rating picker for one bot seat, shared by the spectate dialog. */
+function BotPicker({
+  label,
+  botId,
+  rating,
+  onPreset,
+  onRating
+}: Readonly<{
+  label: string;
+  botId: string;
+  rating: number;
+  onPreset: (id: string) => void;
+  onRating: (rating: number) => void;
+}>) {
+  const preset = findBotPreset(botId) ?? DEFAULT_BOT_PRESET;
+  return (
+    <div className="space-y-2 rounded-xl border border-line bg-panel-2 p-2.5">
+      <span className="block text-xs font-semibold uppercase tracking-wider text-muted">
+        {label}
+      </span>
+      <select
+        className="input"
+        value={preset.id}
+        aria-label={`${label} engine`}
+        onChange={(event) =>{  onPreset(event.target.value); }}
+      >
+        {BOT_PRESETS.map((entry) => (
+          <option key={entry.id} value={entry.id}>
+            {entry.name}
+          </option>
+        ))}
+      </select>
+      {preset.ratings.length > 0 && (
+        <select
+          className="input"
+          value={rating}
+          aria-label={`${label} rating`}
+          onChange={(event) =>{  onRating(Number(event.target.value)); }}
+        >
+          {preset.ratings.map((level) => (
+            <option key={level} value={level}>
+              {preset.name} {level}
+            </option>
+          ))}
+        </select>
+      )}
+      <p className="text-[11px] leading-5 text-muted">{preset.ratingNote}</p>
+    </div>
+  );
 }
 
 export function NewGameDialog({
@@ -48,17 +102,24 @@ export function NewGameDialog({
   const [name, setName] = useState(() => account?.name ?? getPlayerName());
   const [color, setColor] = useState<CreateGameColor>('white');
   const [timeControl, setTimeControl] = useState<string | null>(DEFAULT_TIME_CONTROL);
-  const [opponent, setOpponent] = useState<'human' | 'bot'>('human');
+  const [opponent, setOpponent] = useState<OpponentMode>('human');
   const [botId, setBotId] = useState(DEFAULT_BOT_PRESET.id);
   const [rating, setRating] = useState(DEFAULT_BOT_PRESET.defaultRating);
+  // Two seats for the spectate mode: no human colour is claimed.
+  const [whiteBotId, setWhiteBotId] = useState(DEFAULT_BOT_PRESET.id);
+  const [whiteRating, setWhiteRating] = useState(DEFAULT_BOT_PRESET.defaultRating);
+  const [blackBotId, setBlackBotId] = useState(DEFAULT_BOT_PRESET.id);
+  const [blackRating, setBlackRating] = useState(DEFAULT_BOT_PRESET.defaultRating);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const botPreset = findBotPreset(botId) ?? DEFAULT_BOT_PRESET;
+  const whiteBot = findBotPreset(whiteBotId) ?? DEFAULT_BOT_PRESET;
+  const blackBot = findBotPreset(blackBotId) ?? DEFAULT_BOT_PRESET;
   const playableColors =
     opponent === 'bot' ? COLORS.filter((option) => option.value !== 'none') : COLORS;
 
-  const chooseOpponent = (next: 'human' | 'bot'): void => {
+  const chooseOpponent = (next: OpponentMode): void => {
     setOpponent(next);
     // A bot needs an opposing seat, so an open board has to become a real side.
     if (next === 'bot' && color === 'none') setColor('white');
@@ -69,17 +130,27 @@ export function NewGameDialog({
     setRating((findBotPreset(id) ?? DEFAULT_BOT_PRESET).defaultRating);
   };
 
+  const chooseWhiteBot = (id: string): void => {
+    setWhiteBotId(id);
+    setWhiteRating((findBotPreset(id) ?? DEFAULT_BOT_PRESET).defaultRating);
+  };
+
+  const chooseBlackBot = (id: string): void => {
+    setBlackBotId(id);
+    setBlackRating((findBotPreset(id) ?? DEFAULT_BOT_PRESET).defaultRating);
+  };
+
   const submit = async (event: SubmitEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
     setBusy(true);
     setError(null);
     try {
       const trimmed = name.trim() || 'Player';
-      setPlayerName(trimmed);
+      if (opponent !== 'spectate') setPlayerName(trimmed);
 
       const created = await api.createGame({
         name: account?.name ?? trimmed,
-        color,
+        color: opponent === 'spectate' ? 'none' : color,
         timeControl,
         bot:
           opponent === 'bot'
@@ -87,6 +158,21 @@ export function NewGameDialog({
                 presetId: botPreset.id,
                 rating: botPreset.ratings.length > 0 ? rating : undefined
               }
+            : null,
+        bots:
+          opponent === 'spectate'
+            ? [
+                {
+                  presetId: whiteBot.id,
+                  rating: whiteBot.ratings.length > 0 ? whiteRating : undefined,
+                  seat: 'white'
+                },
+                {
+                  presetId: blackBot.id,
+                  rating: blackBot.ratings.length > 0 ? blackRating : undefined,
+                  seat: 'black'
+                }
+              ]
             : null
       });
       if (created.seat && created.token) {
@@ -105,39 +191,40 @@ export function NewGameDialog({
   return (
     <Dialog open={open} onClose={onClose} title="New game">
       <form onSubmit={(event) => void submit(event)} className="space-y-4">
-        {account ? (
-          <div className="rounded-xl border border-accent/40 bg-accent/10 px-3 py-2.5">
-            <p className="text-sm font-semibold">
-              Playing as {account.name}
-              {account.username && (
-                <span className="ml-1 font-normal text-muted">@{account.username}</span>
-              )}
-            </p>
-            <p className="mt-1 text-[11px] leading-4 text-muted">
-              This game is linked to your account, so your seat identity is recognized in every
-              future game.
-            </p>
-          </div>
-        ) : (
-          <>
-            <label className="block">
-              <span className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted">
-                Your name
-              </span>
-              <input
-                className="input"
-                value={name}
-                onChange={(event) =>{  setName(event.target.value); }}
-                maxLength={40}
-                placeholder="Player"
-              />
-            </label>
-            <p className="rounded-lg border border-line bg-panel-2 px-3 py-2 text-[11px] leading-4 text-muted">
-              Playing as a guest. Sign in from the sidebar to keep this identity across games
-              and browser restarts.
-            </p>
-          </>
-        )}
+        {opponent !== 'spectate' &&
+          (account ? (
+            <div className="rounded-xl border border-accent/40 bg-accent/10 px-3 py-2.5">
+              <p className="text-sm font-semibold">
+                Playing as {account.name}
+                {account.username && (
+                  <span className="ml-1 font-normal text-muted">@{account.username}</span>
+                )}
+              </p>
+              <p className="mt-1 text-[11px] leading-4 text-muted">
+                This game is linked to your account, so your seat identity is recognized in every
+                future game.
+              </p>
+            </div>
+          ) : (
+            <>
+              <label className="block">
+                <span className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted">
+                  Your name
+                </span>
+                <input
+                  className="input"
+                  value={name}
+                  onChange={(event) =>{  setName(event.target.value); }}
+                  maxLength={40}
+                  placeholder="Player"
+                />
+              </label>
+              <p className="rounded-lg border border-line bg-panel-2 px-3 py-2 text-[11px] leading-4 text-muted">
+                Playing as a guest. Sign in from the sidebar to keep this identity across games
+                and browser restarts.
+              </p>
+            </>
+          ))}
 
         <fieldset>
           <legend className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted">
@@ -206,28 +293,53 @@ export function NewGameDialog({
           </div>
         )}
 
-        <fieldset>
-          <legend className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted">
-            Play as
-          </legend>
-          <div className="grid gap-2 sm:grid-cols-2">
-            {playableColors.map((option) => (
-              <button
-                key={option.value}
-                type="button"
-                onClick={() =>{  setColor(option.value); }}
-                className={`rounded-xl border px-3 py-2.5 text-left transition-colors ${
-                  color === option.value
-                    ? 'border-accent/70 bg-accent/10'
-                    : 'border-line bg-panel-2 hover:border-slate-500/60'
-                }`}
-              >
-                <span className="block text-sm font-semibold">{option.label}</span>
-                <span className="mt-0.5 block text-[11px] text-muted">{option.hint}</span>
-              </button>
-            ))}
+        {opponent === 'spectate' && (
+          <div className="space-y-2">
+            <BotPicker
+              label="White bot"
+              botId={whiteBot.id}
+              rating={whiteRating}
+              onPreset={chooseWhiteBot}
+              onRating={setWhiteRating}
+            />
+            <BotPicker
+              label="Black bot"
+              botId={blackBot.id}
+              rating={blackRating}
+              onPreset={chooseBlackBot}
+              onRating={setBlackRating}
+            />
+            <p className="rounded-lg border border-line bg-panel-2 px-3 py-2 text-[11px] leading-4 text-muted">
+              Both seats are engines. The server plays the whole game on this machine and you
+              watch live; no seat token is issued, so nobody can move for either side.
+            </p>
           </div>
-        </fieldset>
+        )}
+
+        {opponent !== 'spectate' && (
+          <fieldset>
+            <legend className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted">
+              Play as
+            </legend>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {playableColors.map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  onClick={() =>{  setColor(option.value); }}
+                  className={`rounded-xl border px-3 py-2.5 text-left transition-colors ${
+                    color === option.value
+                      ? 'border-accent/70 bg-accent/10'
+                      : 'border-line bg-panel-2 hover:border-slate-500/60'
+                  }`}
+                >
+                  <span className="block text-sm font-semibold">{option.label}</span>
+                  <span className="mt-0.5 block text-[11px] text-muted">{option.hint}</span>
+                </button>
+              ))}
+            </div>
+          </fieldset>
+        )}
 
         <fieldset>
           <legend className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted">
@@ -274,8 +386,9 @@ export function NewGameDialog({
         </fieldset>
 
         <p className="rounded-lg border border-line bg-panel-2 px-3 py-2 text-xs leading-5 text-muted">
-          After creating, you can copy an agent prompt (MCP over Streamable HTTP) or share the game
-          link with another human. Everything stays on this machine.
+          {opponent === 'spectate'
+            ? 'Both engines run on the server, so the game keeps moving even if you close the tab. When it ends it can be reviewed like any other game.'
+            : 'After creating, you can copy an agent prompt (MCP over Streamable HTTP) or share the game link with another human. Everything stays on this machine.'}
         </p>
 
         {error && (
@@ -289,7 +402,7 @@ export function NewGameDialog({
             Cancel
           </button>
           <button type="submit" className="btn btn-primary" disabled={busy}>
-            {busy ? 'Creating…' : 'Create game'}
+            {busy ? 'Creating…' : opponent === 'spectate' ? 'Start watching' : 'Create game'}
           </button>
         </div>
       </form>

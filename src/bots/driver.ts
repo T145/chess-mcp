@@ -43,6 +43,14 @@ interface SessionEntry {
 
 const DEFAULT_THINK_DELAY = (random: () => number): number => 150 + Math.floor(random() * 450);
 
+/**
+ * Key a live session or an in-flight move by its seat. A bot-vs-bot game has two
+ * engines, so a per-game key would hand the second seat the first one's engine.
+ */
+function seatKey(gameId: string, seat: Color): string {
+  return `${gameId}:${seat}`;
+}
+
 export class BotDriver {
   private readonly options: BotDriverOptions;
   private readonly sessions = new Map<string, SessionEntry>();
@@ -93,7 +101,7 @@ export class BotDriver {
   }
 
   private schedule(gameId: string): void {
-    if (this.disposed || this.pending.has(gameId)) return;
+    if (this.disposed) return;
 
     let game;
     try {
@@ -111,13 +119,18 @@ export class BotDriver {
     const bot = game.seats[seat].bot;
     if (!bot) return;
 
-    this.pending.add(gameId);
+    // One move per seat at a time. A bot-vs-bot game has two keys, so the next
+    // side can be scheduled by the publish that ends this move.
+    const key = seatKey(gameId, seat);
+    if (this.pending.has(key)) return;
+
+    this.pending.add(key);
     void this.play(gameId, seat, bot, game.fen, game.moveCount)
       .catch((error: unknown) => {
-        this.options.log(`Bot move failed in ${gameId}: ${String(error)}`);
+        this.options.log(`Bot move failed in ${gameId} (${seat}): ${String(error)}`);
       })
       .finally(() => {
-        this.pending.delete(gameId);
+        this.pending.delete(key);
       });
   }
 
@@ -144,7 +157,7 @@ export class BotDriver {
     // a bot actually has to think.
     let move = theory;
     if (!move) {
-      const session = await this.acquire(gameId, preset, bot.rating, bot.seed);
+      const session = await this.acquire(gameId, seat, preset, bot.rating, bot.seed);
       move = await session.move(
         fen,
         goTokens(preset.search, clock ? { whiteMs: clock.whiteMs, blackMs: clock.blackMs } : null),
@@ -166,28 +179,32 @@ export class BotDriver {
 
   private async acquire(
     gameId: string,
+    seat: Color,
     preset: Readonly<BotPreset>,
     rating: number,
     seed: number
   ): Promise<BotSession> {
-    const existing = this.sessions.get(gameId);
+    const key = seatKey(gameId, seat);
+    const existing = this.sessions.get(key);
     if (existing) {
       existing.lastUsed = Date.now();
       return existing.session;
     }
 
     const session = await this.createSession(preset, rating, seed);
-    this.sessions.set(gameId, { session, lastUsed: Date.now() });
+    this.sessions.set(key, { session, lastUsed: Date.now() });
     await this.evict();
     return session;
   }
 
   /** Close the least recently used sessions past the cap. */
   private async evict(): Promise<void> {
-    const limit = this.options.maxSessions ?? 2;
+    // Four seats ≈ two bot-vs-bot games (or two human-vs-bot games) before the
+    // least recently used engine is closed.
+    const limit = this.options.maxSessions ?? 4;
     while (this.sessions.size > limit) {
       const victim = [...this.sessions.entries()]
-        .filter(([gameId]) => !this.pending.has(gameId))
+        .filter(([key]) => !this.pending.has(key))
         .toSorted((left, right) => left[1].lastUsed - right[1].lastUsed)[0];
       if (!victim) return;
 
@@ -197,11 +214,15 @@ export class BotDriver {
     }
   }
 
+  /** Close both seats of a game (or the single seat it had). */
   private async release(gameId: string): Promise<void> {
-    const entry = this.sessions.get(gameId);
-    if (!entry) return;
-    this.sessions.delete(gameId);
-    await entry.session.dispose();
+    const prefix = `${gameId}:`;
+    const entries = [...this.sessions.entries()].filter(([key]) => key.startsWith(prefix));
+    for (const [key, entry] of entries) {
+      this.sessions.delete(key);
+      // oxlint-disable-next-line no-await-in-loop -- dispose one seat at a time
+      await entry.session.dispose();
+    }
   }
 }
 

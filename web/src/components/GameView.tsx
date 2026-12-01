@@ -558,6 +558,7 @@ function GameSession({
   const cardFrameStyle =
     boardSize > 0 ? { width: boardSize + (evalVisible ? EVAL_BAR_WIDTH : 0) } : undefined;
   const hasAgent = game.seats.white.kind === 'llm' || game.seats.black.kind === 'llm';
+  const botGame = game.seats.white.kind === 'bot' && game.seats.black.kind === 'bot';
   const courseButtonHint =
     game.status.phase === 'playing'
       ? 'Finish the game and analyse it to generate a course'
@@ -573,6 +574,7 @@ function GameSession({
         {game.clock && <span className="chip">{describeTimeControl(game.clock)}</span>}
         {hotseat && <span className="chip chip-open">Hotseat</span>}
         {isSpectator && <span className="chip">Spectator</span>}
+        {botGame && <span className="chip">Bot vs bot</span>}
         {hasAgent && <span className="chip chip-llm">LLM game</span>}
         {selectedPly !== null && (
           <button

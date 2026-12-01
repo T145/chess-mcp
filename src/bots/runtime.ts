@@ -2,7 +2,7 @@
  * How a bot preset becomes a running engine: its command, argv, and UCI options.
  *
  * Binary engines run from the shared engine cache, Stockfish from the app's
- * managed copy, and Maia from its pinned ONNX model. Sessions are per game: a
+ * managed copy, and Maia from its pinned ONNX model. Sessions are per seat: a
  * UCI engine needs its own process, while ONNX sessions share the loaded model
  * and keep only the seat's rating and seed.
  */

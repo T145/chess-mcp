@@ -509,6 +509,76 @@ describe('HTTP API and WebSocket', () => {
     }
   });
 
+  it('creates a bot-vs-bot game with no seat to claim', async () => {
+    const server = await startServer({ bots: { installed: () => true } });
+    try {
+      const created = await post<CreateGameResponse>(server.base, '/api/games', {
+        name: 'Spectator',
+        color: 'none',
+        bots: [
+          { presetId: 'maia3', rating: 1200, seat: 'white', seed: 7 },
+          { presetId: '4ku', seat: 'black', seed: 9 }
+        ]
+      });
+
+      expect(created.status).toBe(201);
+      // Nobody holds a seat, so the creator only watches: no token is issued.
+      expect(created.body.seat).toBeNull();
+      expect(created.body.token).toBeNull();
+      expect(created.body.game.seats.white).toEqual({
+        kind: 'bot',
+        name: 'Maia-3 1200',
+        bot: { presetId: 'maia3', rating: 1200 }
+      });
+      expect(created.body.game.seats.black).toEqual({
+        kind: 'bot',
+        name: '4ku 5.1',
+        bot: { presetId: '4ku', rating: 0 }
+      });
+      expect(created.body.game.status.phase).toBe('playing');
+      expect(created.body.game.turn).toBe('white');
+    } finally {
+      await server.close();
+    }
+  });
+
+  it('rejects bot-vs-bot requests that claim a human side or repeat a seat', async () => {
+    const server = await startServer({ bots: { installed: () => true } });
+    try {
+      const humanSide = await post<{ error: string }>(server.base, '/api/games', {
+        name: 'Spectator',
+        color: 'white',
+        bots: [
+          { presetId: 'maia3', seat: 'white' },
+          { presetId: 'maia3', seat: 'black' }
+        ]
+      });
+      expect(humanSide.status).toBe(400);
+      expect(humanSide.body.error).toMatch(/color "none"/ui);
+
+      const repeated = await post<{ error: string }>(server.base, '/api/games', {
+        name: 'Spectator',
+        color: 'none',
+        bots: [
+          { presetId: 'maia3', seat: 'white' },
+          { presetId: 'maia3', seat: 'white' }
+        ]
+      });
+      expect(repeated.status).toBe(400);
+      expect(repeated.body.error).toMatch(/different seat/ui);
+
+      const missingSeat = await post<{ error: string }>(server.base, '/api/games', {
+        name: 'Spectator',
+        color: 'none',
+        bots: [{ presetId: 'maia3' }]
+      });
+      expect(missingSeat.status).toBe(400);
+      expect(missingSeat.body.error).toMatch(/needs a seat/ui);
+    } finally {
+      await server.close();
+    }
+  });
+
   it('swaps seats before the first move and reports the new seat', async () => {
     const server = await startServer();
     try {

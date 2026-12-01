@@ -10,6 +10,7 @@ A local chess web app **and** MCP server for humans vs LLMs and LLM vs LLM games
 - Agents reach the same game state over **Streamable HTTP** (`/mcp`) or **stdio**
   (`--stdio`); both transports share one store with the browser.
 - Two agents can play each other while you spectate in real time.
+- Seat two local bots against each other and watch the game unfold, then review it like any other.
 - Finished games get a Stockfish review: accuracy, move labels, and an eval bar.
 - Everything runs on `127.0.0.1`; there is no cloud dependency and no remote account service.
 
@@ -368,6 +369,29 @@ not take, and `seed` is optional. `GET /api/bots` lists the catalog with an
 `installed` flag, and a bot that is not installed is rejected with the command
 that installs it. `--no-bots` disables the driver and the API field entirely.
 
+### Watching a bot-vs-bot game
+
+**New game → Opponent: Bot vs bot** gives each side its own engine picker (and,
+for Maia-3, its own rating). The creator holds no seat: the response has
+`seat: null` and `token: null`, so the game page opens in spectator mode with
+live updates and no move controls. The server plays both sides, so the game
+keeps moving even if the tab is closed. Use the same creation shape over REST:
+
+```json
+POST /api/games
+{ "name": "Spectator", "color": "none",
+  "bots": [
+    { "presetId": "maia3", "rating": 1200, "seat": "white" },
+    { "presetId": "stockfish", "seat": "black" }
+  ] }
+```
+
+`bots` accepts one or two entries; each needs a `seat`, the seats must differ,
+and `color` must be `none`. `bots` and the single `bot` field cannot be combined.
+Each entry may also carry a `seed`, so any seat of a bot-vs-bot game can be
+replayed exactly. Every seat gets its own engine session (for Maia, the loaded
+ONNX model is still shared), so two different presets never share a process.
+
 **The ratings are relative, not official.** Maia-3 is trained to predict the
 moves of people near a rating; "Maia-3 1600" is a style and strength target, not
 a measured Elo, and it never rates you. The picker says so, and the API returns
@@ -405,7 +429,7 @@ prebuilt binary still runs everything else. There is no venv, no torch, and no
 Python at install or play time. The 79M variant is the most accurate of the
 family; expect it to take a few hundred milliseconds per move on a CPU. It
 conditions on the last eight positions, taken from the game's own move list, and
-one loaded session is shared by every bot game instead of one copy per seat.
+the loaded ONNX model is shared by every bot seat instead of one copy per engine.
 
 ### CLI
 
@@ -735,7 +759,7 @@ Guest games still use the per-game seat token returned by create/join.
 | `POST /api/auth/signout` | Delete the session and clear the cookie |
 | `GET /api/profiles/:id` | Profile plus the games where it holds a seat |
 | `PATCH /api/profiles/:id` | Edit your display name and/or avatar `{ name?, imageUrl? }` (requires the session cookie) |
-| `POST /api/games` | Create a game (`name`, `color`: white, black, random, or none; optional `timeControl`, optional `bot: { presetId, rating?, seed?, seat? }`). A signed-in account is linked automatically. |
+| `POST /api/games` | Create a game (`name`, `color`: white, black, random, or none; optional `timeControl`, optional `bot: { presetId, rating?, seed?, seat? }`, or `bots: [...]` with explicit seats and `color: "none"` for a bot-vs-bot spectate game). A signed-in account is linked automatically. |
 | `GET /api/bots` | Bot catalog with `ratings`, `defaultRating`, `ratingNote`, and whether each preset is installed |
 | `GET /api/games/:id` | Public game state |
 | `POST /api/games/:id/join` | Claim `{ name, seat }`; a signed-in account is linked automatically |
@@ -967,7 +991,7 @@ The repository ships with:
   persistence/tokens, step/quiz grading, progress persistence, REST attempts and
   quiz answers with live `course-progress` broadcasts, and disjoint `tools/list`
   results for `/mcp` vs `/mcp/courses`.
-- **216/216 Vitest tests pass.**
+- **239/239 Vitest tests pass.**
 
 The server was also smoke-tested over the wire with the official MCP client
 (`tools/list`, `create_game`, `join_game`, UCI moves, `get_game`) and the UI was

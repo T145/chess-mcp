@@ -64,6 +64,7 @@ function GameCard({ game, onJoin, onSwap, busy }: Readonly<GameCardProps>) {
   const openSeats = (['white', 'black'] as const).filter(
     (color) => game.seats[color].kind === 'open'
   );
+  const botGame = game.seats.white.kind === 'bot' && game.seats.black.kind === 'bot';
   const finished = game.status.phase !== 'playing';
   const result = resultLabel(game);
   const identity = getIdentity(game.id);
@@ -128,7 +129,7 @@ function GameCard({ game, onJoin, onSwap, busy }: Readonly<GameCardProps>) {
           </button>
         )}
         <Link to={`/game/${game.id}`} className="btn btn-primary flex-1 py-1.5 text-xs">
-          {finished ? 'Review' : openSeats.length > 0 ? 'Watch' : 'Open game'}
+          {finished ? 'Review' : openSeats.length > 0 || botGame ? 'Watch' : 'Open game'}
           <ChevronRightIcon className="h-3.5 w-3.5" />
         </Link>
       </div>

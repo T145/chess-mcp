@@ -321,6 +321,46 @@ describe('bot driver', () => {
     await driver.dispose();
     store.dispose();
   });
+
+  it('plays both seats of a bot-vs-bot game with one engine per seat', async () => {
+    const store = new GameStore({ autoTick: false });
+    const created = store.create({ as: 'none', name: 'Spectator', kind: 'human' });
+    store.fillBotSeat(created.game.id, 'white', {
+      presetId: 'maia3',
+      rating: 1200,
+      seed: 11,
+      name: 'Maia-3 1200'
+    });
+    store.fillBotSeat(created.game.id, 'black', {
+      presetId: 'maia3',
+      rating: 1800,
+      seed: 22,
+      name: 'Maia-3 1800'
+    });
+
+    const ratings: number[] = [];
+    const driver = new BotDriver({
+      store,
+      dataDir: 'unused',
+      log: () => {},
+      book: null,
+      thinkDelayMs: () => 0,
+      createSession: (_preset, rating) => {
+        ratings.push(rating);
+        // White opens 1.e4, Black answers 1...e5. If both seats shared one
+        // session, the second move would reuse White's answer and fail.
+        return Promise.resolve(fakeSession(rating === 1200 ? 'e4' : 'e5', () => {}));
+      }
+    });
+    driver.start();
+
+    await until(() => store.get(created.game.id).moveCount === 2);
+    expect(store.getPublic(created.game.id).moves.map((move) => move.san)).toEqual(['e4', 'e5']);
+    expect(ratings.toSorted((left, right) => left - right)).toEqual([1200, 1800]);
+
+    await driver.dispose();
+    store.dispose();
+  });
 });
 
 

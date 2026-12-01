@@ -334,6 +334,12 @@ export interface CreateGameRequest {
   readonly profileToken?: string | null;
   /** Seat a bot in the game when the game is created. */
   readonly bot?: BotSeatRequest | null;
+  /**
+   * One or two bots to seat on explicit sides, for a game that has no human
+   * seat (`color: "none"`). Use this to watch a bot-vs-bot game. Cannot be
+   * combined with `bot`.
+   */
+  readonly bots?: readonly BotSeatRequest[] | null;
 }
 
 /** Ask the server to seat a bot, optionally with a rating, seed, and side. */

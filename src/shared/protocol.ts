@@ -240,6 +240,12 @@ export interface MoveReview {
 
 export interface ReviewSummary {
   readonly version: 1;
+  /**
+   * Version of the move-classification heuristic that produced the labels.
+   * Reviews without it (or an older value) are re-analysed on demand, because a
+   * label such as "brilliant" cannot be recomputed from the stored engine data.
+   */
+  readonly classifier?: number;
   readonly gameId: string;
   readonly moveCount: number;
   readonly engineName: string;

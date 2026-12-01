@@ -328,6 +328,7 @@ export function parseReviewSummary(value: unknown): ReviewSummary | null {
 
   const {
     version,
+    classifier,
     gameId,
     moveCount,
     engineName,
@@ -343,6 +344,7 @@ export function parseReviewSummary(value: unknown): ReviewSummary | null {
   } = value;
 
   if (version !== 1) return null;
+  if (classifier !== undefined && !isFiniteNumber(classifier)) return null;
   if (typeof gameId !== 'string' || !SAFE_ID.test(gameId)) return null;
   if (!isFiniteNumber(moveCount) || !Number.isInteger(moveCount) || moveCount < 0) return null;
   if (typeof engineName !== 'string') return null;
@@ -379,6 +381,7 @@ export function parseReviewSummary(value: unknown): ReviewSummary | null {
 
   return {
     version: 1,
+    ...(isFiniteNumber(classifier) ? { classifier } : {}),
     gameId,
     moveCount,
     engineName,

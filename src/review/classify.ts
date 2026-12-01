@@ -2,7 +2,12 @@ import { Chess, SQUARES } from 'chess.js';
 import type { PieceSymbol, Square } from 'chess.js';
 
 import { MATE_CP, accuracyFromWinDrop, winProbability } from '../shared/eval.js';
-import { materialBalance } from '../shared/material.js';
+import {
+  MATERIAL_VALUES,
+  materialBalance,
+  pieceCounts,
+  type MaterialPiece
+} from '../shared/material.js';
 import { bookForFens, deepestOpening, type OpeningBook } from '../shared/openings.js';
 import {
   MOVE_QUALITIES,
@@ -34,6 +39,13 @@ export interface ReviewInput {
   readonly now?: number;
 }
 
+/**
+ * Version of the review classification heuristic. Stored on every review so a
+ * stale cache (for example, one produced before the sacrifice check was fixed)
+ * is re-analysed instead of being shown with superseded labels.
+ */
+export const REVIEW_CLASSIFIER_VERSION = 2;
+
 export const REVIEW_THRESHOLDS = {
   /** Win-probability drop thresholds, in percentage points. */
   excellent: 2,
@@ -42,10 +54,16 @@ export const REVIEW_THRESHOLDS = {
   mistake: 20,
   /** Only-move gap that upgrades the engine's top move to "great". */
   greatGap: 10,
-  /** Material (in pawns) sacrificed for "brilliant". */
-  brilliantSacrifice: 1,
-  /** The mover must still have at least this win probability for "brilliant". */
-  brilliantWinFloor: 50,
+  /** Win-probability slack that still counts as "nearly best" for brilliant. */
+  brilliantBestSlack: 2,
+  /** Net material (in pawns) sacrificed, at least an exchange and piece-bearing. */
+  brilliantSacrifice: 2,
+  /** Plies of the engine's reply line inspected for the material deficit. */
+  brilliantSacrificePlies: 8,
+  /** The mover must not be in a bad position after a brilliant sacrifice. */
+  brilliantWinFloor: 55,
+  /** A move is not brilliant when the mover was already completely winning. */
+  brilliantWinCeiling: 90,
   /** A missed win: the mover was winning and stays clearly better afterwards. */
   missWinFloor: 80,
   missKeepFloor: 60,
@@ -143,17 +161,39 @@ function moveFromUci(chess: Readonly<Chess>, uci: string): ReturnType<Chess['mov
   }
 }
 
-function sanForUci(fen: string, uci: string): string | null {
-  return moveFromUci(new Chess(fen), uci)?.san ?? null;
+/**
+ * Piece types that make a sacrifice "a good piece sacrifice" rather than a
+ * gambited pawn. Chess.com's rule is rating-relative; this app has no rating for
+ * most seats, so it always requires at least an exchange.
+ */
+const NON_PAWN_PIECES = ['q', 'r', 'b', 'n'] as const;
+
+/** Point value of a piece; the king is listed by chess.js but never changes hands. */
+function piecePoints(piece: PieceSymbol): number {
+  return piece === 'k' ? 0 : MATERIAL_VALUES[piece];
 }
 
-function fenAfterUci(fen: string, uci: string): string | null {
-  return moveFromUci(new Chess(fen), uci)?.after ?? null;
+/** Adjust a mutable per-type count, ignoring kings. */
+function countPiece(
+  counts: Record<MaterialPiece, number>,
+  piece: PieceSymbol,
+  delta: number
+): void {
+  if (piece === 'k') return;
+  counts[piece] += delta;
 }
 
 /**
- * A "brilliant" move is the engine's top choice and gives up at least a pawn in
- * the engine's main line while the mover stays at or above 50% win probability.
+ * A "brilliant" move is the best (or nearly best) move and a sound piece
+ * sacrifice. We approximate the sacrifice by following the engine's reply line
+ * and tracking material as moves are replayed: the mover's material must fall by
+ * at least an exchange, at least one non-pawn piece must be missing, and the drop
+ * must survive the mover's next move. That last part is what separates a
+ * sacrifice from a capture sequence that is immediately recaptured, and it stops
+ * a merely loose pawn from counting.
+ *
+ * The walk is incremental (captures and promotions adjust a running total), so
+ * no intermediate FENs are built or parsed.
  */
 function isSacrifice(input: ReviewInput, index: number): boolean {
   const move = input.moves[index];
@@ -161,16 +201,59 @@ function isSacrifice(input: ReviewInput, index: number): boolean {
   const afterFen = input.fens[index + 1];
   if (!move || !beforeFen || !afterFen) return false;
 
-  const reply = input.analyses[index + 1]?.bestMoveUci;
-  if (!reply) return false;
+  const analysis = input.analyses[index + 1];
+  const line = lineAt(analysis, 1) ?? analysis?.lines[0];
+  const pv = line?.pv ?? [];
+  if (pv.length === 0) return false;
 
-  const replyFen = fenAfterUci(afterFen, reply);
-  if (!replyFen) return false;
-
+  const mover = move.color === 'white' ? 'w' : 'b';
   const sign = move.color === 'white' ? 1 : -1;
   const before = sign * materialBalance(beforeFen);
-  const afterReply = sign * materialBalance(replyFen);
-  return before - afterReply >= REVIEW_THRESHOLDS.brilliantSacrifice;
+  const beforePieces = pieceCounts(beforeFen, move.color);
+  const pieces = { ...beforePieces };
+  let lead = sign * materialBalance(afterFen);
+  let previousDeficit = before - lead;
+
+  const threshold = REVIEW_THRESHOLDS.brilliantSacrifice;
+  const limit = Math.min(pv.length, REVIEW_THRESHOLDS.brilliantSacrificePlies);
+  const chess = new Chess(afterFen);
+
+  for (let ply = 0; ply < limit; ply += 1) {
+    const uci = pv[ply];
+    if (!uci) break;
+    const played = moveFromUci(chess, uci);
+    if (!played) break;
+
+    const moverMoved = played.color === mover;
+    if (played.captured) {
+      const value = piecePoints(played.captured);
+      lead += moverMoved ? value : -value;
+      if (!moverMoved) countPiece(pieces, played.captured, -1);
+    }
+    if (played.promotion) {
+      const gain = piecePoints(played.promotion) - MATERIAL_VALUES.p;
+      lead += moverMoved ? gain : -gain;
+      if (moverMoved) countPiece(pieces, played.promotion, 1);
+    }
+
+    // Require the deficit to survive the mover's next move: an immediate
+    // recapture is a trade, not a sacrifice.
+    const deficit = before - lead;
+    if (
+      deficit >= threshold &&
+      previousDeficit >= threshold &&
+      NON_PAWN_PIECES.some((piece) => pieces[piece] < beforePieces[piece])
+    ) {
+      return true;
+    }
+    previousDeficit = deficit;
+  }
+
+  // A line that ends on the capture itself (no reply to inspect) still counts.
+  return (
+    before - lead >= threshold &&
+    NON_PAWN_PIECES.some((piece) => pieces[piece] < beforePieces[piece])
+  );
 }
 
 function round1(value: number): number {
@@ -221,10 +304,13 @@ export function buildReview(input: ReviewInput): ReviewSummary {
     const bestLine = lineAt(analysis, 1) ?? analysis?.lines[0];
     const secondLine = lineAt(analysis, 2);
     const bestMoveUci = analysis?.bestMoveUci ?? bestLine?.pv[0] ?? null;
-    const isBest =
-      bestMoveUci !== null && bestMoveUci.toLowerCase() === playedUci(move).toLowerCase();
-    const legalMoves = new Chess(fen).moves().length;
-    const forced = legalMoves <= 1;
+    // One position instance serves both the forced-move check and the SAN of the
+    // engine's choice, instead of parsing the FEN and replaying it twice.
+    const position = new Chess(fen);
+    const forced = position.moves().length <= 1;
+    const bestKey = bestMoveUci?.toLowerCase() ?? null;
+    const isBest = bestKey !== null && playedUci(move).toLowerCase() === bestKey;
+    const bestMoveSan = bestKey ? (moveFromUci(position, bestKey)?.san ?? null) : null;
 
     const beforeCp = evalGraph[index] ?? 0;
     const afterCp = evalGraph[index + 1] ?? beforeCp;
@@ -243,9 +329,11 @@ export function buildReview(input: ReviewInput): ReviewSummary {
           winProbability(sign * lineCpWhite(secondLine, fen))
         : 0;
 
+    const nearlyBest = isBest || winDrop <= REVIEW_THRESHOLDS.brilliantBestSlack;
     const brilliant =
-      isBest &&
+      nearlyBest &&
       !forced &&
+      winBefore <= REVIEW_THRESHOLDS.brilliantWinCeiling &&
       winAfter >= REVIEW_THRESHOLDS.brilliantWinFloor &&
       isSacrifice(input, index);
     const missedMate =
@@ -322,7 +410,7 @@ export function buildReview(input: ReviewInput): ReviewSummary {
       winAfter: round1(winAfter),
       accuracy: round1(accuracy),
       bestMoveUci,
-      bestMoveSan: bestMoveUci ? sanForUci(fen, bestMoveUci) : null,
+      bestMoveSan,
       pv: bestLine?.pv ?? [],
       depth: bestLine?.depth ?? analysis?.depth ?? 0,
       opening: bookPlies?.[index]?.opening ?? null,
@@ -332,6 +420,7 @@ export function buildReview(input: ReviewInput): ReviewSummary {
 
   return {
     version: 1,
+    classifier: REVIEW_CLASSIFIER_VERSION,
     gameId: input.gameId,
     moveCount: moves.length,
     engineName: input.engineName,

@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { EngineSession, PositionEval } from '../src/engine/uci.js';
 import type { ReviewEngine, ReviewBookSource } from '../src/review/service.js';
 import { ReviewService } from '../src/review/service.js';
+import { REVIEW_CLASSIFIER_VERSION } from '../src/review/classify.js';
 import { GameStorage } from '../src/storage.js';
 import { GameStore } from '../src/store.js';
 import { normalizeFen } from '../src/shared/openings.js';
@@ -252,6 +253,47 @@ describe('ReviewService', () => {
 
     // The refreshed labels are persisted, so the next boot reads them as-is.
     expect(storage?.loadReview(gameId)?.book).toBe('test-commit');
+
+    reloaded.dispose();
+    store.dispose();
+  });
+
+  it('re-analyses a review saved by an older classifier', async () => {
+    const dir = tempDir();
+    const store = new GameStore({ dataDir: dir, autoTick: false });
+    const gameId = finishedGame(store);
+
+    const first = new ReviewService({
+      store,
+      engine: new FakeEngine(),
+      storage: store.storage,
+      autoAnalyze: false
+    });
+    first.start(gameId);
+    await first.waitForCompletion(gameId, 2_000);
+    first.dispose();
+
+    const saved = store.storage?.loadReview(gameId);
+    expect(saved?.classifier).toBe(REVIEW_CLASSIFIER_VERSION);
+    if (!saved) throw new Error('review was not saved');
+    // Drop the marker to imitate a review produced before the heuristic changed.
+    store.storage?.saveReview({ ...saved, classifier: undefined });
+    expect(store.storage?.loadReview(gameId)?.classifier).toBeUndefined();
+
+    const engine = new FakeEngine();
+    const reloaded = new ReviewService({
+      store,
+      engine,
+      storage: store.storage,
+      autoAnalyze: false
+    });
+    expect(reloaded.state(gameId).phase).toBe('idle');
+
+    reloaded.start(gameId);
+    const done = await reloaded.waitForCompletion(gameId, 2_000);
+    expect(done.phase).toBe('complete');
+    expect(engine.calls.length).toBeGreaterThan(0);
+    expect(store.storage?.loadReview(gameId)?.classifier).toBe(REVIEW_CLASSIFIER_VERSION);
 
     reloaded.dispose();
     store.dispose();

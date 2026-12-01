@@ -285,6 +285,11 @@ describe('GameStorage', () => {
 
     storeDb.saveReview(review);
     expect(storeDb.loadReview(review.gameId)?.engineName).toBe('Stockfish 19');
+    expect(storeDb.loadReview(review.gameId)?.classifier).toBeUndefined();
+
+    // The heuristics version rides along so stale caches can be re-analysed.
+    storeDb.saveReview({ ...review, classifier: 2 });
+    expect(storeDb.loadReview(review.gameId)?.classifier).toBe(2);
 
     db.prepare<[string, string]>('UPDATE reviews SET summary = ? WHERE game_id = ?').run(
       '{"version":1}',

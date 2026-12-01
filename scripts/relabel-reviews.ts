@@ -7,6 +7,7 @@
  */
 import { OpeningService } from '../src/openings/service.js';
 import { annotateWithBook } from '../src/review/annotate.js';
+import { REVIEW_CLASSIFIER_VERSION } from '../src/review/classify.js';
 import { GameStorage, resolveDataDir } from '../src/storage.js';
 
 const override = process.argv
@@ -36,6 +37,7 @@ let updated = 0;
 let unchanged = 0;
 let missing = 0;
 let skipped = 0;
+let stale = 0;
 let bookMoves = 0;
 
 for (const snapshot of snapshots) {
@@ -47,6 +49,12 @@ for (const snapshot of snapshots) {
   if (review.moveCount !== snapshot.moves.length) {
     console.warn(`Skipping ${snapshot.id}: review does not match the saved game.`);
     skipped += 1;
+    continue;
+  }
+  // Opening labels can be recomputed from stored engine data; move qualities
+  // cannot, so leave stale reviews for the server to re-analyse.
+  if (review.classifier !== REVIEW_CLASSIFIER_VERSION) {
+    stale += 1;
     continue;
   }
   if (review.book === loaded.key) {
@@ -74,5 +82,6 @@ for (const snapshot of snapshots) {
 
 console.log(
   `Updated ${updated} review(s), ${bookMoves} book move(s); ` +
-    `${unchanged} already current, ${missing} without a review, ${skipped} skipped.`
+    `${unchanged} already current, ${missing} without a review, ${stale} stale ` +
+    `(re-analysed on demand), ${skipped} skipped.`
 );

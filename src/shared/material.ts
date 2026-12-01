@@ -73,6 +73,15 @@ function countOnBoard(placement: string): Record<Color, Record<MaterialPiece, nu
 }
 
 /**
+ * Pieces one colour still has on the board, read from the FEN placement field.
+ * Pawns that promoted show up as the promoted piece, so comparing two positions
+ * reveals which piece types a side has lost.
+ */
+export function pieceCounts(fen: string, color: Color): Record<MaterialPiece, number> {
+  return countOnBoard(fen.split(' ')[0] ?? '')[color];
+}
+
+/**
  * Starting army for each colour, adjusted for promotions. A promoted pawn is
  * no longer a pawn and the promoted piece is one that was never captured, so
  * this keeps the "missing pieces" maths exact.

@@ -36,6 +36,52 @@ function evaluation(
   return { bestMoveUci: best, lines, depth: 14 };
 }
 
+/** A reply line (the engine's PV from the position after the played move). */
+function replyEvaluation(
+  fen: string,
+  cpWhite: number,
+  pv: readonly string[]
+): PositionEval {
+  const best = pv[0] ?? null;
+  return {
+    bestMoveUci: best,
+    lines: best ? [{ ...line(fen, cpWhite, best), pv: [...pv] }] : [],
+    depth: 14
+  };
+}
+
+/**
+ * One-move review whose played move is the engine's top choice and whose reply
+ * line is supplied, so the brilliant/sacrifice rules can be exercised directly.
+ */
+function brilliantCandidate(options: {
+  readonly fen: string;
+  readonly san: string;
+  readonly cpBefore: number;
+  readonly cpAfter: number;
+  readonly replyPv: readonly string[];
+}) {
+  const chess = new Chess(options.fen);
+  const move = chess.move(options.san);
+  const uci = `${move.from}${move.to}${move.promotion ?? ''}`;
+  const after = chess.fen();
+  return buildReview({
+    gameId: 'brilliant-candidate',
+    initialFen: options.fen,
+    moves: [record(move)],
+    fens: [options.fen, after],
+    analyses: [
+      evaluation(options.fen, options.cpBefore, uci),
+      replyEvaluation(after, options.cpAfter, options.replyPv)
+    ],
+    finalStatus: PLAYING,
+    engineName: 'Fakefish',
+    depth: 14,
+    durationMs: 1,
+    now: 1
+  });
+}
+
 /** A mate score from the side-to-move's point of view, as Stockfish reports it. */
 function mateEvaluation(fen: string, mate: number, best: string | null): PositionEval {
   return {
@@ -148,6 +194,93 @@ describe('review classification', () => {
 
     expect(review.moves[0]?.quality).toBe('brilliant');
     expect(review.moves[0]?.quality).not.toBe('best');
+  });
+
+  // Regression cases from bot game 13de74bd, where the old one-ply material
+  // check labelled four quiet moves "brilliant" (Nh2, Be2, Kf1, Kh3).
+  it('does not call a pawn grab brilliant (13de74bd, 19.Nh2)', () => {
+    // The reply line trades on d4 and then wins the h3 pawn: a pawn, not a piece.
+    const review = brilliantCandidate({
+      fen: '2q1r1k1/r2bnp2/1pn3p1/1Bpp2P1/P2PpB1p/2P1P2P/5P2/1R1QKN1R w K - 2 19',
+      san: 'Nh2',
+      cpBefore: 22,
+      cpAfter: 24,
+      replyPv: ['c5d4', 'c3d4', 'd7h3', 'b5f1', 'h3e6', 'f1e2']
+    });
+
+    expect(review.moves[0]?.quality).not.toBe('brilliant');
+    expect(review.counts.white.brilliant).toBe(0);
+  });
+
+  it('does not call an immediate recapture a sacrifice (13de74bd, 21.Be2)', () => {
+    // ...cxd4 22.cxd4 restores the material on the very next ply.
+    const review = brilliantCandidate({
+      fen: '2q1r1k1/r2bnp2/1pn3p1/2pp2P1/P2PpB1p/2P1P3/5P1N/1R1QKB1R w K - 2 21',
+      san: 'Be2',
+      cpBefore: 77,
+      cpAfter: 72,
+      replyPv: [
+        'c5d4',
+        'c3d4',
+        'c6a5',
+        'h2g4',
+        'd7g4',
+        'e2g4',
+        'e7f5',
+        'b1c1',
+        'a5c4',
+        'f4e5',
+        'e8e5',
+        'd4e5',
+        'a7c7',
+        'g4f5',
+        'g6f5',
+        'd1d5',
+        'c7c5'
+      ]
+    });
+
+    expect(review.moves[0]?.quality).not.toBe('brilliant');
+  });
+
+  it('does not call a loose pawn a sacrifice (13de74bd, 24.Kf1)', () => {
+    // ...Rxa4 wins an undefended pawn; only pawns disappear, so it is not brilliant.
+    const review = brilliantCandidate({
+      fen: 'q3r3/r3npk1/1pn3p1/2pp2P1/P2PpBBp/2P1P3/5P2/1R1QK2R w K - 1 24',
+      san: 'Kf1',
+      cpBefore: 117,
+      cpAfter: 130,
+      replyPv: ['a7a4', 'f1g2', 'c5d4', 'c3d4', 'e8h8', 'b1b6']
+    });
+
+    expect(review.moves[0]?.quality).not.toBe('brilliant');
+  });
+
+  it('does not call a move brilliant when the mover is already winning (13de74bd, 37.Kh3)', () => {
+    // Nxa7 wins the rook but Qxa7 recovers the knight: an exchange sacrifice in a
+    // position that is already completely winning (+7.40), so it is not brilliant.
+    const review = brilliantCandidate({
+      fen: '1Qn5/R2B1pk1/6p1/3p2r1/2pPp2p/1nP1P3/5PK1/8 w - - 0 37',
+      san: 'Kh3',
+      cpBefore: 690,
+      cpAfter: 740,
+      replyPv: ['c8a7', 'b8a7', 'b3d2', 'd7e6', 'g5f5', 'e6f5']
+    });
+
+    expect(review.moves[0]?.quality).not.toBe('brilliant');
+  });
+
+  it('keeps a sustained exchange sacrifice brilliant while the game is in the balance', () => {
+    // Same exchange sacrifice as 37.Kh3, but with a balanced evaluation.
+    const review = brilliantCandidate({
+      fen: '1Qn5/R2B1pk1/6p1/3p2r1/2pPp2p/1nP1P3/5PK1/8 w - - 0 37',
+      san: 'Kh3',
+      cpBefore: 150,
+      cpAfter: 180,
+      replyPv: ['c8a7', 'b8a7', 'b3d2', 'd7e6', 'g5f5', 'e6f5']
+    });
+
+    expect(review.moves[0]?.quality).toBe('brilliant');
   });
 
   it('keeps a sound queen move as best when nothing can capture it', () => {

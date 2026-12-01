@@ -12,7 +12,7 @@ import type {
   ReviewSummary
 } from '../shared/protocol.js';
 import { annotateWithBook } from './annotate.js';
-import { buildReview } from './classify.js';
+import { REVIEW_CLASSIFIER_VERSION, buildReview } from './classify.js';
 
 /** The subset of EngineManager the review queue needs (easy to fake in tests). */
 export interface ReviewEngine {
@@ -219,6 +219,9 @@ export class ReviewService {
   private storedReview(gameId: string, moveCount: number): ReviewSummary | null {
     const review = this.storage?.loadReview(gameId) ?? null;
     if (!review || review.gameId !== gameId || review.moveCount !== moveCount) return null;
+    // Labels produced by an older heuristic are stale, and the move qualities
+    // cannot be recomputed from the stored engine data: re-run the review.
+    if (review.classifier !== REVIEW_CLASSIFIER_VERSION) return null;
     return review;
   }
 

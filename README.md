@@ -697,11 +697,25 @@ fetched from the official release (or supplied by you) into your data directory.
 The project itself stays Apache-2.0.
 
 Analysis uses depth 14 and MultiPV 2 by default, one review at a time. Labels are
-heuristic (win-probability loss, only-move detection, and a material-sacrifice
-check for brilliant moves) rather than a clone of Chess.com's proprietary
-algorithm. A **miss** is a non-best move that lets a winning advantage slip while
-the mover stays clearly better, or that loses a forced mate / delays a quick
-mate by several plies without giving up the win.
+heuristic (win-probability loss, only-move detection, and a sacrifice check for
+brilliant moves) rather than a clone of Chess.com's proprietary algorithm. A
+**miss** is a non-best move that lets a winning advantage slip while the mover
+stays clearly better, or that loses a forced mate / delays a quick mate by
+several plies without giving up the win.
+
+The **brilliant** rule follows the conditions Chess.com publishes: the move must
+be the best (or within 2 win-probability points of it), the mover must not have
+been completely winning before it (at most 90% win probability), must still be
+at least 55% afterwards, and the move must be a sound **piece** sacrifice. The
+sacrifice check follows the engine's reply line for up to 8 plies: the mover's
+material must drop by at least an exchange, at least one queen/rook/bishop/knight
+must be missing, and the drop must survive the mover's next move. That rejects
+an immediate recapture, a lost pawn, and material that was merely loose rather
+than offered. Chess.com scales "piece sacrifice" by the mover's rating; this app
+has no rating for most seats, so the exchange threshold applies to everyone.
+Reviews record the classifier version and are re-analysed on demand when it is
+older than the running code, because move labels cannot be derived from stored
+engine data.
 
 ### Opening book
 

@@ -9,7 +9,7 @@ import type { ViteDevServer } from 'vite';
 import { CourseStore } from './courses/store.js';
 import { ProgressStore } from './courses/progress.js';
 import { BotDriver } from './bots/driver.js';
-import { isPresetInstalled } from './bots/cache.js';
+import { installBots, isPresetInstalled } from './bots/cache.js';
 import { EngineManager } from './engine/manager.js';
 import { openInBrowser } from './openBrowser.js';
 import { OpeningService } from './openings/service.js';
@@ -32,6 +32,8 @@ interface CliOptions {
   engineDepth: number;
   /** Allow automatic Stockfish and runtime theme downloads when possible. */
   engineDownload: boolean;
+  /** Download missing bot engines and networks automatically on startup. */
+  botDownload: boolean;
   /** Serve the separate course-authoring MCP endpoint and course storage. */
   courses: boolean;
   /** Seat bots in games and let them answer moves. */
@@ -52,7 +54,8 @@ function usage(): string {
     '  --data-dir <dir> Directory for saved games, courses, and assets (env: CHESS_MCP_DATA_DIR)',
     '  --engine <path>  Use a local Stockfish binary (env: CHESS_MCP_ENGINE)',
     '  --engine-depth <n>  Analysis depth per position (default: 14)',
-    '  --no-engine-download  Never download Stockfish, piece themes, or opening data automatically',
+    '  --no-engine-download  Never download Stockfish, bots, piece themes, or opening data automatically',
+    '  --no-bot-download    Never download bot engines or networks automatically',
     '  --no-courses     Disable the course-authoring endpoint and course storage',
     '  --no-bots        Do not seat bots or answer their moves',
     '  --stdio          Also serve the game MCP tools on stdin/stdout (logs move to stderr)',
@@ -87,6 +90,7 @@ function parseArgs(argv: readonly string[]): CliOptions {
     enginePath: process.env.CHESS_MCP_ENGINE?.trim() ?? null,
     engineDepth: Number.isInteger(envDepth) ? envDepth : 14,
     engineDownload: process.env.CHESS_MCP_NO_ENGINE_DOWNLOAD !== '1',
+    botDownload: process.env.CHESS_MCP_NO_BOT_DOWNLOAD !== '1',
     courses: process.env.CHESS_MCP_NO_COURSES !== '1',
     bots: process.env.CHESS_MCP_NO_BOTS !== '1',
     stdio: process.env.CHESS_MCP_STDIO === '1',
@@ -135,6 +139,8 @@ function parseArgs(argv: readonly string[]): CliOptions {
       options.engineDepth = Number(arg.slice('--engine-depth='.length));
     } else if (arg === '--no-engine-download') {
       options.engineDownload = false;
+    } else if (arg === '--no-bot-download') {
+      options.botDownload = false;
     } else if (arg === '--no-courses') {
       options.courses = false;
     } else if (arg === '--no-bots') {
@@ -221,6 +227,21 @@ async function main(): Promise<void> {
       })
     : null;
   bots?.start();
+
+  // Fetch missing bot engines and networks in the background, the same way the
+  // managed Stockfish build and opening book are fetched. Requests are already
+  // being served while this runs, and /api/bots reports a preset as installed
+  // as soon as its files land.
+  if (bots && options.engineDownload && options.botDownload) {
+    void installBots({
+      dataDir: options.dataDir,
+      log: (message) => { log(`Bots: ${message}`); }
+    }).catch((error: unknown) => {
+      console.error(
+        `Bot install failed: ${error instanceof Error ? error.message : String(error)}`
+      );
+    });
+  }
 
   const { app, mcpHandler, courseMcpHandler } = createApp(store, {
     review,

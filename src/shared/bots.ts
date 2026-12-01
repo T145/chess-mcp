@@ -89,6 +89,11 @@ export interface BotPreset {
   /** Model variant for ONNX presets, e.g. "79m". */
   readonly model?: string;
   /**
+   * Platforms a legacy preset runs on. Omitted means every platform; the
+   * variant-aware installer and launcher use this when `variants` is absent.
+   */
+  readonly platforms?: readonly BotPlatform[];
+  /**
    * Platform-specific run configurations. When present the installer and
    * launcher use only the matching variant; otherwise the fields above are used.
    */
@@ -144,6 +149,7 @@ const FOURKU: BotPreset = {
   source: 'https://github.com/kz04px/4ku',
   ratings: [],
   defaultRating: 0,
+  platforms: ['win32'],
   executable: '4ku.exe',
   search: { kind: 'clock', fallbackMs: 3_000 },
   bookPlies: 6,
@@ -167,6 +173,7 @@ const KOIVISTO: BotPreset = {
   source: 'https://github.com/Luecx/Koivisto',
   ratings: [],
   defaultRating: 0,
+  platforms: ['win32'],
   executable: 'koivisto.exe',
   uciOptions: { Threads: '1', Hash: '16' },
   search: { kind: 'depth', depth: 14, movetimeMs: 500 },
@@ -349,8 +356,11 @@ export function variantsFor(
   preset: Readonly<BotPreset>,
   platform: BotPlatform
 ): BotVariant[] {
-  if (!preset.variants) return [legacyVariant(preset)];
-  return preset.variants.filter((variant) => variant.platforms.includes(platform));
+  if (preset.variants) {
+    return preset.variants.filter((variant) => variant.platforms.includes(platform));
+  }
+  if (preset.platforms && !preset.platforms.includes(platform)) return [];
+  return [legacyVariant(preset)];
 }
 
 /**

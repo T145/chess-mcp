@@ -194,6 +194,13 @@ describe('bot catalog', () => {
     expect(pickBackend('no backend list here', ['blas'])).toBeNull();
   });
 
+  it('keeps Windows-only engine binaries off other platforms', () => {
+    expect(variantsFor(preset('4ku'), 'win32')).toHaveLength(1);
+    expect(variantsFor(preset('4ku'), 'darwin')).toHaveLength(0);
+    expect(variantsFor(preset('koivisto'), 'linux')).toHaveLength(0);
+    expect(selectBotVariant(preset('4ku'), 'darwin', { nvidia: false })).toBeNull();
+  });
+
   it('pins every downloaded asset by byte size and SHA-256', () => {
     for (const entry of BOT_PRESETS) {
       const assets = [

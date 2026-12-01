@@ -86,7 +86,8 @@ chess-mcp [options]
 --data-dir <dir>  Directory for saved games, courses, the engine, and runtime assets (env: CHESS_MCP_DATA_DIR)
 --engine <path>   Use a local Stockfish binary (env: CHESS_MCP_ENGINE)
 --engine-depth <n>  Analysis depth per position (default: 14)
---no-engine-download  Never download Stockfish, piece themes, or opening data automatically
+--no-engine-download  Never download Stockfish, bots, piece themes, or opening data automatically
+--no-bot-download  Never download bot engines or networks automatically
 --no-courses      Disable the course-authoring MCP endpoint and course storage
 --no-bots         Do not seat bots or answer their moves
 --stdio           Also serve the game MCP tools on stdin/stdout (logs move to stderr)
@@ -343,6 +344,13 @@ agents use:
 - **Run an external bot.** `pnpm bots play` joins a seat over the REST API like
   any other client.
 
+On startup the server checks `<data-dir>/engine/bots` and installs any missing
+bot engines and networks in the background, the same way it fetches Stockfish.
+The web app and MCP endpoint are available immediately; `GET /api/bots` flips a
+preset to `installed` as its files land, and a bot cannot be seated until then.
+Use `--no-bot-download` (or `CHESS_MCP_NO_BOT_DOWNLOAD=1`) to skip the bot
+downloads, or `--no-engine-download` to disable every automatic download.
+
 The catalog ships one human-like model and four engines:
 
 | Preset | Style | Strength | License |
@@ -464,7 +472,7 @@ the loaded ONNX model is shared by every bot seat instead of one copy per engine
 
 ```bash
 pnpm bots list
-pnpm bots install                    # binaries + the pinned Maia ONNX model
+pnpm bots install                    # engines, the Maia ONNX model, and the Lc0 network
 pnpm bots play --bot maia3 --rating 1500 --create black
 pnpm bots play --bot 4ku --game <id> --seat white --seed 42
 pnpm bots play --bot lc0 --create black
@@ -666,8 +674,8 @@ that detects AVX2/AVX-512 etc. itself). Downloads are pinned to the release asse
 name, byte size, and SHA-256 digest, verified before the binary is extracted and
 run. The install is background work: the web app and MCP endpoint start
 immediately, and review jobs queue until the engine is ready. Pass
-`--no-engine-download` to disable Stockfish, theme, and opening-book downloads,
-and use `--engine` for a local build.
+`--no-engine-download` to disable Stockfish, bot, theme, and opening-book
+downloads, and use `--engine` for a local build.
 
 The engine is GPL-3.0 software and is **not** bundled in the npm package: it is
 fetched from the official release (or supplied by you) into your data directory.
@@ -1021,7 +1029,7 @@ The repository ships with:
   persistence/tokens, step/quiz grading, progress persistence, REST attempts and
   quiz answers with live `course-progress` broadcasts, and disjoint `tools/list`
   results for `/mcp` vs `/mcp/courses`.
-- **242/242 Vitest tests pass.**
+- **243/243 Vitest tests pass.**
 
 The server was also smoke-tested over the wire with the official MCP client
 (`tools/list`, `create_game`, `join_game`, UCI moves, `get_game`) and the UI was
@@ -1047,10 +1055,12 @@ checked in a headless browser, including a live WebSocket move update.
   `src/openings/release.ts`. Downloads are verified before use, and archive paths
   are checked for traversal. Use `--no-engine-download` to disable all three
   downloads, or `--engine <path>` to replace the engine download.
-- Optional bot installs add their own verified downloads: Maia-3 (~300 MB),
-  Lc0's full BT4 network (~365 MB) plus the platform build (Windows CUDA
-  ~555 MB, Windows CPU ~23 MB, macOS ~5 MB), 4ku, and Koivisto. Each asset is
-  pinned by byte size and SHA-256 before it is used.
+- Bot engines and networks are installed automatically on startup unless
+  `--no-bot-download` (or `CHESS_MCP_NO_BOT_DOWNLOAD=1`) or
+  `--no-engine-download` is set. Maia-3 is ~300 MB; Lc0 adds its full BT4
+  network (~365 MB) plus the platform build (Windows CUDA ~555 MB, Windows CPU
+  ~23 MB, macOS ~5 MB); 4ku and Koivisto are small. Each asset is pinned by byte
+  size and SHA-256 before it is used.
 - Stockfish runs as a local child process. Only the configured path is executed;
   no part of an HTTP/MCP request can choose the binary.
 - The MCP server has no resources or prompts; all state is returned by tools.

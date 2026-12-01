@@ -418,7 +418,9 @@ platform and installed by the same `pnpm bots install` command as the other bots
 The selected variant is pinned by byte size and SHA-256 just like Stockfish, and
 the installer skips variants this host cannot run. Expect about 940 MB for the
 Windows NVIDIA install (CUDA build + network) and about 405 MB for the Windows
-CPU fallback.
+CPU fallback. The CPU fallback runs the same BT4 network and is correspondingly
+slow; it exists so the preset still works without a supported GPU. A bot-vs-bot
+game loads the network once per seat, so leave GPU memory for that mode.
 
 ### Seeds: no two bot games are scripted
 

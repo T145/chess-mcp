@@ -97,7 +97,9 @@ export function resolveBotLaunch(preset: Readonly<BotPreset>, dataDir: string): 
 export function botMoveTimeoutMs(preset: Readonly<BotPreset>): number {
   // The ONNX graph is already loaded when a session exists; one forward pass.
   if (preset.kind === 'onnx') return 60_000;
-  if (preset.search.kind === 'depth') return preset.search.movetimeMs + 15_000;
+  if (preset.search.kind === 'depth' || preset.search.kind === 'movetime') {
+    return preset.search.movetimeMs + 15_000;
+  }
   return 20_000;
 }
 

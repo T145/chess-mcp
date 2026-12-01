@@ -343,7 +343,7 @@ agents use:
 - **Run an external bot.** `pnpm bots play` joins a seat over the REST API like
   any other client.
 
-The catalog ships one human-like model and three engines:
+The catalog ships one human-like model and four engines:
 
 | Preset | Style | Strength | License |
 | --- | --- | --- | --- |
@@ -351,6 +351,7 @@ The catalog ships one human-like model and three engines:
 | `4ku` | Minimalist 4 KB engine | intermediate | MIT |
 | `koivisto` | Sharp, tactical NNUE | superhuman | GPL-3.0 |
 | `stockfish` | Universal reference engine | superhuman | GPL-3.0 |
+| `lc0` | AlphaZero-style MCTS (Leela Chess Zero 0.32.1 CPU) | strategic; about 600 visits per move on CPU | GPL-3.0 |
 
 ### Seating a bot in the app
 
@@ -397,6 +398,14 @@ moves of people near a rating; "Maia-3 1600" is a style and strength target, not
 a measured Elo, and it never rates you. The picker says so, and the API returns
 the same note in `ratingNote`.
 
+**Leela Chess Zero** is the AlphaZero-style option. `lc0` pins the official
+v0.32.1 **Windows CPU/OpenBLAS** build and the small 15×192 network shipped inside
+that archive, then searches for about two seconds per move (roughly 600 visits
+on a CPU). That makes it a strategic sparring partner, not the full-strength GPU
+build you see in engine tournaments; Stockfish and Koivisto remain the strength
+tier. The network travels inside the verified zip, so a seat needs only one
+pinned asset.
+
 ### Seeds: no two bot games are scripted
 
 Every bot seat stores a 31-bit seed with the game. It drives the opening-book
@@ -417,6 +426,7 @@ size and SHA-256, verified before use, never bundled with the package.
   sf_19/stockfish.exe        managed Stockfish
   bots/4ku.exe               pinned engine binaries
   bots/koivisto.exe
+  bots/lc0-v0.32.1-windows-cpu-openblas/  Leela CPU build + bundled network
   bots/maia3_79m.onnx        pinned ONNX model (299 MB)
   bots/install.json
 ```
@@ -438,6 +448,7 @@ pnpm bots list
 pnpm bots install                    # binaries + the pinned Maia ONNX model
 pnpm bots play --bot maia3 --rating 1500 --create black
 pnpm bots play --bot 4ku --game <id> --seat white --seed 42
+pnpm bots play --bot lc0 --create black
 pnpm bots match --white maia3 --rating-white 1100 --black maia3 --rating-black 1900 --games 10
 ```
 
@@ -991,7 +1002,7 @@ The repository ships with:
   persistence/tokens, step/quiz grading, progress persistence, REST attempts and
   quiz answers with live `course-progress` broadcasts, and disjoint `tools/list`
   results for `/mcp` vs `/mcp/courses`.
-- **239/239 Vitest tests pass.**
+- **241/241 Vitest tests pass.**
 
 The server was also smoke-tested over the wire with the official MCP client
 (`tools/list`, `create_game`, `join_game`, UCI moves, `get_game`) and the UI was

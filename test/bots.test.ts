@@ -137,12 +137,39 @@ describe('bot catalog', () => {
       '500'
     ]);
     expect(goTokens(preset('maia3').search, null)).toEqual(['nodes', '1']);
+    expect(goTokens(preset('lc0').search, null)).toEqual(['movetime', '2000']);
     expect(goTokens(preset('4ku').search, { whiteMs: 5_000, blackMs: 4_000 })).toEqual([
       'wtime',
       '5000',
       'btime',
       '4000'
     ]);
+  });
+
+  it('seats Leela with a pinned CPU build and its bundled network', () => {
+    const lc0 = preset('lc0');
+    expect(lc0.name).toBe('Leela Chess Zero 0.32.1');
+    expect(lc0.kind).toBe('binary');
+    expect(lc0.executable).toBe('lc0-v0.32.1-windows-cpu-openblas/lc0.exe');
+    expect(lc0.args).toContain('--backend=blas');
+    expect(lc0.args?.join(' ')).toContain('791556.pb.gz');
+    expect(lc0.assets).toHaveLength(1);
+    expect(lc0.assets[0]).toMatchObject({
+      file: 'lc0-v0.32.1-windows-cpu-openblas.zip',
+      bytes: 23_818_982,
+      extract: 'zip'
+    });
+    expect(lc0.search.kind).toBe('movetime');
+  });
+
+  it('pins every downloaded asset by byte size and SHA-256', () => {
+    for (const entry of BOT_PRESETS) {
+      for (const asset of entry.assets) {
+        expect(asset.bytes).toBeGreaterThan(0);
+        expect(asset.sha256).toMatch(/^[a-f0-9]{64}$/u);
+        expect(asset.url).toMatch(/^https:\/\//u);
+      }
+    }
   });
 
   it('has a unique id for every preset', () => {

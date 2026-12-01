@@ -24,6 +24,7 @@ export interface BotAsset {
 export type BotSearchBudget =
   | { readonly kind: 'depth'; readonly depth: number; readonly movetimeMs: number }
   | { readonly kind: 'nodes'; readonly nodes: number }
+  | { readonly kind: 'movetime'; readonly movetimeMs: number }
   /** Engines that only accept `go wtime/btime` (4ku); the clock is the budget. */
   | { readonly kind: 'clock'; readonly fallbackMs: number };
 
@@ -159,7 +160,43 @@ const STOCKFISH: BotPreset = {
   assets: []
 };
 
-export const BOT_PRESETS: readonly BotPreset[] = [MAIA3, FOURKU, KOIVISTO, STOCKFISH];
+/**
+ * Leela Chess Zero's Windows CPU build (OpenBLAS). The release archive ships a
+ * small 15×192 SE network, so a seat needs only one pinned asset; a GPU build
+ * would be much stronger but is not portable enough to pin for every user.
+ */
+const LC0: BotPreset = {
+  id: 'lc0',
+  name: 'Leela Chess Zero 0.32.1',
+  kind: 'binary',
+  style: 'AlphaZero-style: a neural network guides Monte Carlo tree search, with a strategic, human-free style',
+  ratingNote:
+    'AlphaZero-style MCTS on CPU: the bundled small net gets roughly 600 visits per move, ' +
+    'so it is a strategic sparring partner rather than full GPU strength',
+  license: 'GPL-3.0',
+  source: 'https://github.com/LeelaChessZero/lc0',
+  ratings: [],
+  defaultRating: 0,
+  executable: 'lc0-v0.32.1-windows-cpu-openblas/lc0.exe',
+  args: [
+    '--backend=blas',
+    '--weights={cache}/lc0-v0.32.1-windows-cpu-openblas/791556.pb.gz'
+  ],
+  uciOptions: { Threads: '2', NNCacheSize: '200000' },
+  search: { kind: 'movetime', movetimeMs: 2_000 },
+  bookPlies: 8,
+  assets: [
+    {
+      file: 'lc0-v0.32.1-windows-cpu-openblas.zip',
+      url: 'https://github.com/LeelaChessZero/lc0/releases/download/v0.32.1/lc0-v0.32.1-windows-cpu-openblas.zip',
+      bytes: 23_818_982,
+      sha256: 'b2caa8443f0e0cb15cf76c335c53985f2973cd6438e77d3e2366cd21d2effa38',
+      extract: 'zip'
+    }
+  ]
+};
+
+export const BOT_PRESETS: readonly BotPreset[] = [MAIA3, FOURKU, KOIVISTO, STOCKFISH, LC0];
 
 /** Preselected in the picker: the human-like engine with the widest ladder. */
 export const DEFAULT_BOT_PRESET: BotPreset = MAIA3;
@@ -182,6 +219,7 @@ export function goTokens(
     return ['depth', String(search.depth), 'movetime', String(search.movetimeMs)];
   }
   if (search.kind === 'nodes') return ['nodes', String(search.nodes)];
+  if (search.kind === 'movetime') return ['movetime', String(search.movetimeMs)];
 
   const white = Math.max(200, Math.floor(clock?.whiteMs ?? search.fallbackMs));
   const black = Math.max(200, Math.floor(clock?.blackMs ?? search.fallbackMs));

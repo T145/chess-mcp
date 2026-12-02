@@ -1,12 +1,4 @@
-import { Chess } from 'chess.js';
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState
-} from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import type {
   Color,
@@ -23,7 +15,9 @@ import { saveCourseToken } from '../lib/courseAuth';
 import { courseFromGame } from '../lib/gameCourse';
 import { mergeCourse, mergeEngine, mergeGame, mergeReview, removeGame, useLive } from '../lib/live';
 import { loadOpeningsBook, useOpeningBook } from '../lib/openings';
-import { getIdentity, getPlayerName, saveIdentity, type PlayerIdentity } from '../lib/player';
+import { drawSeatFor, fenAtPly, opposite, seatIdentity, statusHint } from '../lib/gameView';
+import { getPlayerName, saveIdentity, type PlayerIdentity } from '../lib/player';
+import { useFitSquare } from '../lib/useFitSquare';
 import type { StoredAccount } from '../lib/account';
 import { Link, navigate } from '../lib/router';
 import { bestMoveArrow } from '../lib/review';
@@ -53,48 +47,6 @@ type SidePanelTab = 'moves' | 'review' | 'info';
 
 const EVAL_BAR_WIDTH = 28;
 
-/**
- * Measures the free space next to the player cards and returns the largest
- * square that fits inside it, so the board, clocks and move list stay on one
- * screen without scrolling.
- */
-function useFitSquare(reserve = 0) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [size, setSize] = useState(0);
-
-  useLayoutEffect(() => {
-    const element = ref.current;
-    if (!element) return () => {};
-    const measure = (width: number, height: number): void => {
-      const next = Math.floor(Math.min(Math.max(0, width - reserve), height));
-      setSize((current) => (Math.abs(current - next) > 1 ? next : current));
-    };
-    const bounds = element.getBoundingClientRect();
-    measure(bounds.width, bounds.height);
-    const observer = new ResizeObserver((entries) => {
-      const entry = entries[0];
-      if (!entry) return;
-      measure(entry.contentRect.width, entry.contentRect.height);
-    });
-    observer.observe(element);
-    return () =>{  observer.disconnect(); };
-  }, [reserve]);
-
-  return { ref, size };
-}
-
-function fenAtPly(game: Readonly<PublicGame>, ply: number): string {
-  if (ply <= 0) return new Chess(game.initialFen).fen();
-  if (ply >= game.moves.length) return game.fen;
-  const chess = new Chess(game.initialFen);
-  for (let index = 0; index < ply; index += 1) {
-    const move = game.moves[index];
-    if (!move) break;
-    chess.move(move.san);
-  }
-  return chess.fen();
-}
-
 function tabClass(active: boolean): string {
   return `relative shrink-0 px-4 py-2.5 text-xs font-semibold transition-colors ${
     active
@@ -115,34 +67,6 @@ function DetailRow({ label, value, mono = false }: Readonly<{ label: string; val
       </dd>
     </div>
   );
-}
-
-function opposite(color: Color): Color {
-  return color === 'white' ? 'black' : 'white';
-}
-
-function drawSeatFor(
-  turn: Color,
-  drawOffer: Color | null,
-  hotseat: boolean,
-  action: DrawAction
-): Color | undefined {
-  if (!hotseat) return undefined;
-  if (action === 'offer') return turn;
-  return drawOffer ? opposite(drawOffer) : undefined;
-}
-
-function statusHint(
-  game: Readonly<PublicGame>,
-  hotseat: boolean,
-  canMove: boolean,
-  result: string | null,
-  isSpectator: boolean
-): string {
-  if (game.status.phase !== 'playing') return result ?? 'Game over';
-  if (hotseat) return 'Hotseat: move either side';
-  if (isSpectator) return 'Spectating live';
-  return canMove ? 'Your move' : 'Waiting for the opponent';
 }
 
 export function GameView({
@@ -175,25 +99,6 @@ export function GameView({
   }
 
   return <GameSession key={game.id} game={game} gameId={gameId} account={account} />;
-}
-
-/**
- * Resolve this browser's seat in a game. The per-game identity saved at
- * create/join time wins; otherwise the signed-in account matches the seat's
- * profileId. An empty token tells the API to use the session cookie.
- */
-function seatIdentity(
-  game: Readonly<PublicGame>,
-  gameId: string,
-  account: StoredAccount | null
-): PlayerIdentity | null {
-  const stored = getIdentity(gameId);
-  if (stored) return stored;
-
-  if (!account) return null;
-  if (game.seats.white.profileId === account.id) return { seat: 'white', token: '' };
-  if (game.seats.black.profileId === account.id) return { seat: 'black', token: '' };
-  return null;
 }
 
 function GameSession({

@@ -14,8 +14,9 @@ import type {
   MoveQuiz,
   QuizItem
 } from '../shared/course.js';
-import { isStandardStart } from '../shared/openings.js';
+import { ID_PATTERN, isRecord } from '../shared/guards.js';
 import { parseAlgebraic } from '../shared/moves.js';
+import { isStandardStart } from '../shared/openings.js';
 import type { Color } from '../shared/protocol.js';
 
 /** Hard caps: agent-authored content is untrusted, so every collection is bounded. */
@@ -39,8 +40,6 @@ const MAX_OPTION_TEXT = 500;
 const MAX_SAN = 16;
 const MAX_ECO = 8;
 const MAX_NAME = 160;
-
-const ID_PATTERN = /^[\w-]{1,64}$/u;
 
 /** Strip control characters (keeping newlines and tabs) so text renders predictably. */
 function stripControlChars(value: string): string {
@@ -84,10 +83,6 @@ function readArray(value: unknown, label: string, max: number, min = 0): unknown
     throw new UserError(`${label} must contain between ${min} and ${max} entries.`);
   }
   return value;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function readFen(value: unknown, label: string): string {

@@ -131,7 +131,7 @@ async function setup(engine: PositionEngine | null = FAKE_ENGINE): Promise<Harne
     close: async () => {
       await Promise.all(clients.map((client) => client.close()));
       await mcpHandler.close();
-      if (courseMcpHandler) await courseMcpHandler.close();
+      await courseMcpHandler.close();
       server.closeAllConnections();
       await new Promise<void>((resolve) => { server.close(() => { resolve(); }); });
     }
@@ -451,29 +451,6 @@ describe('course MCP endpoint', () => {
       expect(harness.courses.get(courseIdFrom(textOf(rousseau))).side).toBe('black');
     } finally {
       await harness.close();
-    }
-  });
-
-  it('returns 503 on /mcp/courses when courses are disabled', async () => {
-    const { app, mcpHandler } = createApp(new GameStore());
-    const server = createServer((req, res) => { app(req, res); });
-    await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve); });
-    const port = (server.address() as AddressInfo).port;
-    try {
-      const response = await fetch(`http://127.0.0.1:${port}/mcp/courses`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: '{}'
-      });
-      expect(response.status).toBe(503);
-      expect(await response.text()).toMatch(/not enabled/ui);
-
-      const gameResponse = await fetch(`http://127.0.0.1:${port}/api/health`);
-      expect(gameResponse.status).toBe(200);
-    } finally {
-      await mcpHandler.close();
-      server.closeAllConnections();
-      await new Promise<void>((resolve) => { server.close(() => { resolve(); }); });
     }
   });
 

@@ -1,3 +1,4 @@
+import { isRecord } from '../../../src/shared/guards';
 import type { PublicProfile } from '../../../src/shared/protocol';
 import { setPlayerName } from './player';
 
@@ -10,10 +11,6 @@ export interface StoredAccount {
   readonly name: string;
   /** Avatar URL or uploaded data URL; null when the account has no picture. */
   readonly imageUrl: string | null;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
 }
 
 function isStoredAccount(value: unknown): value is StoredAccount {

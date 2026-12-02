@@ -10,7 +10,6 @@ import {
 } from '../shared/material.js';
 import { bookForFens, deepestOpening, type OpeningBook } from '../shared/openings.js';
 import {
-  MOVE_QUALITIES,
   type Color,
   type GameStatus,
   type MoveQuality,
@@ -263,10 +262,6 @@ function round1(value: number): number {
 function average(values: readonly number[]): number {
   if (values.length === 0) return 0;
   return round1(values.reduce((sum, value) => sum + value, 0) / values.length);
-}
-
-export function qualityOrder(): readonly MoveQuality[] {
-  return MOVE_QUALITIES;
 }
 
 /**

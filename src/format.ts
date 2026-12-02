@@ -2,11 +2,8 @@ import type { GameView, NoteVisibility } from './game.js';
 import { formatEval } from './shared/eval.js';
 import { MOVE_QUALITIES } from './shared/protocol.js';
 import type { Color, PublicGame, ReviewState, ReviewSummary } from './shared/protocol.js';
+import { capitalize } from './shared/text.js';
 import { describeTimeControl, formatClockLine } from './shared/timeControl.js';
-
-function capitalize(value: string): string {
-  return value.charAt(0).toUpperCase() + value.slice(1);
-}
 
 export function describeStatus(game: Readonly<PublicGame>): string {
   const { status } = game;

@@ -96,7 +96,6 @@ export const QUALITY_STYLES: Record<MoveQuality, QualityStyle> = {
  * is mirrored into `web/public/badges` so reviews work offline; the SVGs are
  * self-contained (colour and shape baked in).
  */
-export const CHESSCOM_BADGE_ROOT = 'https://www.chess.com/bundles/web/images/color-icons';
 export const BADGE_ROOT = '/badges';
 
 export function badgeUrl(quality: MoveQuality): string {

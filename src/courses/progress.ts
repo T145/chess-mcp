@@ -1,8 +1,8 @@
 import { openDatabase, type SqliteDatabase } from '../database.js';
 import { UserError } from '../errors.js';
 import type { CourseProgress, ProgressView, QuizAttemptSummary } from '../shared/course.js';
-
-const SAFE_ID = /^[\w-]{1,64}$/u;
+import { Emitter } from '../shared/emitter.js';
+import { ID_PATTERN, isFiniteNumber, isRecord } from '../shared/guards.js';
 
 export interface ProgressStoreOptions {
   /** Directory for saved progress. Omit or pass null to keep it in memory only. */
@@ -18,14 +18,6 @@ interface ProgressFile {
   readonly learners: Readonly<Record<string, CourseProgress>>;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function isFiniteNumber(value: unknown): value is number {
-  return typeof value === 'number' && Number.isFinite(value);
-}
-
 function parseSummary(value: unknown): QuizAttemptSummary | null {
   if (!isRecord(value)) return null;
   const { attempts, correct } = value;
@@ -38,7 +30,7 @@ function parseSummary(value: unknown): QuizAttemptSummary | null {
 function parseProgress(value: unknown, courseId: string): CourseProgress | null {
   if (!isRecord(value)) return null;
   const { learnerId, completed, quiz, updatedAt } = value;
-  if (typeof learnerId !== 'string' || !SAFE_ID.test(learnerId)) return null;
+  if (typeof learnerId !== 'string' || !ID_PATTERN.test(learnerId)) return null;
   if (!Array.isArray(completed) || !completed.every((entry) => typeof entry === 'string')) {
     return null;
   }
@@ -47,7 +39,7 @@ function parseProgress(value: unknown, courseId: string): CourseProgress | null 
   const parsedQuiz: Record<string, QuizAttemptSummary> = {};
   for (const [quizId, raw] of Object.entries(quiz)) {
     const summary = parseSummary(raw);
-    if (!summary || !SAFE_ID.test(quizId)) return null;
+    if (!summary || !ID_PATTERN.test(quizId)) return null;
     parsedQuiz[quizId] = summary;
   }
   if (!isFiniteNumber(updatedAt)) return null;
@@ -63,8 +55,8 @@ function parseProgress(value: unknown, courseId: string): CourseProgress | null 
 
 function checkId(value: string, label: string): string {
   const trimmed = value.trim();
-  if (!SAFE_ID.test(trimmed)) {
-    throw new UserError(`${label} must match ${SAFE_ID}.`);
+  if (!ID_PATTERN.test(trimmed)) {
+    throw new UserError(`${label} must match ${ID_PATTERN}.`);
   }
   return trimmed;
 }
@@ -89,7 +81,7 @@ interface MutableCourseProgress {
  */
 export class ProgressStore {
   private readonly files = new Map<string, ProgressFile>();
-  private readonly listeners = new Set<Listener>();
+  private readonly events = new Emitter<ProgressEvent>('ProgressStore');
   private readonly db: SqliteDatabase | null;
 
   constructor(options: Readonly<ProgressStoreOptions> = {}) {
@@ -103,10 +95,7 @@ export class ProgressStore {
   }
 
   subscribe(listener: Listener): () => void {
-    this.listeners.add(listener);
-    return () => {
-      this.listeners.delete(listener);
-    };
+    return this.events.subscribe(listener);
   }
 
   get(courseId: string, learnerId: string): ProgressView {
@@ -185,13 +174,7 @@ export class ProgressStore {
   }
 
   private emit(event: Readonly<ProgressEvent>): void {
-    for (const listener of this.listeners) {
-      try {
-        listener(event);
-      } catch (error) {
-        console.error('ProgressStore listener failed:', error);
-      }
-    }
+    this.events.emit(event);
   }
 
   private saveProgress(progress: Readonly<CourseProgress>): void {

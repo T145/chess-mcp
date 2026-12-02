@@ -9,6 +9,8 @@ import type {
   QuizItem
 } from '../shared/course.js';
 import type { Color, SeatKind } from '../shared/protocol.js';
+import { Emitter } from '../shared/emitter.js';
+import { cleanDisplayName } from '../shared/text.js';
 import { hashToken, newToken } from '../tokens.js';
 import { CourseStorage } from './storage.js';
 import { normalizeCourse, normalizeLesson, normalizeQuiz } from './validate.js';
@@ -51,11 +53,6 @@ type Listener = (event: Readonly<CourseEvent>) => void;
 
 const MAX_COURSES = 100;
 
-function cleanName(name: string): string {
-  const trimmed = name.trim().slice(0, 40);
-  return trimmed || 'Author';
-}
-
 /**
  * In-memory course aggregate with optional JSON persistence. It mirrors
  * {@link GameStore} (ids, author tokens, events, eviction) but deliberately
@@ -63,7 +60,7 @@ function cleanName(name: string): string {
  */
 export class CourseStore {
   private readonly courses = new Map<string, CourseSnapshot>();
-  private readonly listeners = new Set<Listener>();
+  private readonly events = new Emitter<CourseEvent>('CourseStore');
   readonly storage: CourseStorage | null;
 
   constructor(options: Readonly<CourseStoreOptions> = {}) {
@@ -72,10 +69,7 @@ export class CourseStore {
   }
 
   subscribe(listener: Listener): () => void {
-    this.listeners.add(listener);
-    return () => {
-      this.listeners.delete(listener);
-    };
+    return this.events.subscribe(listener);
   }
 
   list(): PublicCourse[] {
@@ -93,11 +87,6 @@ export class CourseStore {
     return this.entry(id).course;
   }
 
-  /** The opening line a course was seeded from, if any. */
-  opening(id: string): CourseOpening | null {
-    return this.entry(id).course.opening;
-  }
-
   create(options: Readonly<CreateCourseOptions>): CreatedCourse {
     this.evictIfNeeded();
 
@@ -108,7 +97,7 @@ export class CourseStore {
       title: options.title,
       side: options.side,
       opening: options.opening ?? null,
-      author: { kind: options.authorKind, name: cleanName(options.authorName) },
+      author: { kind: options.authorKind, name: cleanDisplayName(options.authorName, 'Author') },
       status: 'draft',
       lessons: [],
       quizzes: [],
@@ -261,13 +250,7 @@ export class CourseStore {
   }
 
   private emit(event: Readonly<CourseEvent>): void {
-    for (const listener of this.listeners) {
-      try {
-        listener(event);
-      } catch (error) {
-        console.error('CourseStore listener failed:', error);
-      }
-    }
+    this.events.emit(event);
   }
 
   private evictIfNeeded(): void {
@@ -292,7 +275,6 @@ export type CourseRoutes = Pick<
   CourseStore,
   | 'list'
   | 'get'
-  | 'opening'
   | 'create'
   | 'addLesson'
   | 'addQuiz'

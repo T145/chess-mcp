@@ -88,7 +88,6 @@ chess-mcp [options]
 --engine-depth <n>  Analysis depth per position (default: 14)
 --no-engine-download  Never download Stockfish, bots, piece themes, or opening data automatically
 --no-bot-download  Never download bot engines or networks automatically
---no-courses      Disable the course-authoring MCP endpoint and course storage
 --no-bots         Do not seat bots or answer their moves
 --stdio           Also serve the game MCP tools on stdin/stdout (logs move to stderr)
 --open            Open the lobby in your browser on start (default with --stdio)
@@ -245,9 +244,10 @@ configured with `/mcp` alone, so it cannot discover or consult local lesson
 material during a game. Only enable `chess-courses` for the agent that writes
 courses.
 
-For a strict game-only server, start with `--no-courses` (or
-`CHESS_MCP_NO_COURSES=1`): `/mcp/courses` then returns `503`, no course files are
-read or written, and the process cannot serve lesson material at all.
+Course authoring is always available on `/mcp/courses`; the separation between
+the two endpoints is by tool list, not by disabling course storage. An agent
+that should play on its own merit simply omits `chess-courses` from its client
+configuration, so it never sees those tools.
 
 The endpoint uses **MCP Streamable HTTP** (the current transport). MCP's old
 standalone HTTP+SSE transport is not used. The browser's live updates use a

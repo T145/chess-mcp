@@ -147,7 +147,7 @@ export class UciEngine implements EngineSession {
     this.process = process;
     this.multipv = multipv;
     this.readline = createInterface({ input: process.stdout });
-    this.readline.on('line', (line) =>{  this.handleLine(line); });
+    this.readline.on('line', (line) => { this.handleLine(line); });
 
     process.on('error', (error) =>{  this.failAll(error); });
     process.on('exit', (code, signal) => {

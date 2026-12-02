@@ -1,8 +1,7 @@
 import type { Color, PublicGame, PublicSeat } from '../../../src/shared/protocol';
+import { capitalize } from '../../../src/shared/text';
 
-export function capitalize(value: string): string {
-  return value.charAt(0).toUpperCase() + value.slice(1);
-}
+export { capitalize };
 
 export function describeStatus(game: Readonly<PublicGame>): string {
   const { status } = game;
@@ -19,10 +18,6 @@ export function describeStatus(game: Readonly<PublicGame>): string {
     return `Timeout — ${capitalize(status.winner ?? '')} wins`;
   }
   return `Draw — ${status.reason}`;
-}
-
-export function isFinished(game: PublicGame): boolean {
-  return game.status.phase !== 'playing';
 }
 
 export function seatLabel(seat: PublicSeat): string {

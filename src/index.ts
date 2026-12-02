@@ -34,8 +34,6 @@ interface CliOptions {
   engineDownload: boolean;
   /** Download missing bot engines and networks automatically on startup. */
   botDownload: boolean;
-  /** Serve the separate course-authoring MCP endpoint and course storage. */
-  courses: boolean;
   /** Seat bots in games and let them answer moves. */
   bots: boolean;
   /** Also serve the game MCP tools over stdin/stdout, for npx-style clients. */
@@ -56,7 +54,6 @@ function usage(): string {
     '  --engine-depth <n>  Analysis depth per position (default: 14)',
     '  --no-engine-download  Never download Stockfish, bots, piece themes, or opening data automatically',
     '  --no-bot-download    Never download bot engines or networks automatically',
-    '  --no-courses     Disable the course-authoring endpoint and course storage',
     '  --no-bots        Do not seat bots or answer their moves',
     '  --stdio          Also serve the game MCP tools on stdin/stdout (logs move to stderr)',
     '  --open           Open the lobby in your browser on start (default with --stdio)',
@@ -91,7 +88,6 @@ function parseArgs(argv: readonly string[]): CliOptions {
     engineDepth: Number.isInteger(envDepth) ? envDepth : 14,
     engineDownload: process.env.CHESS_MCP_NO_ENGINE_DOWNLOAD !== '1',
     botDownload: process.env.CHESS_MCP_NO_BOT_DOWNLOAD !== '1',
-    courses: process.env.CHESS_MCP_NO_COURSES !== '1',
     bots: process.env.CHESS_MCP_NO_BOTS !== '1',
     stdio: process.env.CHESS_MCP_STDIO === '1',
     open: envOpen === '1' ? true : envOpen === '0' ? false : null,
@@ -141,8 +137,6 @@ function parseArgs(argv: readonly string[]): CliOptions {
       options.engineDownload = false;
     } else if (arg === '--no-bot-download') {
       options.botDownload = false;
-    } else if (arg === '--no-courses') {
-      options.courses = false;
     } else if (arg === '--no-bots') {
       options.bots = false;
     } else if (arg === '--stdio') {
@@ -189,8 +183,8 @@ async function main(): Promise<void> {
     ? (message) => { console.error(message); }
     : (message) => { console.log(message); };
 
-  const courses = options.courses ? new CourseStore({ dataDir: options.dataDir }) : null;
-  const courseProgress = courses ? new ProgressStore({ dataDir: options.dataDir }) : null;
+  const courses = new CourseStore({ dataDir: options.dataDir });
+  const courseProgress = new ProgressStore({ dataDir: options.dataDir });
   const themes = new ThemeAssetService({
     dataDir: options.dataDir,
     enabled: options.engineDownload,
@@ -335,11 +329,7 @@ async function main(): Promise<void> {
     const port = typeof address === 'object' && address ? address.port : options.port;
     log(`Chess MCP is running at http://127.0.0.1:${port}`);
     log(`MCP endpoint: http://127.0.0.1:${port}/mcp (Streamable HTTP)`);
-    if (courseMcpHandler) {
-      log(`Course authoring MCP: http://127.0.0.1:${port}/mcp/courses (separate tool list)`);
-    } else {
-      log('Course authoring is disabled (--no-courses).');
-    }
+    log(`Course authoring MCP: http://127.0.0.1:${port}/mcp/courses (separate tool list)`);
     log(`Saved games, accounts, and courses: ${options.dataDir}`);
     if (stdio) log('MCP over stdio: ready (logs are written to stderr).');
     if (options.dev) log('Vite dev middleware is active (HMR enabled).');
@@ -361,12 +351,12 @@ async function main(): Promise<void> {
       if (stdio) await stdio.close();
       await closeWebSocketServer(wss);
       await mcpHandler.close();
-      if (courseMcpHandler) await courseMcpHandler.close();
+      await courseMcpHandler.close();
       await bots?.dispose();
       review.dispose();
       await engine.dispose();
-      courseProgress?.dispose();
-      courses?.dispose();
+      courseProgress.dispose();
+      courses.dispose();
       profiles.dispose();
       store.dispose();
     } catch (error) {

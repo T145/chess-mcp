@@ -27,8 +27,6 @@ export function pieceCode(color: PieceColor, kind: PieceKind): PieceCode {
   return PIECE_KEYS[color][kind];
 }
 
-export type ThemeKind = 'builtin' | 'open' | 'local';
-
 export interface ThemeMetadata {
   readonly id: string;
   readonly name: string;

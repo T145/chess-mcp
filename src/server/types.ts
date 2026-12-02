@@ -1,0 +1,83 @@
+import type { PositionEngine } from '../courses/analysis.js';
+import type { ProgressRoutes } from '../courses/progress.js';
+import type { CourseRoutes } from '../courses/store.js';
+import type { ProfileRoutes } from '../profiles/store.js';
+import type { ReviewRoutes } from '../review/service.js';
+import type { OpeningLine } from '../shared/openings.js';
+import type { EngineStatus, OpeningStatus } from '../shared/protocol.js';
+import type { ThemeRoutes } from '../themes/service.js';
+import type { GameStore } from '../store.js';
+
+/** The slice of the bot cache the HTTP API needs (easy to fake in tests). */
+export interface BotsRoutes {
+  installed(presetId: string): boolean;
+}
+
+/** The subset of OpeningService the HTTP API needs (easy to fake in tests). */
+export interface OpeningsRoutes {
+  statusInfo(): OpeningStatus;
+  bookText(): string | null;
+  etag(): string | null;
+  retry(): void;
+  /** Named opening lines for course authoring; optional for older fakes. */
+  catalogText?(): string | null;
+  catalogEtag?(): string | null;
+  catalog?(): OpeningLine[] | null;
+}
+
+/** Optional collaborators the app wires in; each is disabled when absent. */
+export interface AppOptions {
+  readonly review?: ReviewRoutes | null;
+  readonly themes?: ThemeRoutes | null;
+  readonly openings?: OpeningsRoutes | null;
+  readonly courses?: CourseRoutes | null;
+  readonly courseProgress?: ProgressRoutes | null;
+  readonly profiles?: ProfileRoutes | null;
+  /** Engine used by the course endpoint's read-only analyze_position tool. */
+  readonly engine?: PositionEngine | null;
+  /** Answers whether a bot preset's engine is installed on this machine. */
+  readonly bots?: BotsRoutes | null;
+}
+
+/**
+ * Resolved collaborators passed to each route module. Every optional service
+ * from {@link AppOptions} is normalized to `null` so routes branch on one
+ * stable set of values.
+ */
+export interface ServerContext {
+  readonly store: Readonly<GameStore>;
+  /** Accounts are always enabled. */
+  readonly profiles: ProfileRoutes;
+  readonly review: ReviewRoutes | null;
+  readonly themes: ThemeRoutes | null;
+  readonly openings: OpeningsRoutes | null;
+  /** Course authoring and playback are always enabled. */
+  readonly courses: CourseRoutes;
+  readonly courseProgress: ProgressRoutes;
+  readonly engine: PositionEngine | null;
+  readonly bots: BotsRoutes | null;
+}
+
+/** Engine status used when engine review is not configured. */
+export function unavailableEngineStatus(): EngineStatus {
+  return {
+    phase: 'unavailable',
+    name: null,
+    version: null,
+    path: null,
+    managed: false,
+    depth: 14,
+    download: null,
+    error: 'Engine review is not enabled on this server.'
+  };
+}
+
+/** Opening status used when the opening book is not configured. */
+export function unavailableOpeningsStatus(): OpeningStatus {
+  return {
+    phase: 'disabled',
+    positions: 0,
+    source: null,
+    error: 'The opening book is not enabled on this server.'
+  };
+}

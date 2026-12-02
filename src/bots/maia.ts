@@ -84,14 +84,6 @@ async function releaseClient(modelPath: string): Promise<void> {
   await entry.client.close();
 }
 
-/** Close every shared model. Used by tests and shutdown hooks. */
-export async function closeMaiaClients(): Promise<void> {
-  const entries = [...clients.values()];
-  clients.clear();
-  loading.clear();
-  await Promise.all(entries.map((entry) => entry.client.close()));
-}
-
 export class MaiaOnnxSession implements BotSession {
   readonly engineName = 'Maia-3 79M (ONNX)';
 

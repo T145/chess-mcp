@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 
 import { api } from './api';
 
+import { isRecord } from '../../../src/shared/guards';
 import {
   BUILTIN_THEME,
   baseThemeCatalog,
@@ -23,7 +24,6 @@ const builtinEntry = themeEntry(BUILTIN_THEME);
 if (builtinEntry.kind !== 'builtin') throw new Error('Built-in theme metadata is invalid');
 
 export const BUILTIN_PIECE_THEME: BuiltinCatalogEntry = builtinEntry;
-export const DEFAULT_PIECE_THEME = BUILTIN_PIECE_THEME;
 export const pieceKey = pieceCode;
 
 const STORAGE_KEY = 'chess-mcp:piece-theme';
@@ -110,10 +110,6 @@ export function isBuiltinPieceTheme(
 export function pieceUrl(theme: Readonly<AssetPieceTheme>, color: PieceColor, kind: PieceKind): string {
   const code = pieceKey(color, kind);
   return `${theme.baseUrl}/${code}.${theme.extension}`;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function parseTheme(value: unknown): ThemeCatalogEntry | null {

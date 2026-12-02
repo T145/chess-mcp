@@ -1,6 +1,8 @@
 import { UserError } from './errors.js';
 import { Game, type SeatState } from './game.js';
 import { generateGameId } from './ids.js';
+import { Emitter } from './shared/emitter.js';
+import { cleanDisplayName } from './shared/text.js';
 import { GameStorage, type GameStorageView } from './storage.js';
 import { hashToken, newToken } from './tokens.js';
 import type {
@@ -77,18 +79,13 @@ type Listener = (event: Readonly<StoreEvent>) => void;
 
 const MAX_GAMES = 200;
 
-function cleanName(name: string): string {
-  const trimmed = name.trim().slice(0, 40);
-  return trimmed || 'Player';
-}
-
 function openSeat(): SeatState {
   return { kind: 'open', name: 'Open' };
 }
 
 export class GameStore {
   private readonly games = new Map<string, Game>();
-  private readonly listeners = new Set<Listener>();
+  private readonly events = new Emitter<StoreEvent>('GameStore');
   private readonly profiles: ProfileResolver | null;
   readonly storage: GameStorageView | null;
   private ticker: ReturnType<typeof setInterval> | null = null;
@@ -98,7 +95,7 @@ export class GameStore {
     this.profiles = options.profiles ?? null;
     if (this.storage) this.restore();
     if (options.autoTick !== false) {
-      this.ticker = setInterval(() =>{  this.tick(); }, 1_000);
+      this.ticker = setInterval(() => { this.tick(); }, 1_000);
       // Never keep the process (or a test run) alive just for the clock.
       this.ticker.unref();
     }
@@ -121,10 +118,7 @@ export class GameStore {
   }
 
   subscribe(listener: Listener): () => void {
-    this.listeners.add(listener);
-    return () => {
-      this.listeners.delete(listener);
-    };
+    return this.events.subscribe(listener);
   }
 
   list(): PublicGame[] {
@@ -170,7 +164,7 @@ export class GameStore {
 
     const id = generateGameId((candidate) => this.games.has(candidate));
     const profile = options.profileId ? this.requireProfile(options.profileId) : null;
-    const name = profile ? profile.name : cleanName(options.name);
+    const name = profile ? profile.name : cleanDisplayName(options.name, 'Player');
 
     if (options.as === 'none') {
       const game = new Game({
@@ -225,7 +219,7 @@ export class GameStore {
     const token = newToken();
     game.seats[seat] = {
       kind,
-      name: profile ? profile.name : cleanName(name),
+      name: profile ? profile.name : cleanDisplayName(name, 'Player'),
       tokenHash: hashToken(token),
       ...(profile ? { profileId: profile.id } : {})
     };
@@ -246,7 +240,7 @@ export class GameStore {
 
     game.seats[seat] = {
       kind: 'bot',
-      name: cleanName(bot.name),
+      name: cleanDisplayName(bot.name, 'Player'),
       bot: { presetId: bot.presetId, rating: bot.rating, seed: bot.seed }
     };
     game.syncPgnHeaders();
@@ -422,13 +416,7 @@ export class GameStore {
   }
 
   private emit(event: Readonly<StoreEvent>): void {
-    for (const listener of this.listeners) {
-      try {
-        listener(event);
-      } catch (error) {
-        console.error('GameStore listener failed:', error);
-      }
-    }
+    this.events.emit(event);
   }
 
   private evictIfNeeded(): void {

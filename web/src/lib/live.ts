@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 
 import type { CourseProgress, PublicCourse } from '../../../src/shared/course';
+import { isRecord } from '../../../src/shared/guards';
 import type {
   EngineStatus,
   PublicGame,
@@ -59,10 +60,6 @@ function courseMap(courses: readonly PublicCourse[]): Record<string, PublicCours
   const map: Record<string, PublicCourse> = {};
   for (const course of courses) map[course.id] = course;
   return map;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
 }
 
 function isWsServerMessage(value: unknown): value is WsServerMessage {

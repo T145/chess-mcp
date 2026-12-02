@@ -92,7 +92,7 @@ export class EngineManager {
             ...(options.platform ? { platform: options.platform } : {}),
             ...(options.arch ? { arch: options.arch } : {}),
             log: this.log,
-            onProgress: (progress) =>{  this.updateDownload(progress); }
+            onProgress: (progress) => { this.updateDownload(progress); }
           })
         : null);
 

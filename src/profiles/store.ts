@@ -6,6 +6,7 @@ import {
   type PublicProfile,
   type UpdateProfileRequest
 } from '../shared/protocol.js';
+import { cleanDisplayName } from '../shared/text.js';
 import { hashToken, newToken } from '../tokens.js';
 import { hashPassword, verifyPassword } from './password.js';
 import { ProfileStorage, type StoredProfile } from './storage.js';
@@ -38,11 +39,6 @@ interface SessionRecord {
   readonly profileId: string;
   readonly createdAt: number;
   readonly expiresAt: number;
-}
-
-function cleanName(name: string | undefined, fallback = 'Player'): string {
-  const trimmed = name?.trim().slice(0, 40);
-  return trimmed && trimmed.length > 0 ? trimmed : fallback;
 }
 
 /** Accept a remote avatar URL or an uploaded image data URL; null clears it. */
@@ -115,7 +111,7 @@ export class ProfileStore {
     const profile: PublicProfile = {
       id,
       username,
-      name: cleanName(requestedName, username),
+      name: cleanDisplayName(requestedName, username),
       imageUrl: null,
       createdAt: now,
       updatedAt: now
@@ -170,7 +166,7 @@ export class ProfileStore {
   /** Change the account's display name and/or avatar. */
   update(id: string, input: Readonly<UpdateProfileRequest>): PublicProfile {
     const snapshot = this.entry(id);
-    const name = input.name === undefined ? snapshot.profile.name : cleanName(input.name);
+    const name = input.name === undefined ? snapshot.profile.name : cleanDisplayName(input.name, 'Player');
     const imageUrl =
       input.imageUrl === undefined
         ? (snapshot.profile.imageUrl ?? null)

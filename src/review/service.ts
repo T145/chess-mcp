@@ -92,7 +92,7 @@ export class ReviewService {
     this.unsubscribeStore =
       options.autoAnalyze === false
         ? () => {}
-        : this.store.subscribe((event) =>{  this.onStoreEvent(event); });
+        : this.store.subscribe((event) => { this.onStoreEvent(event); });
   }
 
   subscribe(listener: ReviewListener): () => void {

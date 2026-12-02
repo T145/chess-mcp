@@ -2,6 +2,7 @@ import path from 'node:path';
 
 import { openDatabase, type SqliteDatabase } from './database.js';
 import type { GameSnapshot, SeatState } from './game.js';
+import { ID_PATTERN, isColor, isFiniteNumber, isRecord } from './shared/guards.js';
 import { MOVE_QUALITIES } from './shared/protocol.js';
 import type {
   BotSeatInfo,
@@ -25,15 +26,6 @@ export { resolveDataDir } from './shared/paths.js';
 export type { DataDirOptions } from './shared/paths.js';
 
 const SNAPSHOT_VERSION = 1;
-const SAFE_ID = /^[\w-]{1,64}$/u;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function isColor(value: unknown): value is Color {
-  return value === 'white' || value === 'black';
-}
 
 function isSeatKind(value: unknown): value is SeatKind {
   return value === 'human' || value === 'llm' || value === 'bot' || value === 'open';
@@ -83,10 +75,6 @@ function parseClock(value: unknown): GameClock | null {
   };
 }
 
-function isFiniteNumber(value: unknown): value is number {
-  return typeof value === 'number' && Number.isFinite(value);
-}
-
 /** Validate the private bot half of a seat; null when it is malformed. */
 function parseBotSeat(value: unknown): BotSeatInfo | null {
   if (!isRecord(value)) return null;
@@ -102,7 +90,7 @@ function parseSeat(value: unknown): SeatState | null {
   const { kind, name, tokenHash, profileId, bot } = value;
   if (!isSeatKind(kind) || typeof name !== 'string') return null;
   if (tokenHash !== undefined && typeof tokenHash !== 'string') return null;
-  if (profileId !== undefined && (typeof profileId !== 'string' || !SAFE_ID.test(profileId))) {
+  if (profileId !== undefined && (typeof profileId !== 'string' || !ID_PATTERN.test(profileId))) {
     return null;
   }
 
@@ -176,7 +164,7 @@ export function parseSnapshot(value: unknown): GameSnapshot | null {
     value;
 
   if (version !== SNAPSHOT_VERSION) return null;
-  if (typeof id !== 'string' || !SAFE_ID.test(id)) return null;
+  if (typeof id !== 'string' || !ID_PATTERN.test(id)) return null;
   if (typeof initialFen !== 'string' || !isRecord(seats) || !Array.isArray(moves)) return null;
 
   const white = parseSeat(seats.white);
@@ -345,7 +333,7 @@ export function parseReviewSummary(value: unknown): ReviewSummary | null {
 
   if (version !== 1) return null;
   if (classifier !== undefined && !isFiniteNumber(classifier)) return null;
-  if (typeof gameId !== 'string' || !SAFE_ID.test(gameId)) return null;
+  if (typeof gameId !== 'string' || !ID_PATTERN.test(gameId)) return null;
   if (!isFiniteNumber(moveCount) || !Number.isInteger(moveCount) || moveCount < 0) return null;
   if (typeof engineName !== 'string') return null;
   if (!isFiniteNumber(depth) || !isFiniteNumber(createdAt) || !isFiniteNumber(durationMs)) {

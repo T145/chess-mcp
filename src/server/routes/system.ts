@@ -1,0 +1,108 @@
+import type { Express, Request, Response } from 'express';
+
+import { baseThemeCatalog } from '../../shared/themes.js';
+import {
+  unavailableEngineStatus,
+  unavailableOpeningsStatus,
+  type ServerContext
+} from '../types.js';
+
+/**
+ * Send cached plain text with a strong ETag, answering `304 Not Modified` when
+ * the client already holds that version. Shared by the book and catalog routes.
+ */
+function sendTextWithEtag(
+  req: Request,
+  res: Response,
+  text: string,
+  etag: string | null,
+  notReady: string
+): void {
+  if (!text) {
+    res.status(503).json({ error: notReady });
+    return;
+  }
+
+  if (etag) {
+    res.setHeader('ETag', etag);
+    res.setHeader('Cache-Control', 'private, max-age=0, must-revalidate');
+    const ifNoneMatch = req.headers['if-none-match'];
+    const candidates =
+      typeof ifNoneMatch === 'string' ? ifNoneMatch.split(',').map((value) => value.trim()) : [];
+    if (candidates.includes(etag)) {
+      res.status(304).end();
+      return;
+    }
+  }
+
+  res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+  res.send(text);
+}
+
+/** Health, engine, themes, and the opening book/catalog. */
+export function registerSystemRoutes(app: Express, ctx: Readonly<ServerContext>): void {
+  const { store, review, themes, openings } = ctx;
+
+  app.get('/api/health', (_req, res) => {
+    res.json({ ok: true, games: store.list().length });
+  });
+
+  app.get('/api/engine', (_req, res) => {
+    res.json({ engine: review?.engineStatus() ?? unavailableEngineStatus() });
+  });
+
+  app.post('/api/engine/install', (_req, res) => {
+    if (!review) {
+      res.status(503).json({ error: 'Engine review is not enabled on this server.' });
+      return;
+    }
+    review.retryEngineInstall();
+    res.status(202).json({ engine: review.engineStatus() });
+  });
+
+  app.get('/api/themes', (_req, res) => {
+    res.json(themes?.catalog() ?? baseThemeCatalog());
+  });
+
+  app.get('/theme-assets/:themeId/:file', (req, res) => {
+    const file = themes?.assetFile(req.params.themeId, req.params.file);
+    if (!file) {
+      res.status(404).json({ error: 'Theme asset not found' });
+      return;
+    }
+    res.sendFile(file);
+  });
+
+  app.get('/api/openings', (_req, res) => {
+    res.json({ openings: openings?.statusInfo() ?? unavailableOpeningsStatus() });
+  });
+
+  app.get('/api/openings/book', (req, res) => {
+    sendTextWithEtag(
+      req,
+      res,
+      openings?.bookText() ?? '',
+      openings?.etag() ?? null,
+      'The opening book is not ready yet.'
+    );
+  });
+
+  app.get('/api/openings/catalog', (req, res) => {
+    sendTextWithEtag(
+      req,
+      res,
+      openings?.catalogText?.() ?? '',
+      openings?.catalogEtag?.() ?? null,
+      'The opening catalog is not ready yet.'
+    );
+  });
+
+  app.post('/api/openings/install', (_req, res) => {
+    if (!openings) {
+      res.status(503).json({ error: 'The opening book is not enabled on this server.' });
+      return;
+    }
+    openings.retry();
+    res.status(202).json({ openings: openings.statusInfo() });
+  });
+}

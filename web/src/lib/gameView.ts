@@ -1,0 +1,66 @@
+import { Chess } from 'chess.js';
+
+import type { Color, DrawAction, PublicGame } from '../../../src/shared/protocol';
+import { getIdentity, type PlayerIdentity } from './player';
+import type { StoredAccount } from './account';
+
+/** FEN at a given ply of a game (0 = start, length = current position). */
+export function fenAtPly(game: Readonly<PublicGame>, ply: number): string {
+  if (ply <= 0) return new Chess(game.initialFen).fen();
+  if (ply >= game.moves.length) return game.fen;
+  const chess = new Chess(game.initialFen);
+  for (let index = 0; index < ply; index += 1) {
+    const move = game.moves[index];
+    if (!move) break;
+    chess.move(move.san);
+  }
+  return chess.fen();
+}
+
+export function opposite(color: Color): Color {
+  return color === 'white' ? 'black' : 'white';
+}
+
+/** The seat a hotseat draw action applies to, or undefined for a seated game. */
+export function drawSeatFor(
+  turn: Color,
+  drawOffer: Color | null,
+  hotseat: boolean,
+  action: DrawAction
+): Color | undefined {
+  if (!hotseat) return undefined;
+  if (action === 'offer') return turn;
+  return drawOffer ? opposite(drawOffer) : undefined;
+}
+
+export function statusHint(
+  game: Readonly<PublicGame>,
+  hotseat: boolean,
+  canMove: boolean,
+  result: string | null,
+  isSpectator: boolean
+): string {
+  if (game.status.phase !== 'playing') return result ?? 'Game over';
+  if (hotseat) return 'Hotseat: move either side';
+  if (isSpectator) return 'Spectating live';
+  return canMove ? 'Your move' : 'Waiting for the opponent';
+}
+
+/**
+ * Resolve this browser's seat in a game. The per-game identity saved at
+ * create/join time wins; otherwise the signed-in account matches the seat's
+ * profileId. An empty token tells the API to use the session cookie.
+ */
+export function seatIdentity(
+  game: Readonly<PublicGame>,
+  gameId: string,
+  account: StoredAccount | null
+): PlayerIdentity | null {
+  const stored = getIdentity(gameId);
+  if (stored) return stored;
+
+  if (!account) return null;
+  if (game.seats.white.profileId === account.id) return { seat: 'white', token: '' };
+  if (game.seats.black.profileId === account.id) return { seat: 'black', token: '' };
+  return null;
+}

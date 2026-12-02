@@ -417,6 +417,3 @@ export interface SwapSeatsResponse {
   readonly seat: Color;
 }
 
-export interface ApiError {
-  readonly error: string;
-}

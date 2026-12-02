@@ -1,3 +1,4 @@
+import { isRecord } from '../../../src/shared/guards';
 import type { Color } from '../../../src/shared/protocol';
 
 export interface PlayerIdentity {
@@ -6,10 +7,6 @@ export interface PlayerIdentity {
 }
 
 const NAME_KEY = 'chess-mcp:name';
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
-}
 
 function isPlayerIdentity(value: unknown): value is PlayerIdentity {
   if (!isRecord(value)) return false;

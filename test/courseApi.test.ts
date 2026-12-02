@@ -109,7 +109,7 @@ async function startServer(): Promise<TestServer> {
     close: async () => {
       await closeWebSocketServer(wss);
       await mcpHandler.close();
-      if (courseMcpHandler) await courseMcpHandler.close();
+      await courseMcpHandler.close();
       server.closeAllConnections();
       await new Promise<void>((resolve) => { server.close(() => { resolve(); }); });
     }

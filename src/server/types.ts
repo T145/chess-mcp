@@ -5,6 +5,12 @@ import type { ProfileRoutes } from '../profiles/store.js';
 import type { ReviewRoutes } from '../review/service.js';
 import type { OpeningLine } from '../shared/openings.js';
 import type { EngineStatus, OpeningStatus } from '../shared/protocol.js';
+import type {
+  PuzzleAttemptResult,
+  PuzzleQuery,
+  PuzzleStatus,
+  PuzzleView
+} from '../shared/puzzles.js';
 import type { ThemeRoutes } from '../themes/service.js';
 import type { GameStore } from '../store.js';
 
@@ -25,11 +31,21 @@ export interface OpeningsRoutes {
   catalog?(): OpeningLine[] | null;
 }
 
+/** The subset of PuzzleService the HTTP API needs (easy to fake in tests). */
+export interface PuzzleRoutes {
+  statusInfo(): PuzzleStatus;
+  retry(): void;
+  next(query?: Readonly<PuzzleQuery>): PuzzleView | null;
+  attempt(id: string, move: string, step: number): PuzzleAttemptResult;
+}
+
 /** Optional collaborators the app wires in; each is disabled when absent. */
 export interface AppOptions {
   readonly review?: ReviewRoutes | null;
   readonly themes?: ThemeRoutes | null;
   readonly openings?: OpeningsRoutes | null;
+  /** Puzzle training is enabled when the service is wired in. */
+  readonly puzzles?: PuzzleRoutes | null;
   readonly courses?: CourseRoutes | null;
   readonly courseProgress?: ProgressRoutes | null;
   readonly profiles?: ProfileRoutes | null;
@@ -51,6 +67,8 @@ export interface ServerContext {
   readonly review: ReviewRoutes | null;
   readonly themes: ThemeRoutes | null;
   readonly openings: OpeningsRoutes | null;
+  /** Puzzle training; null when the server was started without it. */
+  readonly puzzles: PuzzleRoutes | null;
   /** Course authoring and playback are always enabled. */
   readonly courses: CourseRoutes;
   readonly courseProgress: ProgressRoutes;
@@ -79,5 +97,16 @@ export function unavailableOpeningsStatus(): OpeningStatus {
     positions: 0,
     source: null,
     error: 'The opening book is not enabled on this server.'
+  };
+}
+
+/** Puzzle status used when puzzle training is not configured. */
+export function unavailablePuzzlesStatus(): PuzzleStatus {
+  return {
+    phase: 'disabled',
+    count: 0,
+    source: null,
+    error: 'Puzzle training is not enabled on this server.',
+    progress: null
   };
 }

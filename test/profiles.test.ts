@@ -184,7 +184,7 @@ describe('ProfileStore accounts', () => {
       // Simulate a partial rollout: the version was stamped, but the table was
       // never created (a dev watcher can restart between two schema edits).
       const seeded = new Database(path.join(dir, DATABASE_FILE));
-      seeded.pragma('user_version = 3');
+      seeded.pragma('user_version = 4');
       seeded.close();
 
       db = openDatabase(dir);
@@ -194,7 +194,7 @@ describe('ProfileStore accounts', () => {
         .map((row) => row.name);
       expect(tables).toContain('account_preferences');
       expect(tables).toContain('accounts');
-      expect(db.pragma('user_version', { simple: true })).toBe(3);
+      expect(db.pragma('user_version', { simple: true })).toBe(4);
     } finally {
       db?.close();
       rmSync(dir, { recursive: true, force: true });
@@ -230,7 +230,7 @@ describe('ProfileStore accounts', () => {
         .all()
         .map((column) => column.name);
       expect(columns).toContain('image_url');
-      expect(db.pragma('user_version', { simple: true })).toBe(3);
+      expect(db.pragma('user_version', { simple: true })).toBe(4);
     } finally {
       db?.close();
       rmSync(dir, { recursive: true, force: true });

@@ -7,7 +7,7 @@ export type SqliteDatabase = Database.Database;
 
 export const DATABASE_FILE = 'chess-mcp.db';
 
-const SCHEMA_VERSION = 3;
+const SCHEMA_VERSION = 4;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS accounts (
@@ -71,6 +71,21 @@ CREATE TABLE IF NOT EXISTS course_progress (
 );
 CREATE INDEX IF NOT EXISTS course_progress_learner_idx
   ON course_progress(learner_id);
+
+CREATE TABLE IF NOT EXISTS puzzles (
+  id           TEXT PRIMARY KEY,
+  fen          TEXT NOT NULL,
+  moves        TEXT NOT NULL,
+  solver       TEXT NOT NULL,
+  rating       INTEGER NOT NULL,
+  themes       TEXT NOT NULL,
+  opening_tags TEXT NOT NULL DEFAULT '',
+  game_url     TEXT,
+  setup_move   TEXT,
+  source       TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS puzzles_rating_idx ON puzzles(rating);
+CREATE INDEX IF NOT EXISTS puzzles_source_idx ON puzzles(source);
 `;
 
 /**

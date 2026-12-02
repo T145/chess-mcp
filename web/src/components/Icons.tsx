@@ -222,3 +222,12 @@ export function CrownIcon(props: IconProps) {
     </svg>
   );
 }
+
+/** Outlined jigsaw piece with a knob and socket, used for the puzzle trainer. */
+export function PuzzleIcon(props: IconProps) {
+  return (
+    <svg {...base(props)} strokeWidth={2}>
+      <path d="M3 4h6a2 2 0 1 1 4 0h6v6a2 2 0 1 0 0 4v6h-6a2 2 0 1 1-4 0H3v-6a2 2 0 1 0 0-4V4Z" />
+    </svg>
+  );
+}

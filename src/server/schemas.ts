@@ -21,6 +21,7 @@ import {
   type UpdatePreferencesRequest,
   type UpdateProfileRequest
 } from '../shared/protocol.js';
+import type { PuzzleAttemptRequest } from '../shared/puzzles.js';
 
 const botSeatSchema = z.object({
   presetId: z.string().min(1).max(40),
@@ -131,6 +132,12 @@ export const quizAnswerSchema = z.object({
   learnerId: z.string().min(1).max(64),
   answer: courseMoveSchema
 }) satisfies z.ZodType<QuizAnswerRequest>;
+
+/** Puzzle attempts accept UCI only: the board supplies from/to/promotion. */
+export const puzzleAttemptSchema = z.object({
+  move: z.string().regex(/^[a-h][1-8][a-h][1-8][qrbn]?$/u, 'Expected a UCI move'),
+  step: z.number().int().min(0).max(40)
+}) satisfies z.ZodType<PuzzleAttemptRequest>;
 
 /** Parse a request body, turning a schema failure into a 400 `UserError`. */
 export function parseBody<T>(schema: z.ZodType<T>, body: unknown): T {

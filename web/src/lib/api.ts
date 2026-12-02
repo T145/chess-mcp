@@ -34,6 +34,13 @@ import type {
   UpdatePreferencesRequest,
   UpdateProfileRequest
 } from '../../../src/shared/protocol';
+import type {
+  PuzzleAttemptRequest,
+  PuzzleAttemptResult,
+  PuzzleQuery,
+  PuzzleStatus,
+  PuzzleView
+} from '../../../src/shared/puzzles';
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers);
@@ -206,6 +213,33 @@ export const api = {
 
   installOpenings(): Promise<{ openings: OpeningStatus }> {
     return request('/api/openings/install', { method: 'POST' });
+  },
+
+  getPuzzles(): Promise<{ puzzles: PuzzleStatus }> {
+    return request('/api/puzzles', { cache: 'no-store' });
+  },
+
+  installPuzzles(): Promise<{ puzzles: PuzzleStatus }> {
+    return request('/api/puzzles/install', { method: 'POST' });
+  },
+
+  /** A random puzzle near a rating and/or carrying a Lichess theme. */
+  nextPuzzle(query: Readonly<PuzzleQuery> = {}): Promise<{ puzzle: PuzzleView | null }> {
+    const params = new URLSearchParams();
+    if (query.rating !== undefined) params.set('rating', String(query.rating));
+    if (query.theme) params.set('theme', query.theme);
+    const search = params.toString();
+    return request(`/api/puzzles/next${search.length > 0 ? `?${search}` : ''}`);
+  },
+
+  attemptPuzzle(
+    id: string,
+    body: Readonly<PuzzleAttemptRequest>
+  ): Promise<PuzzleAttemptResult> {
+    return request(`/api/puzzles/${encodeURIComponent(id)}/attempt`, {
+      method: 'POST',
+      body: JSON.stringify(body)
+    });
   },
 
   installEngine(): Promise<{ engine: EngineStatus }> {

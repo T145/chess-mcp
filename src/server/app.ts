@@ -13,11 +13,18 @@ import type { GameStore } from '../store.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerCourseRoutes } from './routes/courses.js';
 import { registerGameRoutes } from './routes/games.js';
+import { registerPuzzleRoutes } from './routes/puzzles.js';
 import { registerSystemRoutes } from './routes/system.js';
 import type { AppOptions, ServerContext } from './types.js';
 
 // Re-exported so callers keep importing the public types from the app module.
-export type { AppOptions, BotsRoutes, OpeningsRoutes, ServerContext } from './types.js';
+export type {
+  AppOptions,
+  BotsRoutes,
+  OpeningsRoutes,
+  PuzzleRoutes,
+  ServerContext
+} from './types.js';
 
 export interface AppBundle {
   app: Express;
@@ -72,6 +79,7 @@ export function createApp(store: Readonly<GameStore>, options: AppOptions = {}):
     review: options.review ?? null,
     themes: options.themes ?? null,
     openings: options.openings ?? null,
+    puzzles: options.puzzles ?? null,
     courses,
     courseProgress,
     engine: options.engine ?? null,
@@ -82,6 +90,7 @@ export function createApp(store: Readonly<GameStore>, options: AppOptions = {}):
   registerAuthRoutes(app, ctx);
   registerGameRoutes(app, ctx);
   registerCourseRoutes(app, ctx);
+  registerPuzzleRoutes(app, ctx);
 
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'Not found' });

@@ -1,0 +1,472 @@
+import { useCallback, useEffect, useState } from 'react';
+
+import type { MoveInput, MoveRecord } from '../../../src/shared/protocol';
+import type { PuzzleMove, PuzzleStatus, PuzzleView } from '../../../src/shared/puzzles';
+import { isRecord } from '../../../src/shared/guards';
+import { api } from '../lib/api';
+import { useFitSquare } from '../lib/useFitSquare';
+import { Board } from './Board';
+
+interface PuzzleStats {
+  readonly solved: number;
+  readonly attempted: number;
+  readonly streak: number;
+  readonly bestStreak: number;
+}
+
+type FeedbackKind = 'correct' | 'wrong' | 'solved' | null;
+
+interface Feedback {
+  readonly kind: FeedbackKind;
+  readonly text: string;
+}
+
+const STATS_KEY = 'chess-mcp:puzzle-stats';
+const EMPTY_STATS: PuzzleStats = { solved: 0, attempted: 0, streak: 0, bestStreak: 0 };
+
+const RATINGS = [800, 1000, 1200, 1400, 1600, 1800, 2000, 2200] as const;
+
+const THEMES = [
+  { value: '', label: 'Any theme' },
+  { value: 'mateIn1', label: 'Mate in 1' },
+  { value: 'mateIn2', label: 'Mate in 2' },
+  { value: 'mateIn3', label: 'Mate in 3' },
+  { value: 'fork', label: 'Fork' },
+  { value: 'pin', label: 'Pin' },
+  { value: 'skewer', label: 'Skewer' },
+  { value: 'discoveredAttack', label: 'Discovered attack' },
+  { value: 'doubleCheck', label: 'Double check' },
+  { value: 'sacrifice', label: 'Sacrifice' },
+  { value: 'endgame', label: 'Endgame' },
+  { value: 'opening', label: 'Opening' },
+  { value: 'middlegame', label: 'Middlegame' }
+] as const;
+
+function readStats(): PuzzleStats {
+  try {
+    const raw = window.localStorage.getItem(STATS_KEY);
+    if (!raw) return EMPTY_STATS;
+    const value: unknown = JSON.parse(raw);
+    if (!isRecord(value)) return EMPTY_STATS;
+    const solved = Number(value.solved);
+    const attempted = Number(value.attempted);
+    const streak = Number(value.streak);
+    const bestStreak = Number(value.bestStreak);
+    if (![solved, attempted, streak, bestStreak].every((entry) => Number.isInteger(entry))) {
+      return EMPTY_STATS;
+    }
+    return { solved, attempted, streak, bestStreak };
+  } catch {
+    return EMPTY_STATS;
+  }
+}
+
+function writeStats(stats: Readonly<PuzzleStats>): void {
+  try {
+    window.localStorage.setItem(STATS_KEY, JSON.stringify(stats));
+  } catch {
+    // The in-memory counters still work for this tab.
+  }
+}
+
+function moveToUci(move: Readonly<MoveInput>): string {
+  if (typeof move === 'string') return move;
+  return `${move.from}${move.to}${move.promotion ?? ''}`;
+}
+
+function toMoveRecord(move: Readonly<PuzzleMove> | null, color: 'white' | 'black'): MoveRecord | null {
+  return move ? { san: '', from: move.from, to: move.to, color } : null;
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes >= 1_000_000_000) return `${(bytes / 1_000_000_000).toFixed(1)} GB`;
+  if (bytes >= 1_000_000) return `${(bytes / 1_000_000).toFixed(1)} MB`;
+  if (bytes >= 1_000) return `${(bytes / 1_000).toFixed(0)} KB`;
+  return `${bytes} B`;
+}
+
+export function PuzzlesPage() {
+  const [status, setStatus] = useState<PuzzleStatus | null>(null);
+  const [puzzle, setPuzzle] = useState<PuzzleView | null>(null);
+  const [fen, setFen] = useState<string | null>(null);
+  const [step, setStep] = useState(0);
+  const [lastMove, setLastMove] = useState<PuzzleMove | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [feedback, setFeedback] = useState<Feedback>({ kind: null, text: '' });
+  const [error, setError] = useState<string | null>(null);
+  const [rating, setRating] = useState(1200);
+  const [theme, setTheme] = useState('');
+  const [stats, setStats] = useState<PuzzleStats>(() => readStats());
+  const [loaded, setLoaded] = useState(false);
+
+  const refreshStatus = useCallback(async (): Promise<void> => {
+    try {
+      const { puzzles } = await api.getPuzzles();
+      setStatus(puzzles);
+    } catch (failure) {
+      setError(errorMessage(failure));
+    }
+  }, []);
+
+  useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- the initial status is fetched from the server
+    void refreshStatus();
+  }, [refreshStatus]);
+
+  const phase = status?.phase;
+  useEffect(() => {
+    if (phase !== 'downloading' && phase !== 'importing') return () => {};
+    const timer = window.setInterval(() => {
+      void refreshStatus();
+    }, 2_000);
+    return () => {
+      window.clearInterval(timer);
+    };
+  }, [phase, refreshStatus]);
+
+  const loadNext = useCallback(async (): Promise<void> => {
+    setBusy(true);
+    setError(null);
+    try {
+      const { puzzle: next } = await api.nextPuzzle({
+        rating,
+        ...(theme.length > 0 ? { theme } : {})
+      });
+      setPuzzle(next);
+      setFen(next?.fen ?? null);
+      setStep(0);
+      setLastMove(next?.lastMove ?? null);
+      setFeedback({ kind: null, text: '' });
+      setLoaded(true);
+    } catch (failure) {
+      setError(errorMessage(failure));
+    } finally {
+      setBusy(false);
+    }
+  }, [rating, theme]);
+
+  useEffect(() => {
+    if (status?.phase !== 'ready' || puzzle || loaded || busy || error) return () => {};
+    // oxlint-disable-next-line react/set-state-in-effect -- loading the next puzzle is a server fetch
+    void loadNext();
+    return () => {};
+  }, [status?.phase, puzzle, loaded, busy, error, loadNext]);
+
+  const handleMove = async (move: Readonly<MoveInput>): Promise<void> => {
+    if (!puzzle || !fen || busy || feedback.kind === 'solved') return;
+    setBusy(true);
+    try {
+      const result = await api.attemptPuzzle(puzzle.id, {
+        move: moveToUci(move),
+        step
+      });
+      setFen(result.fen);
+      setLastMove(result.lastMove);
+
+      if (!result.correct) {
+        setFeedback({ kind: 'wrong', text: result.message ?? 'Not the move. Try again.' });
+        setStats((current) => {
+          const next = {
+            ...current,
+            attempted: current.attempted + (step === 0 ? 1 : 0),
+            streak: 0
+          };
+          writeStats(next);
+          return next;
+        });
+        return;
+      }
+
+      setStep(result.step);
+      setFeedback({
+        kind: result.solved ? 'solved' : 'correct',
+        text: result.message ?? (result.solved ? 'Solved!' : 'Correct — keep going.')
+      });
+      setStats((current) => {
+        const solved = result.solved ? current.solved + 1 : current.solved;
+        const streak = result.solved ? current.streak + 1 : current.streak;
+        const next = {
+          attempted: current.attempted + (step === 0 ? 1 : 0),
+          solved,
+          streak,
+          bestStreak: Math.max(current.bestStreak, streak)
+        };
+        writeStats(next);
+        return next;
+      });
+    } catch (failure) {
+      setFeedback({ kind: 'wrong', text: errorMessage(failure) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const install = async (): Promise<void> => {
+    setError(null);
+    try {
+      const { puzzles } = await api.installPuzzles();
+      setStatus(puzzles);
+    } catch (failure) {
+      setError(errorMessage(failure));
+    }
+  };
+
+  const resetStats = (): void => {
+    writeStats(EMPTY_STATS);
+    setStats(EMPTY_STATS);
+  };
+
+  return (
+    <div className="mx-auto flex h-full w-full max-w-7xl flex-col px-3 pb-3 pt-2 sm:px-6">
+      <h1 className="sr-only">Puzzles</h1>
+
+      {status && status.phase === 'ready' ? (
+        <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)_auto] gap-3 lg:grid-cols-[minmax(0,1fr)_420px] lg:grid-rows-1 xl:grid-cols-[minmax(0,1fr)_480px]">
+          <PuzzleBoard
+            puzzle={puzzle}
+            fen={fen}
+            busy={busy}
+            canMove={!busy && feedback.kind !== 'solved'}
+            lastMove={toMoveRecord(lastMove, puzzle?.solverColor ?? 'white')}
+            onMove={(move) => {
+              void handleMove(move);
+            }}
+          />
+
+          <aside className="scroll-thin flex min-h-0 max-h-[42dvh] flex-col gap-3 overflow-y-auto lg:max-h-none">
+            <div className="panel p-4">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="chip chip-llm">
+                  {puzzle ? `${puzzle.rating} rated` : 'Puzzles ready'}
+                </span>
+                {puzzle?.themes.slice(0, 4).map((tag) => (
+                  <span key={tag} className="chip">
+                    {tag}
+                  </span>
+                ))}
+              </div>
+
+              {feedback.text.length > 0 && (
+                <p
+                  className={`mt-3 rounded-lg border px-3 py-2 text-sm ${
+                    feedback.kind === 'wrong'
+                      ? 'border-danger/40 bg-danger/10 text-red-200'
+                      : 'border-accent/40 bg-accent/10 text-accent-strong'
+                  }`}
+                >
+                  {feedback.text}
+                </p>
+              )}
+
+              {error && <p className="mt-3 text-sm text-danger">{error}</p>}
+
+              <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                <label className="text-xs text-muted">
+                  Rating
+                  <select
+                    className="input mt-1"
+                    value={rating}
+                    onChange={(event) => {
+                      setRating(Number(event.target.value));
+                    }}
+                  >
+                    {RATINGS.map((value) => (
+                      <option key={value} value={value}>
+                        Around {value}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="text-xs text-muted">
+                  Theme
+                  <select
+                    className="input mt-1"
+                    value={theme}
+                    onChange={(event) => {
+                      setTheme(event.target.value);
+                    }}
+                  >
+                    {THEMES.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+
+              <div className="mt-4 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={busy}
+                  onClick={() => {
+                    void loadNext();
+                  }}
+                >
+                  {feedback.kind === 'solved' ? 'Next puzzle' : 'New puzzle'}
+                </button>
+                {puzzle?.gameUrl && (
+                  <a
+                    className="btn btn-secondary"
+                    href={puzzle.gameUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Source game
+                  </a>
+                )}
+                <button type="button" className="btn btn-ghost" onClick={resetStats}>
+                  Reset stats
+                </button>
+              </div>
+            </div>
+
+            <div className="panel grid grid-cols-2 gap-3 p-4 text-center sm:grid-cols-4">
+              <Stat label="Solved" value={stats.solved} />
+              <Stat label="Attempted" value={stats.attempted} />
+              <Stat label="Streak" value={stats.streak} />
+              <Stat label="Best" value={stats.bestStreak} />
+            </div>
+
+            <p className="text-[11px] leading-5 text-muted">
+              {status.source
+                ? `${status.source.name} · ${status.source.license} · ${status.source.sourceUrl}`
+                : 'Puzzle data is stored locally.'}
+            </p>
+          </aside>
+        </div>
+      ) : (
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <PuzzleSetup status={status} error={error} onInstall={() => void install()} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PuzzleBoard({
+  puzzle,
+  fen,
+  busy,
+  canMove,
+  lastMove,
+  onMove
+}: Readonly<{
+  puzzle: PuzzleView | null;
+  fen: string | null;
+  busy: boolean;
+  canMove: boolean;
+  lastMove: MoveRecord | null;
+  onMove: (move: Readonly<MoveInput>) => void;
+}>) {
+  const { ref: boardSlotRef, size: boardSize } = useFitSquare();
+
+  return (
+    <section className="flex min-h-0 min-w-0 items-center justify-center">
+      <div ref={boardSlotRef} className="flex h-full w-full items-center justify-center">
+        <div
+          className="w-full max-w-3xl"
+          style={boardSize > 0 ? { width: boardSize } : undefined}
+        >
+          {fen && puzzle ? (
+            <Board
+              position={fen}
+              orientation={puzzle.solverColor}
+              canMove={canMove}
+              onMove={onMove}
+              lastMove={lastMove}
+            />
+          ) : (
+            <div className="panel flex aspect-square items-center justify-center p-6 text-center text-sm text-muted">
+              {busy ? 'Loading a puzzle…' : 'No puzzle matches those filters.'}
+            </div>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function Stat({ label, value }: Readonly<{ label: string; value: number }>) {
+  return (
+    <div>
+      <p className="text-2xl font-semibold tabular-nums">{value}</p>
+      <p className="text-[11px] uppercase tracking-wider text-muted">{label}</p>
+    </div>
+  );
+}
+
+function PuzzleSetup({
+  status,
+  error,
+  onInstall
+}: Readonly<{ status: PuzzleStatus | null; error: string | null; onInstall: () => void }>) {
+  const phase = status?.phase ?? 'idle';
+  const progress = status?.progress ?? null;
+  const percent = progress?.percent ?? null;
+  const message = status?.error ?? error;
+
+  const title =
+    phase === 'downloading'
+      ? 'Downloading the Lichess puzzle export'
+      : phase === 'importing'
+        ? 'Building the local puzzle index'
+        : phase === 'failed'
+          ? 'Puzzle setup failed'
+          : phase === 'disabled'
+            ? 'Puzzle training is disabled'
+            : 'Download puzzles';
+
+  const description =
+    phase === 'downloading'
+      ? 'The export is about 300 MB. It is downloaded once and reused on later boots.'
+      : phase === 'importing'
+        ? 'Reading the compressed export and keeping a stratified sample across themes.'
+        : phase === 'failed'
+          ? 'The download or import did not finish. Retry to start it again.'
+          : phase === 'disabled'
+            ? 'Start the server with downloads enabled to fetch the Lichess puzzles.'
+            : 'Fetch the Lichess puzzle export (CC0) into the app data directory.';
+
+  return (
+    <div className="panel p-6">
+      <h2 className="text-lg font-semibold">{title}</h2>
+      <p className="mt-2 max-w-2xl text-sm leading-6 text-muted">{description}</p>
+
+      {progress && (phase === 'downloading' || phase === 'importing') && (
+        <div className="mt-4">
+          <div className="h-2 overflow-hidden rounded-full bg-panel-2">
+            <div
+              className={`h-full rounded-full bg-accent ${
+                percent === null ? 'w-1/3 animate-pulse' : ''
+              }`}
+              style={percent === null ? undefined : { width: `${percent}%` }}
+            />
+          </div>
+          <p className="mt-2 text-xs text-muted">
+            {phase === 'importing'
+              ? `${progress.rows.toLocaleString()} puzzles indexed`
+              : `${formatBytes(progress.receivedBytes)} downloaded`}
+          </p>
+        </div>
+      )}
+
+      {message && <p className="mt-3 text-sm text-danger">{message}</p>}
+
+      {(phase === 'idle' || phase === 'failed') && (
+        <button type="button" className="btn btn-primary mt-4" onClick={onInstall}>
+          {phase === 'failed' ? 'Retry download' : 'Download puzzles'}
+        </button>
+      )}
+
+      <p className="mt-4 text-[11px] leading-5 text-muted">
+        Source: Lichess puzzles (CC0-1.0). The index is stored in the local SQLite database.
+      </p>
+    </div>
+  );
+}

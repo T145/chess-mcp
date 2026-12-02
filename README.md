@@ -86,7 +86,7 @@ chess-mcp [options]
 --data-dir <dir>  Directory for saved games, courses, the engine, and runtime assets (env: CHESS_MCP_DATA_DIR)
 --engine <path>   Use a local Stockfish binary (env: CHESS_MCP_ENGINE)
 --engine-depth <n>  Analysis depth per position (default: 14)
---no-engine-download  Never download Stockfish, bots, piece themes, or opening data automatically
+--no-engine-download  Never download Stockfish, bots, piece themes, opening data, or puzzles automatically
 --no-bot-download  Never download bot engines or networks automatically
 --no-bots         Do not seat bots or answer their moves
 --stdio           Also serve the game MCP tools on stdin/stdout (logs move to stderr)
@@ -115,7 +115,7 @@ in one SQLite database at `<data-dir>/chess-mcp.db`:
 
 The database runs in WAL mode with foreign keys enabled. Downloaded assets live
 beside it under `engine/` (the managed Stockfish build and `engine/bots/` for bot
-engines and the Maia ONNX model), `themes/`, and `openings/`.
+engines and the Maia ONNX model), `themes/`, `openings/`, and `puzzles/`.
 
 Default locations:
 
@@ -177,7 +177,7 @@ All non-default sets are downloaded at runtime into
 `<data-dir>/themes/<theme-id>/` and served from `/theme-assets/...`. The download
 starts with the server when automatic downloads are enabled and runs alongside
 the Stockfish install hook. Passing `--no-engine-download` disables Stockfish,
-theme, and opening-book downloads.
+theme, opening-book, and puzzle downloads.
 
 The Lichess sets use Apache-2.0, CC0-1.0, CC BY 4.0, CC BY-SA 4.0, or MIT; the
 Chess.com and Neo Angle sets are local-only and labelled “All rights reserved”.
@@ -686,6 +686,26 @@ course**, then **Continue** once the course has any completed step or quiz
 attempt. Deleting a course (the trash icon on the course page) removes its
 progress as well.
 
+## Puzzles
+
+The **Puzzles** page (`/puzzles`) trains tactics against a local sample of the
+[Lichess puzzle export](https://database.lichess.org/#puzzles) (CC0-1.0). On
+first boot the server streams `lichess_db_puzzle.csv.zst` into
+`<data-dir>/puzzles/lichess/`, records the digest it received in `install.json`,
+and imports a stratified sample (up to 400 per primary theme, 30,000 overall)
+into the `puzzles` table. The export is about 300 MB; `--no-engine-download`
+disables it along with the other downloads. Lichess prepends a zstd skippable
+frame that Node's decompressor rejects, so the importer strips leading
+skippable frames before decompressing the CSV.
+
+The solution never leaves the server. `GET /api/puzzles/next` returns only the
+position with the opponent's setup move already played, and
+`POST /api/puzzles/:id/attempt` checks the submitted UCI move against the stored
+line and plays the opponent's reply. The page filters by rating (±200) and
+Lichess theme, keeps solved/attempted/streak counters in `localStorage`, and
+links each puzzle to its source game. Because the sample is stored in SQLite,
+solving works offline after the one-time import.
+
 ## Game review
 
 When a game ends, the server analyses every position with Stockfish and stores a
@@ -718,7 +738,7 @@ that detects AVX2/AVX-512 etc. itself). Downloads are pinned to the release asse
 name, byte size, and SHA-256 digest, verified before the binary is extracted and
 run. The install is background work: the web app and MCP endpoint start
 immediately, and review jobs queue until the engine is ready. Pass
-`--no-engine-download` to disable Stockfish, bot, theme, and opening-book
+`--no-engine-download` to disable Stockfish, bot, theme, opening-book, and puzzle
 downloads, and use `--engine` for a local build.
 
 The engine is GPL-3.0 software and is **not** bundled in the npm package: it is
@@ -869,6 +889,10 @@ Guest games still use the per-game seat token returned by create/join.
 | `GET /api/openings/book` | Position index as text (`ETag`/`304` aware); `503` until downloaded |
 | `GET /api/openings/catalog` | Named opening lines as text (`ETag`/`304` aware); `503` until built |
 | `POST /api/openings/install` | Retry the opening-book download |
+| `GET /api/puzzles` | Puzzle index status: phase, count, provenance, progress |
+| `POST /api/puzzles/install` | Retry the Lichess puzzle download/import |
+| `GET /api/puzzles/next?rating=…&theme=…` | Random puzzle near a rating and/or carrying a theme |
+| `POST /api/puzzles/:id/attempt` | Check a UCI solution move `{ move, step }` |
 | `GET /api/games/:id/review` | Review state, loading a saved review if present |
 | `POST /api/games/:id/review` | Start (or reuse) a review; `400` while the game is running |
 | `DELETE /api/games/:id` | Delete a game |
@@ -956,8 +980,10 @@ Key points:
   the registry record exists.
 - **No ratings, chat, or remote access.** Accounts are local username/password
   identities, not a hosted service. The server is loopback-only; the external
-  downloads are the Stockfish binary, the runtime piece themes, and the opening
-  dataset, each pinned and verified (the opening TSVs by SHA-256).
+  downloads are the Stockfish binary, the runtime piece themes, the opening
+  dataset, and the Lichess puzzle export, each verified before use (the opening
+  TSVs by pinned SHA-256, the puzzle export by the byte size recorded on
+  download).
 
 ### Source layout
 
@@ -981,6 +1007,7 @@ src/
   engine/             Stockfish locate/download/verify, UCI client, lifecycle
   bots/               Bot catalog runtime: cache, UCI client, seed, driver for bot seats
   openings/           Opening dataset download/verify, book build, service
+  puzzles/            Lichess puzzle download/import, SQLite index, solution checking
   review/             Move classification, accuracy, review queue/persistence
   shared/protocol.ts  Types shared by server and web
   shared/openings.ts  Position-keyed book lookup, shared by server and web
@@ -1056,7 +1083,7 @@ applies safe fixes on request. Changes are checked by
 
 The repository ships with:
 
-- Oxlint with type-aware rules: **0 warnings, 0 errors** across 116 files and
+- Oxlint with type-aware rules: **0 warnings, 0 errors** across 177 files and
   409 rules.
 - TypeScript: server, web, and test configs all clean.
 - Rules tests: Fool's mate, castling, en passant, promotion, draws,
@@ -1087,7 +1114,11 @@ The repository ships with:
   persistence/tokens, step/quiz grading, progress persistence, REST attempts and
   quiz answers with live `course-progress` broadcasts, and disjoint `tools/list`
   results for `/mcp` vs `/mcp/courses`.
-- **243/243 Vitest tests pass.**
+- Puzzle tests: Lichess CSV parsing and setup-move normalization, wrong/correct/
+  solved attempts, stratified zstd import into SQLite, the streaming installer
+  with an injected fetch, service install/next/attempt, and REST
+  status/next/attempt/install routes.
+- **262/262 Vitest tests pass.**
 
 The server was also smoke-tested over the wire with the official MCP client
 (`tools/list`, `create_game`, `join_game`, UCI moves, `get_game`) and the UI was
@@ -1107,12 +1138,16 @@ checked in a headless browser, including a live WebSocket move update.
   directory (see [Saved games](#saved-games)); the server does not encrypt them.
 - The first run downloads the official Stockfish release (~80 MB) into the data
   directory, the runtime piece themes (a few MB) in parallel under
-  `<data-dir>/themes/`, and the opening dataset (~410 KB) under
-  `<data-dir>/openings/`. The engine URL, byte size, and SHA-256 digest are pinned
-  in `src/engine/releases.ts`; each opening TSV is pinned the same way in
-  `src/openings/release.ts`. Downloads are verified before use, and archive paths
-  are checked for traversal. Use `--no-engine-download` to disable all three
-  downloads, or `--engine <path>` to replace the engine download.
+  `<data-dir>/themes/`, the opening dataset (~410 KB) under
+  `<data-dir>/openings/`, and the Lichess puzzle export (~311 MB) under
+  `<data-dir>/puzzles/` before importing a sample into SQLite. The engine URL,
+  byte size, and SHA-256 digest are pinned in `src/engine/releases.ts`; each
+  opening TSV is pinned the same way in `src/openings/release.ts`. The puzzle
+  export is replaced upstream daily, so its first download records its byte size
+  and SHA-256 in `install.json`, and later boots check the recorded byte size.
+  Downloads are verified before use, and archive paths are checked for traversal.
+  Use `--no-engine-download` to disable all four downloads, or `--engine <path>`
+  to replace the engine download.
 - Bot engines and networks are installed automatically on startup unless
   `--no-bot-download` (or `CHESS_MCP_NO_BOT_DOWNLOAD=1`) or
   `--no-engine-download` is set. Maia-3 is ~300 MB; Lc0 adds its full BT4

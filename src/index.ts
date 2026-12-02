@@ -14,6 +14,7 @@ import { EngineManager } from './engine/manager.js';
 import { openInBrowser } from './openBrowser.js';
 import { OpeningService } from './openings/service.js';
 import { ProfileStore } from './profiles/store.js';
+import { PuzzleService } from './puzzles/service.js';
 import { ReviewService } from './review/service.js';
 import { createApp } from './server/app.js';
 import { attachWebSocket, closeWebSocketServer } from './server/ws.js';
@@ -52,7 +53,7 @@ function usage(): string {
     '  --data-dir <dir> Directory for saved games, courses, and assets (env: CHESS_MCP_DATA_DIR)',
     '  --engine <path>  Use a local Stockfish binary (env: CHESS_MCP_ENGINE)',
     '  --engine-depth <n>  Analysis depth per position (default: 14)',
-    '  --no-engine-download  Never download Stockfish, bots, piece themes, or opening data automatically',
+    '  --no-engine-download  Never download Stockfish, bots, piece themes, opening data, or puzzles automatically',
     '  --no-bot-download    Never download bot engines or networks automatically',
     '  --no-bots        Do not seat bots or answer their moves',
     '  --stdio          Also serve the game MCP tools on stdin/stdout (logs move to stderr)',
@@ -71,9 +72,9 @@ function usage(): string {
     'With --stdio the same process also speaks MCP on stdin/stdout, so a client',
     'can launch the app and its MCP server with one command.',
     '',
-    'When downloads are enabled, Stockfish, the local-only piece themes, and the',
-    'Lichess opening names are fetched into the data directory. Use',
-    '--no-engine-download to disable all three.'
+    'When downloads are enabled, Stockfish, the local-only piece themes, the',
+    'Lichess opening names, and the Lichess puzzle export are fetched into the',
+    'data directory. Use --no-engine-download to disable all of them.'
   ].join('\n');
 }
 
@@ -197,6 +198,12 @@ async function main(): Promise<void> {
     log
   });
   if (options.engineDownload) void openings.ensure();
+  const puzzles = new PuzzleService({
+    dataDir: options.dataDir,
+    enabled: options.engineDownload,
+    log
+  });
+  if (options.engineDownload) void puzzles.ensure();
   const engine = new EngineManager({
     dataDir: options.dataDir,
     explicitPath: options.enginePath,
@@ -241,6 +248,7 @@ async function main(): Promise<void> {
     review,
     themes,
     openings,
+    puzzles,
     courses,
     courseProgress,
     profiles,
@@ -355,6 +363,7 @@ async function main(): Promise<void> {
       await bots?.dispose();
       review.dispose();
       await engine.dispose();
+      puzzles.dispose();
       courseProgress.dispose();
       courses.dispose();
       profiles.dispose();

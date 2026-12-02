@@ -8,6 +8,7 @@ import { Lobby } from './components/Lobby';
 import { NewCourseDialog } from './components/NewCourseDialog';
 import { NewGameDialog } from './components/NewGameDialog';
 import { AccountDialog } from './components/AccountDialog';
+import { PuzzlesPage } from './components/PuzzlesPage';
 import { Sidebar } from './components/Sidebar';
 import { ThemesPage } from './components/ThemesPage';
 import { api } from './lib/api';
@@ -74,6 +75,7 @@ export function App() {
   const courseId = courseMatch?.[1] ?? null;
   const classroom = pathname === '/classroom';
   const themesPage = pathname === '/themes';
+  const puzzlesPage = pathname === '/puzzles';
 
   const toggleCollapsed = (): void => {
     setCollapsed((current) => {
@@ -107,8 +109,10 @@ export function App() {
 
   return (
     <div
-      className={`flex min-h-screen ${
-        gameId ? 'lg:h-dvh lg:min-h-0 lg:overflow-hidden' : ''
+      className={`flex ${
+        puzzlesPage
+          ? 'h-dvh min-h-0 overflow-hidden'
+          : `min-h-screen ${gameId ? 'lg:h-dvh lg:min-h-0 lg:overflow-hidden' : ''}`
       }`}
     >
       <Sidebar
@@ -143,9 +147,11 @@ export function App() {
 
         <main
           className={
-            gameId
-              ? 'flex-1 lg:flex lg:min-h-0 lg:flex-col lg:overflow-hidden'
-              : 'flex-1'
+            puzzlesPage
+              ? 'flex min-h-0 flex-1 flex-col overflow-hidden'
+              : gameId
+                ? 'flex-1 lg:flex lg:min-h-0 lg:flex-col lg:overflow-hidden'
+                : 'flex-1'
           }
         >
           {gameId ? (
@@ -156,12 +162,14 @@ export function App() {
             <Classroom onNewCourse={() =>{  setNewCourseOpen(true); }} />
           ) : themesPage ? (
             <ThemesPage />
+          ) : puzzlesPage ? (
+            <PuzzlesPage />
           ) : (
             <Lobby onNewGame={() =>{  setNewGameOpen(true); }} />
           )}
         </main>
 
-        {!gameId && !courseId && (
+        {!gameId && !courseId && !puzzlesPage && (
           <footer className="border-t border-line/70 py-4">
             <div className="mx-auto flex max-w-7xl flex-col gap-1 px-4 text-[11px] text-muted sm:flex-row sm:items-center sm:justify-between sm:px-6">
               <span>

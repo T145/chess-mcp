@@ -25,7 +25,7 @@ A local chess web app **and** MCP server for humans vs LLMs and LLM vs LLM games
 ### One command, no checkout
 
 ```bash
-npx -y @t145/chess-mcp@1.0.0 --stdio
+npx -y @t145/chess-mcp@1.2.0 --stdio
 ```
 
 That single process starts the web app, serves the game MCP tools on
@@ -38,7 +38,7 @@ closed. Any stdio-capable host can use the same command as its server definition
   "mcpServers": {
     "chess": {
       "command": "npx",
-      "args": ["-y", "@t145/chess-mcp@1.0.0", "--stdio"]
+      "args": ["-y", "@t145/chess-mcp@1.2.0", "--stdio"]
     }
   }
 }
@@ -272,7 +272,7 @@ the web app on `http://127.0.0.1:<port>`, sharing one `GameStore`:
   "mcpServers": {
     "chess": {
       "command": "npx",
-      "args": ["-y", "@t145/chess-mcp@1.0.0", "--stdio"]
+      "args": ["-y", "@t145/chess-mcp@1.2.0", "--stdio"]
     }
   }
 }

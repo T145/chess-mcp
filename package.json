@@ -1,6 +1,6 @@
 {
   "name": "@t145/chess-mcp",
-  "version": "1.0.1",
+  "version": "1.2.0",
   "mcpName": "io.github.T145/chess-mcp",
   "description": "Local chess web app and MCP server for humans vs LLMs and LLM vs LLM play",
   "keywords": [

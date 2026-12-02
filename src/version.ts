@@ -3,4 +3,4 @@
  * `pnpm registry:version <semver>` rewrites this file together with
  * `package.json` and `server.json`.
  */
-export const VERSION = '1.0.1';
+export const VERSION = '1.2.0';

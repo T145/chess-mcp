@@ -573,19 +573,22 @@ Authoring loop for an agent:
 
 ```text
 Use the chess course MCP server at http://127.0.0.1:6464/mcp/courses.
-Read the course context first: it lists the complete game line and, per key
-moment, the move played, what it cost, and the engine best move. The point of a
-game-seeded course is to learn what should have been played, so replay that
-literal line in the lesson mainlines (every ply, mistakes included) and branch
-variations from the positions the game actually reached — played move, engine
-best, or a named theory line — with a comment saying who gains what.
-Then teach the opening itself: list_openings/get_opening_line and add the catalog
-main line plus the sidelines the game never tested. Use analyze_position to check
-a claim before you write it (what a move was worth, what the best move was, how a
-branch evaluates) instead of asserting an evaluation from memory. Use
-lesson.history and set_course_history, and set lesson.side or variation.side when
-a line is best studied from the other colour. A mid-game lesson may start from a
-game FEN; validate_course reports that as a custom position, which is expected.
+Read the course context first. A course seeded from a game lists the complete
+game line and, per key moment, the move played, what it cost, and the engine best
+move; the point is to learn what should have been played, so replay that literal
+line in the lesson mainlines (every ply, mistakes included) and branch variations
+from the positions the game actually reached — played move, engine best, or a
+named theory line — with a comment saying who gains what.
+A course created from the opening picker (or left free-form) has no description
+and therefore no game: do not invent a move order or a move cost. Start from the
+catalog instead — get_opening_line for the main line, list_openings for the
+sidelines — make that line the lesson mainline, and say in the lesson intro which
+plies are theory. Either way, use analyze_position to check a claim before you
+write it (what a move was worth, what the best move was, how a branch evaluates)
+instead of asserting an evaluation from memory. Use lesson.history and
+set_course_history, and set lesson.side or variation.side when a line is best
+studied from the other colour. A mid-game lesson may start from a FEN the line
+reaches; validate_course reports that as a custom position, which is expected.
 Add move and choice quizzes with add_quiz: accept every move you would mark
 correct, and explain plausible-but-inferior tries in `feedbackByMove` (SAN ->
 text) instead of a `wrongFeedback` that guesses the learner's move. Give each
@@ -597,7 +600,10 @@ A course created from a finished game stores the complete SAN move list in its
 description (not the annotated PGN, whose per-move notes used to push the last
 plies past the 4,000-character cap). The key moments list the engine's best move
 alongside the one played, so the author can branch at the real decision points
-rather than guessing where the game went wrong.
+rather than guessing where the game went wrong. A course created without a game —
+from the opening picker or free-form — has no description at all, and the prompt
+`CourseView` hands the authoring agent switches to catalog-and-engine guidance:
+there is no played line to replay, so nothing in the course may claim to be one.
 
 ### Algebraic notation
 

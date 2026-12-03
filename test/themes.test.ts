@@ -30,10 +30,12 @@ const SVG = '<svg xmlns="http://www.w3.org/2000/svg"></svg>';
 
 type ReadonlyFetchInput = string | Readonly<URL> | Readonly<Request>;
 
+function fetchUrl(input: ReadonlyFetchInput): string {
+  return typeof input === 'string' ? input : 'url' in input ? input.url : input.toString();
+}
+
 function fakeFetch(input: ReadonlyFetchInput): Promise<Response> {
-  const url =
-    typeof input === 'string' ? input : 'url' in input ? input.url : input.toString();
-  return Promise.resolve(url.endsWith('.svg') ? new Response(SVG) : new Response(PNG));
+  return Promise.resolve(fetchUrl(input).endsWith('.svg') ? new Response(SVG) : new Response(PNG));
 }
 
 afterEach(() => {
@@ -60,10 +62,12 @@ describe('ThemeAssetService', () => {
   it('downloads the runtime sets once and exposes them in the catalog', async () => {
     const dir = tempDir();
     let requests = 0;
+    const urls: string[] = [];
     const service = new ThemeAssetService({
       dataDir: dir,
       fetchImpl: (input) => {
         requests += 1;
+        urls.push(fetchUrl(input));
         return fakeFetch(input);
       },
       log: () => {}
@@ -81,6 +85,10 @@ describe('ThemeAssetService', () => {
     expect(after.status.ready).toBe(RUNTIME_THEMES.length);
     expect(requests).toBe(RUNTIME_THEMES.length * PIECE_CODES.length);
 
+    // The CDN path segment is the render size in pixels; 300 is the largest it
+    // serves, so the pieces must not silently fall back to the 150 px set.
+    expect(urls).toContain('https://images.chesscomfiles.com/chess-themes/pieces/neo/300/wk.png');
+
     const png = service.assetFile('chesscom-neo', 'wK.png');
     expect(png).not.toBeNull();
     expect(png && existsSync(png)).toBe(true);
@@ -91,6 +99,33 @@ describe('ThemeAssetService', () => {
 
     await service.ensureAll();
     expect(requests).toBe(RUNTIME_THEMES.length * PIECE_CODES.length);
+  });
+
+  it('falls back to the smaller render when a set has no 300 px pieces', async () => {
+    const urls: string[] = [];
+    const service = new ThemeAssetService({
+      dataDir: tempDir(),
+      fetchImpl: (input) => {
+        const url = fetchUrl(input);
+        urls.push(url);
+        // `chesskid` really does stop at 150 px; every other set publishes 300.
+        if (url.includes('/chesskid/300/')) {
+          return Promise.resolve(new Response('missing', { status: 403 }));
+        }
+        return fakeFetch(input);
+      },
+      log: () => {}
+    });
+
+    await service.ensureAll();
+
+    expect(urls).toContain(
+      'https://images.chesscomfiles.com/chess-themes/pieces/chesskid/150/wk.png'
+    );
+    expect(service.assetFile('chesscom-chesskid', 'wK.png')).not.toBeNull();
+    const catalog = service.catalog();
+    expect(catalog.status.phase).toBe('ready');
+    expect(catalog.status.ready).toBe(RUNTIME_THEMES.length);
   });
 
   it('does nothing when downloads are disabled', async () => {

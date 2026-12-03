@@ -179,6 +179,12 @@ starts with the server when automatic downloads are enabled and runs alongside
 the Stockfish install hook. Passing `--no-engine-download` disables Stockfish,
 theme, opening-book, and puzzle downloads.
 
+Chess.com renders each piece at a size chosen by a URL path segment. The service
+requests the 300 px master render and falls back to 150 px for the two sets that
+never published the larger size (`chesskid` and `dark`); anything larger than
+300 px answers 403. Cached files are reused as-is, so switching resolution needs
+the matching `<data-dir>/themes/chesscom-*` folders removed once.
+
 The Lichess sets use Apache-2.0, CC0-1.0, CC BY 4.0, CC BY-SA 4.0, or MIT; the
 Chess.com and Neo Angle sets are local-only and labelled “All rights reserved”.
 Each catalog entry carries its author, license, and source URL, which the picker

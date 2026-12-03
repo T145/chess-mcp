@@ -16,6 +16,13 @@ import {
 import type { FetchLike } from '../shared/fetch.js';
 
 const CHESSCOM_BASE = 'https://images.chesscomfiles.com/chess-themes/pieces';
+/**
+ * Chess.com renders each piece at a size given by the URL path segment, and
+ * larger segments answer 403. 300 px is the biggest most sets publish, but
+ * `chesskid` and `dark` stop at 150, so walk the sizes from largest down and
+ * keep the first that responds.
+ */
+const CHESSCOM_SIZES = [300, 150] as const;
 const LICHESS_BASE = 'https://raw.githubusercontent.com/lichess-org/lila/master/public/piece';
 const USER_AGENT = 'Mozilla/5.0 (compatible; chess-mcp/0.1; theme-assets)';
 const ATTEMPTS = 3;
@@ -173,19 +180,46 @@ export class ThemeAssetService {
 
   private fetchAsset(theme: Readonly<RuntimeThemeDefinition>, code: PieceCode): Promise<Buffer> {
     const source = theme.assetSource;
+    if (source.type === 'chesscom') return this.fetchChesscomPiece(source.slug, code);
     const url =
       source.type === 'lichess'
         ? `${LICHESS_BASE}/${source.directory}/${code}.svg`
-        : source.type === 'chesscom'
-          ? `${CHESSCOM_BASE}/${source.slug}/150/${code.toLowerCase()}.png`
-          : source.files[code];
+        : source.files[code];
     return this.fetchFile(url, theme.extension);
+  }
+
+  /**
+   * Try the known Chess.com render sizes largest-first. Only the final candidate
+   * is retried: a missing size is a permanent 403, not a transient blip.
+   * Recursive like `fetchFile`, which keeps the cascade sequential without an
+   * `await` inside a loop.
+   */
+  private async fetchChesscomPiece(
+    slug: string,
+    code: PieceCode,
+    index = 0,
+    lastError: unknown = null
+  ): Promise<Buffer> {
+    const size = CHESSCOM_SIZES[index];
+    if (size === undefined) {
+      throw new Error(`no Chess.com render for ${slug}/${code}`, {
+        cause: lastError instanceof Error ? lastError : undefined
+      });
+    }
+    const url = `${CHESSCOM_BASE}/${slug}/${size}/${code.toLowerCase()}.png`;
+    const maxAttempts = index === CHESSCOM_SIZES.length - 1 ? ATTEMPTS : 1;
+    try {
+      return await this.fetchFile(url, 'png', 1, maxAttempts);
+    } catch (error) {
+      return this.fetchChesscomPiece(slug, code, index + 1, error);
+    }
   }
 
   private async fetchFile(
     url: string,
     extension: 'svg' | 'png',
-    attempt = 1
+    attempt = 1,
+    maxAttempts = ATTEMPTS
   ): Promise<Buffer> {
     try {
       const response = await this.fetchImpl(url, {
@@ -208,12 +242,12 @@ export class ThemeAssetService {
       if (!isPngBytes) throw new Error(`expected a PNG at ${url}`);
       return bytes;
     } catch (error) {
-      if (attempt >= ATTEMPTS) {
+      if (attempt >= maxAttempts) {
         const message = error instanceof Error ? error.message : String(error);
         throw new Error(message, { cause: error });
       }
       await sleep(300 * attempt);
-      return this.fetchFile(url, extension, attempt + 1);
+      return this.fetchFile(url, extension, attempt + 1, maxAttempts);
     }
   }
 }

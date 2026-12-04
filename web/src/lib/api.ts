@@ -38,6 +38,7 @@ import type {
   PuzzleAttemptRequest,
   PuzzleAttemptResult,
   PuzzleQuery,
+  PuzzleRatingResponse,
   PuzzleStatus,
   PuzzleView
 } from '../../../src/shared/puzzles';
@@ -217,6 +218,11 @@ export const api = {
 
   getPuzzles(): Promise<{ puzzles: PuzzleStatus }> {
     return request('/api/puzzles', { cache: 'no-store' });
+  },
+
+  /** The signed-in account's puzzle rating; null when signed out or unavailable. */
+  getPuzzleRating(): Promise<PuzzleRatingResponse> {
+    return request('/api/puzzles/rating', { cache: 'no-store' });
   },
 
   installPuzzles(): Promise<{ puzzles: PuzzleStatus }> {

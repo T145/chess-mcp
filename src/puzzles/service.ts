@@ -4,14 +4,18 @@ import type {
   PuzzleAttemptResult,
   PuzzleProgress,
   PuzzleQuery,
+  PuzzleRating,
+  PuzzleRatingUpdate,
   PuzzleSource,
   PuzzleStatus,
   PuzzleView
 } from '../shared/puzzles.js';
-import { attemptPuzzle, puzzleView, type StoredPuzzle } from './core.js';
+import { attemptPuzzle, puzzleView, type PuzzleAttemptOutcome, type StoredPuzzle } from './core.js';
 import { importLichessPuzzles } from './import.js';
 import { PuzzleInstaller, type PuzzleInstallerOptions } from './install.js';
+import { PuzzleProgressStore, type PuzzleProgressStoreLike, type PuzzleSolver } from './progress.js';
 import type { PuzzleRelease } from './release.js';
+import { PuzzleRatingStore, type PuzzleRatingStoreLike } from './ratingStore.js';
 import { PuzzleStorage } from './storage.js';
 
 /** Minimal installer surface the service needs (easy to fake in tests). */
@@ -25,7 +29,7 @@ export interface PuzzleInstallerLike {
 /** Minimal storage surface the service needs (easy to fake in tests). */
 export interface PuzzleStorageLike {
   count(): number;
-  next(query?: Readonly<PuzzleQuery>): StoredPuzzle | null;
+  next(query?: Readonly<PuzzleQuery>, skipAttemptedBy?: string | null): StoredPuzzle | null;
   get(id: string): StoredPuzzle | null;
   insertMany(puzzles: readonly StoredPuzzle[]): void;
   clearSource(source: string): void;
@@ -39,6 +43,17 @@ export interface PuzzleServiceOptions {
   readonly fetchImpl?: FetchLike;
   readonly installer?: PuzzleInstallerLike;
   readonly storage?: PuzzleStorageLike;
+  /**
+   * Signed-in accounts get a puzzle rating. Pass a store to inject one (tests),
+   * null to disable rating entirely, or omit to use SQLite under `dataDir`.
+   */
+  readonly rating?: PuzzleRatingStoreLike | null;
+  /**
+   * Verified solution progress, which keeps a client from skipping ahead to the
+   * last move. Pass a store to inject one (tests), null to disable the check, or
+   * omit to use SQLite under `dataDir`.
+   */
+  readonly progress?: PuzzleProgressStoreLike | null;
   readonly log?: (message: string) => void;
 }
 
@@ -50,6 +65,8 @@ export interface PuzzleServiceOptions {
 export class PuzzleService {
   private readonly installer: PuzzleInstallerLike;
   private readonly storage: PuzzleStorageLike;
+  private readonly ratingStore: PuzzleRatingStoreLike | null;
+  private readonly progressStore: PuzzleProgressStoreLike | null;
   private readonly enabled: boolean;
   private readonly log: (message: string) => void;
   private readonly source: PuzzleSource;
@@ -79,6 +96,10 @@ export class PuzzleService {
     };
     this.installer = options.installer ?? new PuzzleInstaller(installerOptions);
     this.storage = options.storage ?? new PuzzleStorage(options.dataDir);
+    this.ratingStore =
+      options.rating === undefined ? new PuzzleRatingStore(options.dataDir) : options.rating;
+    this.progressStore =
+      options.progress === undefined ? new PuzzleProgressStore(options.dataDir) : options.progress;
 
     const release = this.installer.release;
     this.source = {
@@ -138,34 +159,125 @@ export class PuzzleService {
     void this.ensure();
   }
 
-  /** A random puzzle matching the filters, or null before the index is ready. */
-  next(query: Readonly<PuzzleQuery> = {}): PuzzleView | null {
+  /**
+   * A random puzzle matching the filters, or null before the index is ready.
+   * `skipAttemptedBy` hides puzzles the account already rated so a solve always
+   * counts; it is ignored when every matching puzzle was rated.
+   */
+  next(query: Readonly<PuzzleQuery> = {}, skipAttemptedBy: string | null = null): PuzzleView | null {
     if (this.status.phase !== 'ready') return null;
-    const puzzle = this.storage.next(query);
+    const puzzle = this.storage.next(query, skipAttemptedBy);
     return puzzle ? puzzleView(puzzle) : null;
   }
 
-  /** Validate a solver move against the stored solution. */
-  attempt(id: string, move: string, step: number): PuzzleAttemptResult {
+  /**
+   * The signed-in account's puzzle rating, or null when rating is disabled.
+   * Accounts with no rated attempts get the provisional start rating.
+   */
+  rating(profileId: string): PuzzleRating | null {
+    return this.ratingStore?.rating(profileId) ?? null;
+  }
+
+  /**
+   * Validate a solver move against the stored solution. Steps must be played in
+   * order: the frontier the server has seen for this solver and puzzle is the
+   * only position the move can be checked from, so a client cannot read (or be
+   * scored on) a later position it never legitimately reached.
+   *
+   * When `profileId` is set the attempt is rated once per puzzle: a clean solve
+   * scores 1, a miss scores the verified fraction of solution moves completed
+   * before the wrong move, and a solve after a miss no longer moves the rating.
+   * Anonymous callers (no `profileId`) are never rated, but `clientKey` still
+   * scopes their progress so they cannot skip ahead either.
+   */
+  attempt(
+    id: string,
+    move: string,
+    step: number,
+    profileId?: string | null,
+    clientKey?: string | null
+  ): PuzzleAttemptResult {
     const puzzle = this.storage.get(id);
     if (!puzzle) throw new UserError(`Puzzle not found: ${id}.`);
+    let result: PuzzleAttemptOutcome;
     try {
-      return attemptPuzzle(puzzle, move, step);
+      result = attemptPuzzle(puzzle, move, step);
     } catch (error) {
       if (error instanceof RangeError) throw new UserError(error.message);
       throw error;
     }
+
+    const solver: PuzzleSolver = { profileId: profileId ?? null, clientKey: clientKey ?? '' };
+    if (this.progressStore) {
+      const frontier = this.progressStore.step(solver, puzzle.id);
+      if (step > frontier) {
+        throw new UserError(
+          `Play the solution in order: this puzzle only accepts step ${frontier}.`
+        );
+      }
+      // A failed frontier write surfaces instead of lagging silently: the move
+      // checker itself is idempotent, so replaying the same correct move after a
+      // transient failure advances again. (Rating failures are swallowed below;
+      // they are a side effect, whereas the frontier is state the next move needs.)
+      if (result.correct) this.progressStore.advance(solver, puzzle.id, result.step);
+    }
+
+    if (!solver.profileId) return { ...result, rating: null };
+    return { ...result, rating: this.applyRating(solver.profileId, puzzle, result) };
   }
 
   dispose(): void {
     if (this.inFlight) {
       // Do not close the database while an import is still writing to it.
       void this.inFlight.finally(() => {
-        this.storage.close();
+        this.closeStores();
       });
       return;
     }
+    this.closeStores();
+  }
+
+  private closeStores(): void {
     this.storage.close();
+    this.ratingStore?.close();
+    this.progressStore?.close();
+  }
+
+  /**
+   * Score the settled outcome of a puzzle. A puzzle is rated at most once per
+   * account; the ledger in the rating store enforces that, so retries, repeat
+   * solves, and solves after a miss return null here. A miss scores the verified
+   * fraction of solver moves completed (the frontier the move checker enforced),
+   * and the clamp for failed attempts lives in `updateRating`. Rating failures
+   * are logged and swallowed: a rating hiccup must never break move checking.
+   */
+  private applyRating(
+    profileId: string,
+    puzzle: Readonly<StoredPuzzle>,
+    result: PuzzleAttemptOutcome
+  ): PuzzleRatingUpdate | null {
+    if (!this.ratingStore) return null;
+    let score: number | null = null;
+    if (result.correct) {
+      score = result.solved ? 1 : null;
+    } else {
+      // `step` counts the solver moves accepted before the wrong move.
+      const total = solverMoveCount(puzzle.moves);
+      score = total > 0 ? result.step / total : 0;
+    }
+    if (score === null) return null;
+    try {
+      return this.ratingStore.record(profileId, {
+        puzzleId: puzzle.id,
+        puzzleRating: puzzle.rating,
+        score
+      });
+    } catch (error) {
+      this.log(
+        `Puzzles: rating update for ${profileId} failed: ${error instanceof Error ? error.message : String(error)}`
+      );
+      return null;
+    }
   }
 
   private async load(): Promise<void> {
@@ -209,3 +321,10 @@ export class PuzzleService {
     }
   }
 }
+
+/** Solver moves in a stored solution: every other entry, starting with the solver. */
+function solverMoveCount(moves: string): number {
+  const count = moves.split(' ').filter((entry) => entry.length > 0).length;
+  return Math.ceil(count / 2);
+}
+

@@ -99,7 +99,8 @@ function fakeRoutes(overrides: Partial<PuzzleRoutes> = {}): {
       step: step + (move === 'a1a8' ? 1 : 0),
       fen: PUZZLE.fen,
       lastMove: null,
-      message: null
+      message: null,
+      rating: null
     }),
     ...overrides
   };

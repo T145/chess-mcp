@@ -8,6 +8,7 @@ import type { EngineStatus, OpeningStatus } from '../shared/protocol.js';
 import type {
   PuzzleAttemptResult,
   PuzzleQuery,
+  PuzzleRating,
   PuzzleStatus,
   PuzzleView
 } from '../shared/puzzles.js';
@@ -35,8 +36,29 @@ export interface OpeningsRoutes {
 export interface PuzzleRoutes {
   statusInfo(): PuzzleStatus;
   retry(): void;
-  next(query?: Readonly<PuzzleQuery>): PuzzleView | null;
-  attempt(id: string, move: string, step: number): PuzzleAttemptResult;
+  /**
+   * A random puzzle for the caller. `skipAttemptedBy` is the signed-in account,
+   * so puzzles it already rated are served last (the service relaxes the filter
+   * when the pool is exhausted).
+   */
+  next(query?: Readonly<PuzzleQuery>, skipAttemptedBy?: string | null): PuzzleView | null;
+  /**
+   * `profileId` rates the attempt for a signed-in account; omit for anonymous
+   * play. `clientKey` scopes anonymous solution progress so a signed-out solver
+   * cannot skip ahead either.
+   */
+  attempt(
+    id: string,
+    move: string,
+    step: number,
+    profileId?: string | null,
+    clientKey?: string | null
+  ): PuzzleAttemptResult;
+  /**
+   * The account's puzzle rating. Optional so older fakes keep working; routes
+   * answer `{ rating: null }` when it is absent or the rating is disabled.
+   */
+  rating?(profileId: string): PuzzleRating | null;
 }
 
 /** Optional collaborators the app wires in; each is disabled when absent. */

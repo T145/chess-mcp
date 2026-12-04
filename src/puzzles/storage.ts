@@ -103,39 +103,52 @@ export class PuzzleStorage {
    * Pick a random puzzle near `rating` and/or carrying `theme`. When a rating
    * window is empty the search widens to the whole index while keeping the theme,
    * so a thin sample still has something to serve for that theme.
+   * `skipAttemptedBy` hides puzzles the account already rated (the ledger lives
+   * in the same database); it is relaxed before the rating band and the theme,
+   * so a solver who rated everything still gets a puzzle.
    */
-  next(query: Readonly<PuzzleQuery> = {}): StoredPuzzle | null {
-    const clauses: string[] = [];
-    const params: (string | number)[] = [];
+  next(query: Readonly<PuzzleQuery> = {}, skipAttemptedBy: string | null = null): StoredPuzzle | null {
+    const theme = query.theme ?? null;
+    const rating = query.rating;
+    const levels = [
+      { rating: rating !== undefined, skip: skipAttemptedBy !== null },
+      { rating: false, skip: skipAttemptedBy !== null },
+      { rating: rating !== undefined, skip: false }
+    ];
+    const tried = new Set<string>();
 
-    if (query.rating !== undefined) {
-      clauses.push('rating BETWEEN ? AND ?');
-      params.push(Math.max(0, query.rating - 200), query.rating + 200);
-    }
-    if (query.theme) {
-      clauses.push("(' ' || themes || ' ') LIKE ?");
-      params.push(`% ${query.theme} %`);
-    }
+    for (const level of levels) {
+      const key = `${level.rating ? 'rating' : 'any'}:${level.skip ? 'skip' : 'all'}`;
+      if (tried.has(key)) continue;
+      tried.add(key);
 
-    const where = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
-    const sql = `SELECT ${COLUMNS} FROM puzzles ${where} ORDER BY RANDOM() LIMIT 1`;
-    let row = this.db.prepare<unknown[], PuzzleRow>(sql).get(...params);
-
-    if (!row && query.rating !== undefined) {
-      if (query.theme) {
-        row = this.db
-          .prepare<unknown[], PuzzleRow>(
-            `SELECT ${COLUMNS} FROM puzzles WHERE (' ' || themes || ' ') LIKE ? ORDER BY RANDOM() LIMIT 1`
-          )
-          .get(`% ${query.theme} %`);
-      } else {
-        row = this.db
-          .prepare<[], PuzzleRow>(`SELECT ${COLUMNS} FROM puzzles ORDER BY RANDOM() LIMIT 1`)
-          .get();
+      const clauses: string[] = [];
+      const params: (string | number)[] = [];
+      if (level.rating && rating !== undefined) {
+        clauses.push('rating BETWEEN ? AND ?');
+        params.push(Math.max(0, rating - 200), rating + 200);
       }
+      if (theme) {
+        clauses.push("(' ' || themes || ' ') LIKE ?");
+        params.push(`% ${theme} %`);
+      }
+      if (level.skip) {
+        clauses.push(
+          'NOT EXISTS (SELECT 1 FROM puzzle_attempts a WHERE a.profile_id = ? AND a.puzzle_id = puzzles.id)'
+        );
+        params.push(skipAttemptedBy ?? '');
+      }
+
+      const where = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
+      const row = this.db
+        .prepare<unknown[], PuzzleRow>(
+          `SELECT ${COLUMNS} FROM puzzles ${where} ORDER BY RANDOM() LIMIT 1`
+        )
+        .get(...params);
+      if (row) return toStoredPuzzle(row);
     }
 
-    return row ? toStoredPuzzle(row) : null;
+    return null;
   }
 
   clearSource(source: string): void {

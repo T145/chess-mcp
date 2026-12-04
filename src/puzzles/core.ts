@@ -3,6 +3,9 @@ import { Chess } from 'chess.js';
 import type { Color } from '../shared/protocol.js';
 import type { PuzzleAttemptResult, PuzzleMove, PuzzleView } from '../shared/puzzles.js';
 
+/** The outcome of a move check, before the caller attaches any rating update. */
+export type PuzzleAttemptOutcome = Omit<PuzzleAttemptResult, 'rating'>;
+
 const UCI_MOVE = /^([a-h][1-8])([a-h][1-8])([qrbn])?$/u;
 
 type Promotion = 'q' | 'r' | 'b' | 'n';
@@ -185,7 +188,7 @@ export function attemptPuzzle(
   puzzle: Readonly<StoredPuzzle>,
   move: string,
   step: number
-): PuzzleAttemptResult {
+): PuzzleAttemptOutcome {
   const moves = puzzle.moves.split(' ').filter((entry) => entry.length > 0);
   if (!Number.isInteger(step) || step < 0 || step * 2 >= moves.length) {
     throw new RangeError(`No solution move at step ${step}.`);
@@ -207,7 +210,8 @@ export function attemptPuzzle(
       step,
       fen: chess.fen(),
       lastMove: null,
-      message: 'That is not the move. Try again.'
+      // The wrong move settles the attempt; the client decides what to offer next.
+      message: 'That is not the move.'
     };
   }
 

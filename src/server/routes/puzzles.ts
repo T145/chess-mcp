@@ -1,6 +1,8 @@
 import type { Express } from 'express';
 
+import type { PuzzleRatingResponse } from '../../shared/puzzles.js';
 import { parseBody, puzzleAttemptSchema } from '../schemas.js';
+import { sessionProfile } from '../session.js';
 import { unavailablePuzzlesStatus, type ServerContext } from '../types.js';
 
 const THEME_PATTERN = /^[A-Za-z0-9]{1,40}$/u;
@@ -11,6 +13,15 @@ export function registerPuzzleRoutes(app: Express, ctx: Readonly<ServerContext>)
 
   app.get('/api/puzzles', (_req, res) => {
     res.json({ puzzles: puzzles?.statusInfo() ?? unavailablePuzzlesStatus() });
+  });
+
+  app.get('/api/puzzles/rating', (req, res) => {
+    // Anonymous and signed-in play both work; only signed-in accounts carry a rating.
+    const profile = sessionProfile(ctx.profiles, req);
+    const body: PuzzleRatingResponse = {
+      rating: profile && puzzles?.rating ? puzzles.rating(profile.id) : null
+    };
+    res.json(body);
   });
 
   app.post('/api/puzzles/install', (_req, res) => {
@@ -32,12 +43,26 @@ export function registerPuzzleRoutes(app: Express, ctx: Readonly<ServerContext>)
       return;
     }
 
-    const rating = Number(req.query.rating);
+    const ratingParam = Number(req.query.rating);
+    let rating =
+      Number.isInteger(ratingParam) && ratingParam > 0 && ratingParam <= 3000
+        ? ratingParam
+        : undefined;
     const theme = typeof req.query.theme === 'string' ? req.query.theme : '';
-    const puzzle = puzzles.next({
-      ...(Number.isInteger(rating) && rating > 0 && rating <= 3000 ? { rating } : {}),
-      ...(THEME_PATTERN.test(theme) ? { theme } : {})
-    });
+    // Signed-in accounts default to puzzles near their own rating and are served
+    // the puzzles they have not rated yet before repeats.
+    const profile = sessionProfile(ctx.profiles, req);
+    if (rating === undefined && profile && puzzles.rating) {
+      const own = puzzles.rating(profile.id);
+      if (own) rating = Math.min(3000, Math.max(100, own.rating));
+    }
+    const puzzle = puzzles.next(
+      {
+        ...(rating === undefined ? {} : { rating }),
+        ...(THEME_PATTERN.test(theme) ? { theme } : {})
+      },
+      profile?.id ?? null
+    );
     res.json({ puzzle });
   });
 
@@ -47,6 +72,12 @@ export function registerPuzzleRoutes(app: Express, ctx: Readonly<ServerContext>)
       return;
     }
     const body = parseBody(puzzleAttemptSchema, req.body);
-    res.json(puzzles.attempt(req.params.id, body.move, body.step));
+    // Anonymous attempts are allowed but never rated; their solution progress is
+    // tracked per client address so they cannot skip ahead either.
+    const profile = sessionProfile(ctx.profiles, req);
+    const clientKey = req.ip ?? req.socket.remoteAddress ?? 'unknown';
+    res.json(
+      puzzles.attempt(req.params.id, body.move, body.step, profile?.id ?? null, clientKey)
+    );
   });
 }

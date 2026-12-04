@@ -64,10 +64,33 @@ export interface PuzzleQuery {
   readonly theme?: string;
 }
 
+/** A signed-in account's puzzle rating. */
+export interface PuzzleRating {
+  readonly rating: number;
+  /** Rated puzzles behind this rating (drives the provisional K-factor). */
+  readonly games: number;
+}
+
+export interface PuzzleRatingUpdate extends PuzzleRating {
+  readonly before: number;
+  /** Signed gain/loss from the puzzle that was just rated. */
+  readonly delta: number;
+  /** The puzzle's own rating from the index. */
+  readonly puzzleRating: number;
+  /**
+   * Fraction of the puzzle completed (1 = clean solve). A missed puzzle
+   * scores however far the solver got, so partial progress softens the loss.
+   */
+  readonly score: number;
+}
+
 export interface PuzzleAttemptRequest {
   /** UCI move, e.g. `e2e4` or `e7e8q`. */
   readonly move: string;
-  /** Zero-based index of the solver move being attempted. */
+  /**
+   * Zero-based index of the solver move being attempted. Steps must be played in
+   * order: the server only checks the position it has seen this solver reach.
+   */
   readonly step: number;
 }
 
@@ -80,4 +103,15 @@ export interface PuzzleAttemptResult {
   readonly fen: string;
   readonly lastMove: PuzzleMove | null;
   readonly message: string | null;
+  /**
+   * How this attempt moved the signed-in account's puzzle rating, or null when
+   * the caller is anonymous, the puzzle did not finish (correct but not solved),
+   * or the account already rated this puzzle.
+   */
+  readonly rating: PuzzleRatingUpdate | null;
+}
+
+/** Response for `GET /api/puzzles/rating`: null when signed out. */
+export interface PuzzleRatingResponse {
+  readonly rating: PuzzleRating | null;
 }

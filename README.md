@@ -713,10 +713,45 @@ skippable frames before decompressing the CSV.
 The solution never leaves the server. `GET /api/puzzles/next` returns only the
 position with the opponent's setup move already played, and
 `POST /api/puzzles/:id/attempt` checks the submitted UCI move against the stored
-line and plays the opponent's reply. The page filters by rating (±200) and
-Lichess theme, keeps solved/attempted/streak counters in `localStorage`, and
-links each puzzle to its source game. Because the sample is stored in SQLite,
-solving works offline after the one-time import.
+line and plays the opponent's reply. Steps must be played **in order**: the
+server records how far each solver has advanced in a puzzle (per account, or per
+client address when signed out) and refuses any step past that frontier, so the
+later positions of a solution cannot be read without solving the earlier ones.
+A wrong move settles the attempt: a signed-in solver's first miss ends the
+attempt and rates the puzzle, while a signed-out solver may simply retry. The
+page filters by rating (±200) and Lichess theme, keeps solved/attempted/streak
+counters in `localStorage`, and links each puzzle to its source game. Because the
+sample is stored in SQLite, solving works offline after the one-time import.
+
+### Puzzle ELO
+
+Signed-in accounts carry a per-account ELO puzzle rating; anonymous play is
+never rated and keeps only the `localStorage` counters. A puzzle is rated
+**at most once per account**, when the attempt settles: a clean solve scores 1,
+and the first wrong move ends the attempt with a score equal to the fraction of
+solution moves the server saw the solver complete (2 of 3 solved, then a slip,
+scores 0.67). That fraction is the verified frontier rather than a
+client-declared step, so a solver can neither jump to the last move nor choose a
+cheaper miss. Partial credit only *softens* the loss — a missed puzzle never
+gains Elo, however far the solver got — and solving after a miss does not change
+the rating. The rating starts at 1200, uses K = 40 for the first 30 rated
+puzzles and K = 20 afterwards, floors at 100, and is computed against the
+puzzle's own Lichess rating.
+
+`GET /api/puzzles/rating` returns the account's rating (`null` when signed out);
+`POST /api/puzzles/:id/attempt` includes the delta and the fraction in its
+`rating` field when the caller is signed in and the puzzle was not rated yet.
+`GET /api/puzzles/next` serves puzzles from the account's ±200 band when no
+explicit `rating` filter is passed, preferring puzzles the account has not rated
+yet and falling back to repeats once the pool is spent. The Puzzles page shows
+an `ELO` chip with the latest gain/loss and an `Auto (your rating)` filter for
+signed-in players.
+
+Ratings live in the `puzzle_ratings` table, the once-per-puzzle ledger in
+`puzzle_attempts`, and the verified frontiers in `puzzle_progress` (schema v6).
+All three cascade with the account and survive puzzle re-imports. The app assumes
+one server process per data directory: a second process would race the ledger,
+and the loser's rating update is logged and skipped rather than double-counted.
 
 ## Game review
 
@@ -902,9 +937,10 @@ Guest games still use the per-game seat token returned by create/join.
 | `GET /api/openings/catalog` | Named opening lines as text (`ETag`/`304` aware); `503` until built |
 | `POST /api/openings/install` | Retry the opening-book download |
 | `GET /api/puzzles` | Puzzle index status: phase, count, provenance, progress |
+| `GET /api/puzzles/rating` | The signed-in account's puzzle ELO (`{ rating: null }` when signed out) |
 | `POST /api/puzzles/install` | Retry the Lichess puzzle download/import |
-| `GET /api/puzzles/next?rating=…&theme=…` | Random puzzle near a rating and/or carrying a theme |
-| `POST /api/puzzles/:id/attempt` | Check a UCI solution move `{ move, step }` |
+| `GET /api/puzzles/next?rating=…&theme=…` | Random puzzle near a rating and/or carrying a theme; signed-in callers default to their band and prefer unrated puzzles |
+| `POST /api/puzzles/:id/attempt` | Check a UCI solution move `{ move, step }` in order; rates the settled attempt for signed-in callers |
 | `GET /api/games/:id/review` | Review state, loading a saved review if present |
 | `POST /api/games/:id/review` | Start (or reuse) a review; `400` while the game is running |
 | `DELETE /api/games/:id` | Delete a game |
@@ -1019,7 +1055,7 @@ src/
   engine/             Stockfish locate/download/verify, UCI client, lifecycle
   bots/               Bot catalog runtime: cache, UCI client, seed, driver for bot seats
   openings/           Opening dataset download/verify, book build, service
-  puzzles/            Lichess puzzle download/import, SQLite index, solution checking
+  puzzles/            Lichess puzzle download/import, SQLite index, solution checking, ELO
   review/             Move classification, accuracy, review queue/persistence
   shared/protocol.ts  Types shared by server and web
   shared/openings.ts  Position-keyed book lookup, shared by server and web
@@ -1128,9 +1164,14 @@ The repository ships with:
   results for `/mcp` vs `/mcp/courses`.
 - Puzzle tests: Lichess CSV parsing and setup-move normalization, wrong/correct/
   solved attempts, stratified zstd import into SQLite, the streaming installer
-  with an injected fetch, service install/next/attempt, and REST
-  status/next/attempt/install routes.
-- **262/262 Vitest tests pass.**
+  with an injected fetch, service install/next/attempt, in-order step
+  enforcement for accounts and anonymous clients (including the "skip to the
+  last move" attack), ELO exchange and K-factor switching, once-per-puzzle
+  ledger behaviour, verified progress persistence and cascade, unrated-first
+  puzzle selection with its fallback, degraded/disabled rating paths, the
+  ledger's `score` column backfill, and REST status/rating/next/attempt/install
+  routes.
+- **282/282 Vitest tests pass.**
 
 The server was also smoke-tested over the wire with the official MCP client
 (`tools/list`, `create_game`, `join_game`, UCI moves, `get_game`) and the UI was

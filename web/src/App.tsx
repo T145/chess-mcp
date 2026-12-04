@@ -163,7 +163,7 @@ export function App() {
           ) : themesPage ? (
             <ThemesPage />
           ) : puzzlesPage ? (
-            <PuzzlesPage />
+            <PuzzlesPage account={account} />
           ) : (
             <Lobby onNewGame={() =>{  setNewGameOpen(true); }} />
           )}

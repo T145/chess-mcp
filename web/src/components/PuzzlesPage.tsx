@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import type { MoveInput, MoveRecord } from '../../../src/shared/protocol';
-import type { PuzzleMove, PuzzleStatus, PuzzleView } from '../../../src/shared/puzzles';
+import type { PuzzleMove, PuzzleRating, PuzzleStatus, PuzzleView } from '../../../src/shared/puzzles';
 import { isRecord } from '../../../src/shared/guards';
 import { api } from '../lib/api';
+import type { StoredAccount } from '../lib/account';
 import { useFitSquare } from '../lib/useFitSquare';
 import { Board } from './Board';
 
@@ -89,7 +90,8 @@ function formatBytes(bytes: number): string {
   return `${bytes} B`;
 }
 
-export function PuzzlesPage() {
+export function PuzzlesPage({ account }: Readonly<{ account: StoredAccount | null }>) {
+  const accountId = account?.id ?? null;
   const [status, setStatus] = useState<PuzzleStatus | null>(null);
   const [puzzle, setPuzzle] = useState<PuzzleView | null>(null);
   const [fen, setFen] = useState<string | null>(null);
@@ -98,10 +100,25 @@ export function PuzzlesPage() {
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<Feedback>({ kind: null, text: '' });
   const [error, setError] = useState<string | null>(null);
-  const [rating, setRating] = useState(1200);
+  // null until the player picks a band: signed-in accounts default to 'auto',
+  // which asks the server to target their own puzzle rating.
+  const [ratingChoice, setRatingChoice] = useState<string | null>(null);
+  const [puzzleRating, setPuzzleRating] = useState<PuzzleRating | null>(null);
+  const [lastDelta, setLastDelta] = useState<number | null>(null);
   const [theme, setTheme] = useState('');
   const [stats, setStats] = useState<PuzzleStats>(() => readStats());
   const [loaded, setLoaded] = useState(false);
+  // A rated miss ends the attempt; the board stays locked until the next puzzle.
+  const [attemptOver, setAttemptOver] = useState(false);
+  // Signing out mid-session falls back to the manual filter without a state reset.
+  const effectiveChoice =
+    ratingChoice === null || (ratingChoice === 'auto' && accountId === null)
+      ? accountId === null
+        ? '1200'
+        : 'auto'
+      : ratingChoice;
+  /** null while 'auto': the server resolves the band from the account rating. */
+  const rating = effectiveChoice === 'auto' ? null : Number(effectiveChoice);
 
   const refreshStatus = useCallback(async (): Promise<void> => {
     try {
@@ -128,12 +145,35 @@ export function PuzzlesPage() {
     };
   }, [phase, refreshStatus]);
 
+  // Load (and keep) the signed-in account's puzzle rating chip.
+  useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- the rating chip resets when the account changes
+    setPuzzleRating(null);
+    setLastDelta(null);
+    if (accountId === null) return () => {};
+    let active = true;
+    void (async () => {
+      try {
+        const { rating: current } = await api.getPuzzleRating();
+        if (active) setPuzzleRating(current);
+      } catch {
+        // The rating chip is best-effort; puzzle training works without it.
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [accountId]);
+
   const loadNext = useCallback(async (): Promise<void> => {
     setBusy(true);
     setError(null);
+    setLastDelta(null);
+    setAttemptOver(false);
     try {
+      // Auto rating is resolved server-side from the signed-in account.
       const { puzzle: next } = await api.nextPuzzle({
-        rating,
+        ...(rating === null ? {} : { rating }),
         ...(theme.length > 0 ? { theme } : {})
       });
       setPuzzle(next);
@@ -157,7 +197,7 @@ export function PuzzlesPage() {
   }, [status?.phase, puzzle, loaded, busy, error, loadNext]);
 
   const handleMove = async (move: Readonly<MoveInput>): Promise<void> => {
-    if (!puzzle || !fen || busy || feedback.kind === 'solved') return;
+    if (!puzzle || !fen || busy || attemptOver) return;
     setBusy(true);
     try {
       const result = await api.attemptPuzzle(puzzle.id, {
@@ -166,9 +206,23 @@ export function PuzzlesPage() {
       });
       setFen(result.fen);
       setLastMove(result.lastMove);
+      // A rated attempt carries the account's new rating; repeats return null.
+      if (result.rating) {
+        setPuzzleRating({ rating: result.rating.rating, games: result.rating.games });
+        setLastDelta(result.rating.delta);
+      }
 
       if (!result.correct) {
-        setFeedback({ kind: 'wrong', text: result.message ?? 'Not the move. Try again.' });
+        // A wrong move settles the attempt, so a rated miss ends the puzzle. The
+        // server accepts later moves but they can no longer move the rating.
+        const rated = result.rating !== null;
+        setAttemptOver(rated);
+        setFeedback({
+          kind: 'wrong',
+          text: rated
+            ? `${result.message ?? 'That is not the move.'} This attempt was rated — start a new puzzle.`
+            : (result.message ?? 'Not the move. Try again.')
+        });
         setStats((current) => {
           const next = {
             ...current,
@@ -182,6 +236,7 @@ export function PuzzlesPage() {
       }
 
       setStep(result.step);
+      if (result.solved) setAttemptOver(true);
       setFeedback({
         kind: result.solved ? 'solved' : 'correct',
         text: result.message ?? (result.solved ? 'Solved!' : 'Correct — keep going.')
@@ -230,7 +285,7 @@ export function PuzzlesPage() {
             puzzle={puzzle}
             fen={fen}
             busy={busy}
-            canMove={!busy && feedback.kind !== 'solved'}
+            canMove={!busy && !attemptOver}
             lastMove={toMoveRecord(lastMove, puzzle?.solverColor ?? 'white')}
             onMove={(move) => {
               void handleMove(move);
@@ -243,6 +298,29 @@ export function PuzzlesPage() {
                 <span className="chip chip-llm">
                   {puzzle ? `${puzzle.rating} rated` : 'Puzzles ready'}
                 </span>
+                {puzzleRating && (
+                  <span
+                    className="chip chip-llm"
+                    title={`Your puzzle rating — ${puzzleRating.games} rated ${
+                      puzzleRating.games === 1 ? 'attempt' : 'attempts'
+                    }`}
+                  >
+                    ELO {puzzleRating.rating}
+                    {lastDelta !== null && (
+                      <span
+                        className={
+                          lastDelta > 0
+                            ? 'text-accent-strong'
+                            : lastDelta < 0
+                              ? 'text-danger'
+                              : 'text-muted'
+                        }
+                      >
+                        {lastDelta > 0 ? ` (+${lastDelta})` : lastDelta < 0 ? ` (${lastDelta})` : ' (±0)'}
+                      </span>
+                    )}
+                  </span>
+                )}
                 {puzzle?.themes.slice(0, 4).map((tag) => (
                   <span key={tag} className="chip">
                     {tag}
@@ -269,11 +347,16 @@ export function PuzzlesPage() {
                   Rating
                   <select
                     className="input mt-1"
-                    value={rating}
+                    value={effectiveChoice}
                     onChange={(event) => {
-                      setRating(Number(event.target.value));
+                      setRatingChoice(event.target.value);
                     }}
                   >
+                    {account && (
+                      <option value="auto">
+                        Auto ({puzzleRating ? puzzleRating.rating : 'your rating'})
+                      </option>
+                    )}
                     {RATINGS.map((value) => (
                       <option key={value} value={value}>
                         Around {value}
@@ -308,7 +391,7 @@ export function PuzzlesPage() {
                     void loadNext();
                   }}
                 >
-                  {feedback.kind === 'solved' ? 'Next puzzle' : 'New puzzle'}
+                  {attemptOver ? 'Next puzzle' : 'New puzzle'}
                 </button>
                 {puzzle?.gameUrl && (
                   <a
@@ -332,6 +415,12 @@ export function PuzzlesPage() {
               <Stat label="Streak" value={stats.streak} />
               <Stat label="Best" value={stats.bestStreak} />
             </div>
+
+            <p className="text-[11px] leading-5 text-muted">
+              {account
+                ? 'Signed in: each puzzle moves your ELO at most once — a clean solve gains, and the first miss ends the attempt, costing less the further you got.'
+                : 'Sign in to earn a puzzle rating that carries across visits.'}
+            </p>
 
             <p className="text-[11px] leading-5 text-muted">
               {status.source

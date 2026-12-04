@@ -7,7 +7,7 @@ export type SqliteDatabase = Database.Database;
 
 export const DATABASE_FILE = 'chess-mcp.db';
 
-const SCHEMA_VERSION = 4;
+const SCHEMA_VERSION = 6;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS accounts (
@@ -86,6 +86,41 @@ CREATE TABLE IF NOT EXISTS puzzles (
 );
 CREATE INDEX IF NOT EXISTS puzzles_rating_idx ON puzzles(rating);
 CREATE INDEX IF NOT EXISTS puzzles_source_idx ON puzzles(source);
+
+-- Signed-in puzzle ratings. The ledger deliberately has no FK to
+-- puzzles(id): the index is wiped and re-imported on updates, and rated
+-- attempts must survive a reimport.
+CREATE TABLE IF NOT EXISTS puzzle_ratings (
+  profile_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+  rating     INTEGER NOT NULL,
+  games      INTEGER NOT NULL DEFAULT 0,
+  updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS puzzle_attempts (
+  profile_id    TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  puzzle_id     TEXT NOT NULL,
+  puzzle_rating INTEGER NOT NULL,
+  solved        INTEGER NOT NULL,
+  score         REAL NOT NULL,
+  before        INTEGER NOT NULL,
+  after         INTEGER NOT NULL,
+  delta         INTEGER NOT NULL,
+  created_at    INTEGER NOT NULL,
+  PRIMARY KEY (profile_id, puzzle_id)
+);
+
+-- How far each account has legitimately advanced in a puzzle. The move checker
+-- reads this frontier so a client cannot jump to the end of a solution, and the
+-- rating therefore scores verified progress. Like the ledger above, it has no
+-- FK to puzzles(id) so it survives a re-import.
+CREATE TABLE IF NOT EXISTS puzzle_progress (
+  profile_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  puzzle_id  TEXT NOT NULL,
+  step       INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (profile_id, puzzle_id)
+);
 `;
 
 /**
@@ -138,5 +173,15 @@ function addMissingColumns(db: Readonly<SqliteDatabase>): void {
     .map((column) => column.name);
   if (!accountColumns.includes('image_url')) {
     db.exec('ALTER TABLE accounts ADD COLUMN image_url TEXT');
+  }
+
+  const attemptColumns = db
+    .prepare<[], { name: string }>('PRAGMA table_info(puzzle_attempts)')
+    .all()
+    .map((column) => column.name);
+  if (attemptColumns.length > 0 && !attemptColumns.includes('score')) {
+    // The partial-credit release backfilled the fraction from the binary outcome.
+    db.exec('ALTER TABLE puzzle_attempts ADD COLUMN score REAL NOT NULL DEFAULT 0');
+    db.exec('UPDATE puzzle_attempts SET score = solved');
   }
 }

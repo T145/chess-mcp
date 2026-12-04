@@ -184,7 +184,7 @@ describe('ProfileStore accounts', () => {
       // Simulate a partial rollout: the version was stamped, but the table was
       // never created (a dev watcher can restart between two schema edits).
       const seeded = new Database(path.join(dir, DATABASE_FILE));
-      seeded.pragma('user_version = 4');
+      seeded.pragma('user_version = 6');
       seeded.close();
 
       db = openDatabase(dir);
@@ -194,7 +194,10 @@ describe('ProfileStore accounts', () => {
         .map((row) => row.name);
       expect(tables).toContain('account_preferences');
       expect(tables).toContain('accounts');
-      expect(db.pragma('user_version', { simple: true })).toBe(4);
+      expect(tables).toContain('puzzle_ratings');
+      expect(tables).toContain('puzzle_attempts');
+      expect(tables).toContain('puzzle_progress');
+      expect(db.pragma('user_version', { simple: true })).toBe(6);
     } finally {
       db?.close();
       rmSync(dir, { recursive: true, force: true });
@@ -230,7 +233,60 @@ describe('ProfileStore accounts', () => {
         .all()
         .map((column) => column.name);
       expect(columns).toContain('image_url');
-      expect(db.pragma('user_version', { simple: true })).toBe(4);
+      expect(db.pragma('user_version', { simple: true })).toBe(6);
+    } finally {
+      db?.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('adds the score column to a puzzle ledger created before partial credit', () => {
+    const dir = tempDir();
+    let db: ReturnType<typeof openDatabase> | null = null;
+    try {
+      // The ledger as it existed before a miss carried a completion fraction.
+      const seeded = new Database(path.join(dir, DATABASE_FILE));
+      seeded.exec(`
+        CREATE TABLE accounts (
+          id            TEXT PRIMARY KEY,
+          username      TEXT NOT NULL UNIQUE COLLATE NOCASE,
+          name          TEXT NOT NULL,
+          password_salt TEXT NOT NULL,
+          password_hash TEXT NOT NULL,
+          password_n    INTEGER NOT NULL,
+          password_r    INTEGER NOT NULL,
+          password_p    INTEGER NOT NULL,
+          created_at    INTEGER NOT NULL,
+          updated_at    INTEGER NOT NULL
+        );
+        CREATE TABLE puzzle_attempts (
+          profile_id    TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+          puzzle_id     TEXT NOT NULL,
+          puzzle_rating INTEGER NOT NULL,
+          solved        INTEGER NOT NULL,
+          before        INTEGER NOT NULL,
+          after         INTEGER NOT NULL,
+          delta         INTEGER NOT NULL,
+          created_at    INTEGER NOT NULL,
+          PRIMARY KEY (profile_id, puzzle_id)
+        );
+        INSERT INTO accounts VALUES ('p1','probe','Probe','salt','hash',1,1,1,1,1);
+        INSERT INTO puzzle_attempts VALUES ('p1','x1',1200,1,1200,1220,20,1);
+      `);
+      seeded.pragma('user_version = 5');
+      seeded.close();
+
+      db = openDatabase(dir);
+      const columns = db
+        .prepare<[], { name: string }>('PRAGMA table_info(puzzle_attempts)')
+        .all()
+        .map((column) => column.name);
+      expect(columns).toContain('score');
+
+      // The binary outcome is the best available fraction for the old rows.
+      const row = db.prepare<[], { score: number }>('SELECT score FROM puzzle_attempts').get();
+      expect(row?.score).toBe(1);
+      expect(db.pragma('user_version', { simple: true })).toBe(6);
     } finally {
       db?.close();
       rmSync(dir, { recursive: true, force: true });

@@ -321,10 +321,16 @@ async function main(): Promise<void> {
   }
 
   server.on('error', (error) => {
-    if (options.stdio && 'code' in error && error.code === 'EADDRINUSE') {
+    if ('code' in error && error.code === 'EADDRINUSE') {
+      // Failing fast matters under `tsx watch`: a process that cannot bind would
+      // otherwise stay alive, respawn on every edit, and bury the cause under a
+      // repeated boot banner plus the same stack trace each time.
       console.error(
-        `Port ${options.port} is already in use. Stdio mode shares its state with this ` +
-          "process's web app, so stop the other chess-mcp instance or pass --port <number>."
+        options.stdio
+          ? `Port ${options.port} is already in use. Stdio mode shares its state with this ` +
+            "process's web app, so stop the other chess-mcp instance or pass --port <number>."
+          : `Port ${options.port} is already in use: another chess-mcp instance still owns it. ` +
+            'Stop that process or pass --port <number>, then start again.'
       );
       process.exit(1);
     }

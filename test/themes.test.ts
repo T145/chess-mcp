@@ -7,6 +7,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { createApp } from '../src/server/app.js';
+import { resolveDataDir } from '../src/shared/paths.js';
 import {
   BUILTIN_THEME,
   LOCAL_THEMES,
@@ -145,14 +146,100 @@ describe('ThemeAssetService', () => {
     expect(catalog.status.phase).toBe('disabled');
     expect(requests).toBe(0);
   });
+});
 
-  it('serves the catalog and runtime assets over HTTP', async () => {
-    const service = new ThemeAssetService({
-      dataDir: tempDir(),
-      fetchImpl: (input) => fakeFetch(input)
+/** Each supported platform with a home directory its resolver would see. */
+const PLATFORM_HOMES: readonly (readonly [string, NodeJS.Platform, string])[] = [
+  ['Windows', 'win32', 'C:\\Users\\alice'],
+  ['macOS', 'darwin', '/Users/alice'],
+  ['Linux', 'linux', '/home/alice']
+];
+
+/**
+ * The directory each platform resolves to, taken from `resolveDataDir` so the
+ * layouts under test cannot drift from the production code. The tail is rebuilt
+ * with the host's separators, which lets a Windows or macOS layout be created
+ * and served on any runner.
+ */
+function platformDataDirs(): readonly (readonly [string, readonly string[]])[] {
+  return PLATFORM_HOMES.map(
+    ([label, platform, homedir]): readonly [string, readonly string[]] => {
+      const flavor = platform === 'win32' ? path.win32 : path.posix;
+      const resolved = resolveDataDir({ platform, homedir, env: {} });
+      const segments = flavor.relative(homedir, resolved).split(flavor.sep);
+      return [label, segments];
+    }
+  );
+}
+
+/**
+ * Every layout the data directory takes on a supported platform, plus a hidden
+ * override: `CHESS_MCP_DATA_DIR` and `XDG_DATA_HOME` can put one on any platform,
+ * and `send` refuses dot-prefixed segments unless told otherwise. All of these
+ * run on every host, so a Windows runner covers the Linux layout and vice versa.
+ */
+const DATA_DIR_SHAPES: readonly (readonly [string, readonly string[]])[] = [
+  ...platformDataDirs(),
+  ['hidden override', ['.config', 'chess-mcp']]
+];
+
+/** Serve the theme app over HTTP from `dataDir`, then run `check` against it. */
+async function withThemeServer(
+  dataDir: string,
+  check: (base: string) => Promise<void>
+): Promise<void> {
+  const service = new ThemeAssetService({
+    dataDir,
+    fetchImpl: (input) => fakeFetch(input)
+  });
+  await service.ensureAll();
+
+  const { app, mcpHandler } = createApp(new GameStore(), { themes: service });
+  const server = createServer((req, res) => { app(req, res); });
+  await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve); });
+  const port = (server.address() as AddressInfo).port;
+
+  try {
+    await check(`http://127.0.0.1:${port}`);
+  } finally {
+    await mcpHandler.close();
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => { server.close(() => { resolve(); }); });
+  }
+}
+
+describe('theme asset route', () => {
+  for (const [platform, segments] of DATA_DIR_SHAPES) {
+    it(`serves runtime assets from a ${platform} data directory`, async () => {
+      await withThemeServer(path.join(tempDir(), ...segments), async (base) => {
+        const catalog = (await (await fetch(`${base}/api/themes`)).json()) as {
+          themes: unknown[];
+        };
+        expect(catalog.themes).toHaveLength(52);
+
+        const asset = await fetch(`${base}/theme-assets/chesscom-neo/wK.png`);
+        expect(asset.status).toBe(200);
+        expect(asset.headers.get('content-type')).toContain('image/png');
+        expect((await asset.arrayBuffer()).byteLength).toBe(PNG.length);
+
+        const svg = await fetch(`${base}/theme-assets/chessnut/wK.svg`);
+        expect(svg.status).toBe(200);
+        expect(svg.headers.get('content-type')).toContain('image/svg+xml');
+        expect(await svg.text()).toContain('<svg');
+
+        // A request still cannot name a file outside the theme's own directory.
+        const missing = await fetch(`${base}/theme-assets/chesscom-neo/../../evil.png`);
+        expect(missing.status).toBe(404);
+      });
     });
-    await service.ensureAll();
+  }
 
+  it('answers 404 for a theme that is not installed', async () => {
+    // Downloads disabled, so only the built-in theme exists on disk.
+    const service = new ThemeAssetService({
+      dataDir: path.join(tempDir(), '.local', 'share', 'chess-mcp'),
+      enabled: false
+    });
     const { app, mcpHandler } = createApp(new GameStore(), { themes: service });
     const server = createServer((req, res) => { app(req, res); });
     await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve); });
@@ -160,23 +247,8 @@ describe('ThemeAssetService', () => {
     const base = `http://127.0.0.1:${port}`;
 
     try {
-      const catalog = (await (await fetch(`${base}/api/themes`)).json()) as {
-        themes: unknown[];
-      };
-      expect(catalog.themes).toHaveLength(52);
-
-      const asset = await fetch(`${base}/theme-assets/chesscom-neo/wK.png`);
-      expect(asset.status).toBe(200);
-      expect(asset.headers.get('content-type')).toContain('image/png');
-      expect((await asset.arrayBuffer()).byteLength).toBe(PNG.length);
-
-      const svg = await fetch(`${base}/theme-assets/chessnut/wK.svg`);
-      expect(svg.status).toBe(200);
-      expect(svg.headers.get('content-type')).toContain('image/svg+xml');
-      expect(await svg.text()).toContain('<svg');
-
-      const missing = await fetch(`${base}/theme-assets/chesscom-neo/../../evil.png`);
-      expect(missing.status).toBe(404);
+      expect((await fetch(`${base}/theme-assets/chesscom-neo/wK.png`)).status).toBe(404);
+      expect((await fetch(`${base}/theme-assets/not-a-theme/wK.png`)).status).toBe(404);
     } finally {
       await mcpHandler.close();
       server.closeAllConnections();

@@ -13,7 +13,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  validate:
+  # Static checks read the same source everywhere, so they run once.
+  lint:
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
@@ -21,10 +22,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      # No version pin: pnpm/action-setup reads `packageManager` from
+      # package.json, so CI can never drift from the lockfile the repo uses.
       - name: Set up pnpm
         uses: pnpm/action-setup@v4
-        with:
-          version: 11.22.0
 
       - name: Set up Node
         uses: actions/setup-node@v4
@@ -40,6 +41,34 @@ jobs:
 
       - name: Typecheck
         run: pnpm run typecheck
+
+  # Path separators, data-directory layouts, "Saved Games" spaces, and native
+  # modules differ per platform, so the suite and the build run on each one
+  # instead of trusting Linux alone.
+  test:
+    name: test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
 
       - name: Test
         run: pnpm test

@@ -47,8 +47,9 @@ jobs:
 
       - name: Set up pnpm
         uses: pnpm/action-setup@v4
-        with:
-          version: 11.22.0
+        # Reads `packageManager` from package.json, so the release runs on the
+        # same pnpm that wrote the lockfile rather than a second pin that can
+        # drift from it.
 
       - name: Set up Node
         uses: actions/setup-node@v4

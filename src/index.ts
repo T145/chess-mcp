@@ -1,9 +1,7 @@
 #!/usr/bin/env node
-import { existsSync } from 'node:fs';
 import { createServer as createHttpServer } from 'node:http';
 import path from 'node:path';
 
-import express from 'express';
 import type { ViteDevServer } from 'vite';
 
 import { CourseStore } from './courses/store.js';
@@ -17,6 +15,7 @@ import { ProfileStore } from './profiles/store.js';
 import { PuzzleService } from './puzzles/service.js';
 import { ReviewService } from './review/service.js';
 import { createApp } from './server/app.js';
+import { serveWebUi } from './server/web.js';
 import { attachWebSocket, closeWebSocketServer } from './server/ws.js';
 import { findBotPreset } from './shared/bots.js';
 import { serveStdioMcp } from './stdio.js';
@@ -299,17 +298,7 @@ async function main(): Promise<void> {
   } else {
     // Resolve the SPA next to this module so the npm package works from any cwd.
     const webDist = path.join(import.meta.dirname, 'web');
-    const indexHtml = path.join(webDist, 'index.html');
-    if (existsSync(indexHtml)) {
-      app.use(express.static(webDist));
-      app.use((req, res, next) => {
-        if (req.method !== 'GET' || req.path.startsWith('/api') || req.path.startsWith('/mcp')) {
-          next();
-          return;
-        }
-        res.sendFile(indexHtml);
-      });
-    } else {
+    if (!serveWebUi(app, webDist)) {
       console.warn('Web UI is not built. Run "npm run build" or start with "npm run dev".');
       app.use((_req, res) => {
         res

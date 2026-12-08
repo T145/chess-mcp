@@ -70,7 +70,13 @@ export function registerSystemRoutes(app: Express, ctx: Readonly<ServerContext>)
       res.status(404).json({ error: 'Theme asset not found' });
       return;
     }
-    res.sendFile(file);
+    // `send` answers 404 for any dot-prefixed path segment unless told otherwise,
+    // and the data directory decides the path: Linux defaults to
+    // "~/.local/share/chess-mcp", while CHESS_MCP_DATA_DIR or XDG_DATA_HOME can
+    // put one on any platform. The path is built here from a known theme, piece
+    // code, and extension — never from the request — so the dotfile filter
+    // protects nothing, and the route is covered for every platform layout.
+    res.sendFile(file, { dotfiles: 'allow' });
   });
 
   app.get('/api/openings', (_req, res) => {

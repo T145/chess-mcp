@@ -710,6 +710,14 @@ disables it along with the other downloads. Lichess prepends a zstd skippable
 frame that Node's decompressor rejects, so the importer strips leading
 skippable frames before decompressing the CSV.
 
+Lichess throttles each connection, so the export is fetched over four parallel
+byte ranges (`connections` on `PuzzleInstaller`, capped at eight). Finished
+ranges stay on disk with the size, ETag, and `Last-Modified` they were fetched
+with, so a restart — including the `tsx watch` restart that `pnpm dev` does on
+every save — continues where it stopped instead of starting over. The ranges are
+discarded when the daily rebuild changes those validators, and the download
+falls back to one stream if the server does not honour `Range`.
+
 The solution never leaves the server. `GET /api/puzzles/next` returns only the
 position with the opponent's setup move already played, and
 `POST /api/puzzles/:id/attempt` checks the submitted UCI move against the stored

@@ -1,4 +1,5 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { zstdCompressSync } from 'node:zlib';
 import os from 'node:os';
 import path from 'node:path';
@@ -160,6 +161,256 @@ describe('PuzzleInstaller', () => {
       expect(installer.isInstalled()).toBe(false);
       await installer.install();
       expect(installer.isInstalled()).toBe(true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+/** A temporary data directory for the ranged-download tests. */
+function rangedTempDir(): string {
+  return mkdtempSync(path.join(os.tmpdir(), 'chess-mcp-puzzle-ranged-'));
+}
+
+/** A deterministic payload whose bytes identify their own offset. */
+function rangedPayload(size: number): Buffer {
+  return Buffer.from(Array.from({ length: size }, (_unused, index) => index % 251));
+}
+
+interface FakeServer {
+  readonly fetchImpl: FetchLike;
+  readonly ranges: string[];
+  readonly requests: string[];
+}
+
+function fakeHeaders(entries: Readonly<Record<string, string>>) {
+  return { get: (name: string): string | null => entries[name.toLowerCase()] ?? null };
+}
+
+function fakeResponse(status: number, slice: Readonly<Buffer>) {
+  return {
+    ok: true,
+    status,
+    body: new Response(slice).body,
+    headers: fakeHeaders({ 'content-length': String(slice.length) }),
+    arrayBuffer: () => Promise.resolve(new ArrayBuffer(0)),
+    text: () => Promise.resolve('')
+  };
+}
+
+/**
+ * Serve a release the way database.lichess.org does: a HEAD probe with size,
+ * ETag, and range support, then byte ranges. `honorRanges: false` models a
+ * mirror that advertises ranges and then answers 200 with the whole file.
+ */
+function fakeServer(
+  body: Readonly<Buffer>,
+  options: Readonly<{ honorRanges?: boolean; etag?: string }> = {}
+): FakeServer {
+  const honorRanges = options.honorRanges ?? true;
+  const etag = options.etag ?? '"v1"';
+  const ranges: string[] = [];
+  const requests: string[] = [];
+
+  const fetchImpl: FetchLike = (_url, init) => {
+    if (init?.method === 'HEAD') {
+      requests.push('HEAD');
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        body: null,
+        headers: fakeHeaders({
+          'content-length': String(body.length),
+          etag,
+          'last-modified': 'Tue, 01 Dec 2026 20:55:29 GMT',
+          'accept-ranges': 'bytes'
+        }),
+        arrayBuffer: () => Promise.resolve(new ArrayBuffer(0)),
+        text: () => Promise.resolve('')
+      });
+    }
+
+    const range = init?.headers?.range ?? null;
+    requests.push(range ?? 'GET');
+    if (range === null) return Promise.resolve(fakeResponse(200, body));
+    ranges.push(range);
+    if (!honorRanges) return Promise.resolve(fakeResponse(200, body));
+
+    const match = /^bytes=(\d+)-(\d+)$/u.exec(range);
+    if (match === null) throw new Error(`unexpected range: ${range}`);
+    const start = Number(match[1]);
+    const end = Number(match[2]);
+    return Promise.resolve(fakeResponse(206, body.subarray(start, end + 1)));
+  };
+
+  return { fetchImpl, ranges, requests };
+}
+
+describe('PuzzleInstaller ranged download', () => {
+  const release = {
+    ...LICHESS_PUZZLE_RELEASE,
+    url: 'https://example.com/puzzle.csv.zst',
+    minBytes: 1
+  };
+
+  /** The plan a previous run would have written for the release it fetched. */
+  function writePlan(dir: string, etag: string, bytes: number): void {
+    writeFileSync(
+      path.join(dir, 'puzzles', 'lichess', 'download.partial.json'),
+      JSON.stringify({
+        url: release.url,
+        etag,
+        lastModified: 'Tue, 01 Dec 2026 20:55:29 GMT',
+        bytes,
+        parts: 4
+      }),
+      'utf8'
+    );
+  }
+
+  it('splits the release across connections and reassembles it in order', async () => {
+    const dir = rangedTempDir();
+    try {
+      const body = rangedPayload(1000);
+      const server = fakeServer(body);
+      const installer = new PuzzleInstaller({
+        dataDir: dir,
+        release,
+        fetchImpl: server.fetchImpl,
+        connections: 4
+      });
+
+      await installer.install();
+
+      expect(server.ranges).toEqual([
+        'bytes=0-249',
+        'bytes=250-499',
+        'bytes=500-749',
+        'bytes=750-999'
+      ]);
+      expect(readFileSync(installer.filePath).equals(body)).toBe(true);
+      expect(installer.isInstalled()).toBe(true);
+
+      const manifest = JSON.parse(readFileSync(installer.manifestPath, 'utf8')) as {
+        bytes: number;
+        sha256: string;
+      };
+      expect(manifest.bytes).toBe(body.length);
+      expect(manifest.sha256).toBe(createHash('sha256').update(body).digest('hex'));
+
+      // Parts and the plan are gone once the file is in place.
+      expect(readdirSync(installer.directory).toSorted()).toEqual(
+        [LICHESS_PUZZLE_RELEASE.file, 'install.json'].toSorted()
+      );
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('resumes the parts already on disk instead of starting over', async () => {
+    const dir = rangedTempDir();
+    try {
+      const body = rangedPayload(1000);
+      const server = fakeServer(body);
+      const installer = new PuzzleInstaller({
+        dataDir: dir,
+        release,
+        fetchImpl: server.fetchImpl,
+        connections: 4
+      });
+      mkdirSync(installer.directory, { recursive: true });
+
+      // Two segments landed before the previous run stopped.
+      writeFileSync(`${installer.filePath}.part0`, body.subarray(0, 250));
+      writeFileSync(`${installer.filePath}.part2`, body.subarray(500, 750));
+      writePlan(dir, '"v1"', body.length);
+
+      await installer.install();
+
+      // Only the missing segments were requested.
+      expect(server.ranges.toSorted()).toEqual(['bytes=250-499', 'bytes=750-999']);
+      expect(readFileSync(installer.filePath).equals(body)).toBe(true);
+      expect(installer.isInstalled()).toBe(true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('starts over when the release changed on the server', async () => {
+    const dir = rangedTempDir();
+    try {
+      const body = rangedPayload(1000);
+      const server = fakeServer(body, { etag: '"v2"' });
+      const installer = new PuzzleInstaller({
+        dataDir: dir,
+        release,
+        fetchImpl: server.fetchImpl,
+        connections: 4
+      });
+      mkdirSync(installer.directory, { recursive: true });
+
+      // Stale bytes from yesterday's export, with the validators that fetched them.
+      writeFileSync(`${installer.filePath}.part0`, Buffer.alloc(250, 0xff));
+      writePlan(dir, '"v1"', body.length);
+
+      await installer.install();
+
+      // Every segment was fetched again, so the stale part never reached the file.
+      expect(server.ranges).toHaveLength(4);
+      expect(readFileSync(installer.filePath).equals(body)).toBe(true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('falls back to one stream when the server ignores byte ranges', async () => {
+    const dir = rangedTempDir();
+    try {
+      const body = rangedPayload(1000);
+      const server = fakeServer(body, { honorRanges: false });
+      const logs: string[] = [];
+      const installer = new PuzzleInstaller({
+        dataDir: dir,
+        release,
+        fetchImpl: server.fetchImpl,
+        connections: 4,
+        log: (message) => {
+          logs.push(message);
+        }
+      });
+
+      await installer.install();
+
+      expect(readFileSync(installer.filePath).equals(body)).toBe(true);
+      expect(logs.some((line) => line.includes('ignored byte ranges'))).toBe(true);
+      // HEAD, then the whole-file stream.
+      expect(server.requests.at(-1)).toBe('GET');
+      expect(installer.isInstalled()).toBe(true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('reports progress against the real size', async () => {
+    const dir = rangedTempDir();
+    try {
+      const body = rangedPayload(1000);
+      const progress: { receivedBytes: number; totalBytes: number; percent: number | null }[] = [];
+      const installer = new PuzzleInstaller({
+        dataDir: dir,
+        release,
+        fetchImpl: fakeServer(body).fetchImpl,
+        connections: 2,
+        onProgress: (entry) => {
+          progress.push({ ...entry });
+        }
+      });
+
+      await installer.install();
+
+      expect(progress.at(-1)?.totalBytes).toBe(body.length);
+      expect(progress.at(-1)?.percent).toBe(100);
+      expect(progress.every((entry) => entry.totalBytes === body.length)).toBe(true);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

@@ -3,10 +3,11 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import {
+  ALL_BOARD_THEMES,
   BOARD_BACKGROUNDS,
-  BOARD_THEMES,
   type BoardBackgroundEntry,
   type BoardCatalogResponse,
+  type BoardThemeDefinition,
   type BoardThemeEntry
 } from '../shared/boards.js';
 import { isPngFile } from '../shared/assets.js';
@@ -14,6 +15,7 @@ import type { FetchLike } from '../shared/fetch.js';
 import type { PieceThemeAssetStatus } from '../shared/pieceThemes.js';
 
 const BOARD_TEXTURE_BASE = 'https://images.chesscomfiles.com/chess-themes/boards';
+/** The cosmetic host serves both the drop boards and the drop backdrops. */
 const BACKGROUND_BASE = 'https://assets-themes.chess.com/image';
 /**
  * Board textures follow the piece renders: 300 px is the largest Chess.com
@@ -23,7 +25,7 @@ const BOARD_SIZES = [300, 150] as const;
 const USER_AGENT = 'Mozilla/5.0 (compatible; chess-mcp/0.1; board-assets)';
 const ATTEMPTS = 3;
 const TIMEOUT_MS = 30_000;
-const TEXTURE_COUNT = BOARD_THEMES.filter((theme) => theme.texture !== null).length;
+const TEXTURE_COUNT = ALL_BOARD_THEMES.length;
 const ASSET_COUNT = TEXTURE_COUNT + BOARD_BACKGROUNDS.length;
 
 export interface BoardAssetServiceOptions {
@@ -42,6 +44,11 @@ function sleep(ms: number): Promise<void> {
 
 function extensionOf(background: Readonly<{ file: string }>): 'png' | 'jpg' {
   return background.file.endsWith('.jpg') ? 'jpg' : 'png';
+}
+
+/** Extension a board's artwork is stored and served under. */
+function textureExtension(theme: Readonly<BoardThemeDefinition>): 'png' | 'jpg' {
+  return theme.drop?.file.endsWith('.jpg') ? 'jpg' : 'png';
 }
 
 /**
@@ -94,10 +101,10 @@ export class BoardAssetService {
   }
 
   catalog(): BoardCatalogResponse {
-    const themes: BoardThemeEntry[] = BOARD_THEMES.map((theme) => ({
-      ...theme,
-      textureUrl: this.textureFile(theme.id) ? `/board-assets/${theme.id}.png` : null
-    }));
+    const themes: BoardThemeEntry[] = ALL_BOARD_THEMES.map((theme) => {
+      const ready = this.textureFile(theme.id) !== null;
+      return { ...theme, textureUrl: ready ? `/board-assets/${theme.id}.${textureExtension(theme)}` : null };
+    });
     const backgrounds: BoardBackgroundEntry[] = BOARD_BACKGROUNDS.map((background) => ({
       ...background,
       url: `/background-assets/${background.id}`
@@ -107,11 +114,13 @@ export class BoardAssetService {
   }
 
   /** Absolute path for a ready board texture, or null. */
-  textureFile(pieceThemeId: string): string | null {
-    const theme = BOARD_THEMES.find((candidate) => candidate.id === pieceThemeId);
-    if (!theme || theme.texture === null) return null;
-    const file = path.join(this.root, `${theme.id}.png`);
-    return existsSync(file) && isPngFile(file) ? file : null;
+  textureFile(boardThemeId: string): string | null {
+    const theme = ALL_BOARD_THEMES.find((candidate) => candidate.id === boardThemeId);
+    if (!theme) return null;
+    const file = path.join(this.root, `${theme.id}.${textureExtension(theme)}`);
+    if (!existsSync(file)) return null;
+    // A drop board can be a JPEG render, so only PNGs get the byte check.
+    return textureExtension(theme) === 'png' && !isPngFile(file) ? null : file;
   }
 
   /** Absolute path for a ready backdrop, or null. */
@@ -150,12 +159,12 @@ export class BoardAssetService {
    * sequential without an `await` inside a loop.
    */
   private async processTextures(index: number): Promise<number> {
-    const theme = BOARD_THEMES[index];
+    const theme = ALL_BOARD_THEMES[index];
     if (!theme) return 0;
     let failures = 0;
-    if (theme.texture !== null) {
+    if (!this.textureFile(theme.id)) {
       try {
-        await this.downloadTexture(theme.id, theme.texture);
+        await this.downloadTexture(theme);
       } catch (error) {
         failures += 1;
         this.log(`Board ${theme.id} failed: ${error instanceof Error ? error.message : String(error)}`);
@@ -181,17 +190,23 @@ export class BoardAssetService {
   }
 
   private readyCount(): number {
-    const textures = BOARD_THEMES.filter((theme) => this.textureFile(theme.id) !== null).length;
+    const textures = ALL_BOARD_THEMES.filter((theme) => this.textureFile(theme.id) !== null).length;
     const backdrops = BOARD_BACKGROUNDS.filter(
       (background) => this.backgroundFile(background.id) !== null
     ).length;
     return textures + backdrops;
   }
 
-  private async downloadTexture(pieceThemeId: string, slug: string): Promise<void> {
-    const target = path.join(this.root, `${pieceThemeId}.png`);
-    if (isPngFile(target)) return;
-    await writeFile(target, await this.fetchTexture(slug));
+  /** Fetch one board's artwork: a board-library texture or a drop board render. */
+  private async downloadTexture(theme: Readonly<BoardThemeDefinition>): Promise<void> {
+    const target = path.join(this.root, `${theme.id}.${textureExtension(theme)}`);
+    if (theme.drop) {
+      const url = `${BACKGROUND_BASE}/${theme.drop.id}/${theme.drop.file}`;
+      await writeFile(target, await this.fetchFile(url, 'bytes'));
+      return;
+    }
+    if (theme.texture === null) return;
+    await writeFile(target, await this.fetchTexture(theme.texture));
   }
 
   private async downloadBackground(backgroundId: string, file: string): Promise<void> {

@@ -84,8 +84,9 @@ export function registerSystemRoutes(app: Express, ctx: Readonly<ServerContext>)
     res.json(boards?.catalog() ?? baseBoardCatalog());
   });
 
-  app.get('/board-assets/:boardId.png', (req, res) => {
-    const file = boards?.textureFile(req.params.boardId);
+  app.get('/board-assets/:file', (req, res) => {
+    const boardThemeId = req.params.file.replace(/\.(?:png|jpg)$/u, '');
+    const file = boards?.textureFile(boardThemeId);
     if (!file) {
       res.status(404).json({ error: 'Board texture not found' });
       return;

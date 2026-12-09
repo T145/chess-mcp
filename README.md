@@ -214,11 +214,16 @@ one set while the cached copy keeps working.
 The same page switches the board under the pieces. `src/shared/boards.ts` carries
 two catalogs, both derived from Chess.com's own data:
 
-- **32 boards**, from the square-colour table inside Chess.com's board library
-  (`light`/`dark` hex plus the texture it renders for that style). Chess.com maps
-  several of its styles onto one picture, so the list is de-duplicated by what is
-  actually drawn. Colours are catalog data, so every board is usable on a cold
-  cache; the texture is a runtime asset.
+- **32 board-library palettes**, from the square-colour table inside Chess.com's
+  board library (`light`/`dark` hex plus the texture it renders for that style).
+  Chess.com maps several of its styles onto one picture, so the list is
+  de-duplicated by what is actually drawn. Colours are catalog data, so every
+  board is usable on a cold cache; the texture is a runtime asset.
+- **46 drop boards**, because each monthly drop ships its own board as well as its
+  backdrop: one 1600 px render at `200.png` (or `.jpg`), under its own catalog id.
+  They carry the same drop names — `nudpd` is Endgame Heroes' board, `ohdxn` is
+  Band Class' — and their two square colours are sampled from the render so the
+  swatch reads correctly before the file arrives.
 - **47 backdrops**, the `background.png` artwork from the monthly bot drops,
   named on the same drop calendar as the seasonal piece sets — the archive's first
   capture of each backdrop matches the drop ids Chess.com's own forum thread lists

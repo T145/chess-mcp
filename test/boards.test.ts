@@ -9,8 +9,10 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { BoardAssetService } from '../src/boards/service.js';
 import { createApp } from '../src/server/app.js';
 import {
+  ALL_BOARD_THEMES,
   BOARD_BACKGROUNDS,
   BOARD_THEMES,
+  DROP_BOARDS,
   DEFAULT_BOARD_THEME_ID,
   baseBoardCatalog,
   isBackgroundId,
@@ -72,7 +74,7 @@ describe('board catalog', () => {
 
   it('answers with colours only when no assets are installed', () => {
     const catalog = baseBoardCatalog();
-    expect(catalog.themes).toHaveLength(BOARD_THEMES.length);
+    expect(catalog.themes).toHaveLength(ALL_BOARD_THEMES.length);
     expect(catalog.themes.every((theme) => theme.textureUrl === null)).toBe(true);
     expect(catalog.backgrounds).toHaveLength(0);
     expect(catalog.status.phase).toBe('disabled');
@@ -102,6 +104,8 @@ describe('BoardAssetService', () => {
     expect(catalog.backgrounds).toHaveLength(BOARD_BACKGROUNDS.length);
     expect(catalog.themes.every((theme) => theme.textureUrl !== null)).toBe(true);
 
+    // Drop boards come from the cosmetic host as one full-board render.
+    expect(urls).toContain('https://assets-themes.chess.com/image/nudpd/200.png');
     // Textures use the 300 px render, not the 150 px fallback.
     expect(urls).toContain('https://images.chesscomfiles.com/chess-themes/boards/green/300.png');
     // Backdrops come from the cosmetic host, with no size segment.
@@ -177,7 +181,7 @@ describe('board routes', () => {
         themes: { id: string; textureUrl: string | null }[];
         backgrounds: unknown[];
       };
-      expect(catalog.themes).toHaveLength(BOARD_THEMES.length);
+      expect(catalog.themes).toHaveLength(ALL_BOARD_THEMES.length);
       expect(catalog.backgrounds).toHaveLength(BOARD_BACKGROUNDS.length);
 
       const texture = await fetch(`${base}/board-assets/${DEFAULT_BOARD_THEME_ID}.png`);
@@ -201,3 +205,24 @@ describe('board routes', () => {
   });
 });
 
+
+describe('drop boards', () => {
+  it('ships a board render per drop, with sampled square colours', () => {
+    expect(DROP_BOARDS.length).toBeGreaterThan(40);
+    const named = DROP_BOARDS.map((board) => board.name);
+    expect(named).toContain('Endgame Heroes');
+    expect(named).toContain('Band Class');
+    expect(new Set(DROP_BOARDS.map((board) => board.id)).size).toBe(DROP_BOARDS.length);
+
+    for (const board of DROP_BOARDS) {
+      expect(board.texture).toBeNull();
+      expect(board.drop?.file).toMatch(/^200\.(png|jpg)$/u);
+      expect(board.light).toMatch(/^#[0-9a-f]{6}$/u);
+      expect(board.dark).toMatch(/^#[0-9a-f]{6}$/u);
+      expect(isBoardThemeId(board.id)).toBe(true);
+    }
+    // No board id is shared between the two families.
+    const classic = new Set(BOARD_THEMES.map((board) => board.id));
+    expect(DROP_BOARDS.some((board) => classic.has(board.id))).toBe(false);
+  });
+});

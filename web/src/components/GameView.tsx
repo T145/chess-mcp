@@ -17,44 +17,40 @@ import { mergeCourse, mergeEngine, mergeGame, mergeReview, removeGame, useLive }
 import { loadOpeningsBook, useOpeningBook } from '../lib/openings';
 import { drawSeatFor, fenAtPly, opposite, seatIdentity, statusHint } from '../lib/gameView';
 import { getPlayerName, saveIdentity, type PlayerIdentity } from '../lib/player';
+import { useAsyncAction } from '../lib/useAsyncAction';
+import { useBoardOrientation } from '../lib/useBoardOrientation';
+import { useCopyToClipboard } from '../lib/useCopyToClipboard';
 import { useFitSquare, useMeasuredHeight } from '../lib/useFitSquare';
 import { useMediaQuery } from '../lib/useMediaQuery';
 import type { StoredAccount } from '../lib/account';
-import { Link, navigate } from '../lib/router';
+import { navigate } from '../lib/router';
 import { bestMoveArrow } from '../lib/review';
 import { activeColor, describeStatus, resultLabel, seatLabel } from '../lib/status';
 import { Board } from './Board';
+import { CopyButton } from './CopyButton';
+import { DeleteButton } from './DeleteButton';
 import { Dialog } from './Dialog';
 import { EvalBar } from './EvalBar';
 import {
-  CheckIcon,
-  CopyIcon,
   FlipIcon,
   FlagIcon,
   GraduationCapIcon,
   HandshakeIcon,
   PlusIcon,
-  SwapIcon,
-  TrashIcon
+  SwapIcon
 } from './Icons';
 import { InvitePanel } from './InvitePanel';
 import { MoveControls } from './MoveControls';
 import { MoveList } from './MoveList';
 import { OpeningLabel } from './OpeningLabel';
+import { PanelTabs, type PanelTab } from './PanelTabs';
 import { PlayerCard } from './PlayerCard';
 import { ReviewPanel } from './ReviewPanel';
+import { ErrorBanner, NotFoundState, ViewSkeleton } from './ViewState';
 
 type SidePanelTab = 'moves' | 'review' | 'info';
 
 const EVAL_BAR_WIDTH = 28;
-
-function tabClass(active: boolean): string {
-  return `relative shrink-0 px-4 py-2.5 text-xs font-semibold transition-colors ${
-    active
-      ? 'text-ink after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:bg-accent'
-      : 'text-muted hover:text-ink'
-  }`;
-}
 
 function DetailRow({ label, value, mono = false }: Readonly<{ label: string; value: string; mono?: boolean }>) {
   return (
@@ -78,24 +74,14 @@ export function GameView({
   const game = games[gameId];
 
   if (!game) {
-    if (!loaded) {
-      return (
-        <div className="mx-auto max-w-5xl px-4 py-16">
-          <div className="h-8 w-52 animate-pulse rounded-lg bg-panel" />
-          <div className="mt-6 aspect-square w-full max-w-2xl animate-pulse rounded-2xl bg-panel" />
-        </div>
-      );
-    }
+    if (!loaded) return <ViewSkeleton />;
     return (
-      <div className="mx-auto max-w-xl px-4 py-20 text-center">
-        <h1 className="text-2xl font-semibold">Game not found</h1>
-        <p className="mt-2 text-sm text-muted">
-          The game may have been deleted, or the server was restarted (games are in memory).
-        </p>
-        <Link to="/" className="btn btn-primary mt-6">
-          Back to lobby
-        </Link>
-      </div>
+      <NotFoundState
+        title="Game not found"
+        description="The game may have been deleted, or the server was restarted (games are in memory)."
+        to="/"
+        action="Back to lobby"
+      />
     );
   }
 
@@ -118,12 +104,10 @@ function GameSession({
   const [identity, setIdentity] = useState<PlayerIdentity | null>(() =>
     seatIdentity(game, gameId, account)
   );
-  const [orientation, setOrientation] = useState<'white' | 'black'>(
-    () => identity?.seat ?? 'white'
-  );
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
+  const { orientation, setOrientation, flip } = useBoardOrientation(identity?.seat ?? 'white');
+  const { busy, error, run } = useAsyncAction();
+  const { copiedKey, copy } = useCopyToClipboard();
+  const copied = copiedKey !== null;
   const [tab, setTab] = useState<SidePanelTab>('moves');
   const [inviteOpen, setInviteOpen] = useState(false);
   const [generatingCourse, setGeneratingCourse] = useState(false);
@@ -144,20 +128,15 @@ function GameSession({
     pinnedToViewport ? topCardHeight + bottomCardHeight : 0
   );
 
-  const run = useCallback(
-    async (action: () => Promise<{ game: PublicGame }>): Promise<void> => {
-      setBusy(true);
-      setError(null);
-      try {
+  /** Run a game mutation, merging the updated game into the live store. */
+  const runGame = useCallback(
+    (action: () => Promise<{ game: PublicGame }>): void => {
+      void run(async () => {
         const result = await action();
         mergeGame(result.game);
-      } catch (cause) {
-        setError(cause instanceof Error ? cause.message : String(cause));
-      } finally {
-        setBusy(false);
-      }
+      });
     },
-    []
+    [run]
   );
 
   const mySeat = identity?.seat ?? null;
@@ -296,14 +275,14 @@ function GameSession({
 
   const makeMove = useCallback(
     (move: Readonly<MoveInput>): void => {
-      void run(() => api.move(game.id, move, identity?.token));
+      runGame(() => api.move(game.id, move, identity?.token));
     },
-    [game.id, identity?.token, run]
+    [game.id, identity?.token, runGame]
   );
 
   const join = useCallback(
     (seat: Color): void => {
-      void run(async () => {
+      runGame(async () => {
         const result = await api.joinGame(game.id, {
           name: account?.name ?? getPlayerName(),
           seat
@@ -315,74 +294,52 @@ function GameSession({
         return result;
       });
     },
-    [account?.name, game.id, run]
+    [account?.name, game.id, runGame, setOrientation]
   );
 
   const swapColors = useCallback((): void => {
     if (!identity) return;
     const { token } = identity;
-    void (async () => {
-      setBusy(true);
-      setError(null);
-      try {
-        const result = await api.swapSeats(game.id, token);
-        const next = { seat: result.seat, token };
-        saveIdentity(game.id, next);
-        setIdentity(next);
-        setOrientation(result.seat);
-        mergeGame(result.game);
-      } catch (cause) {
-        setError(cause instanceof Error ? cause.message : String(cause));
-      } finally {
-        setBusy(false);
-      }
-    })();
-  }, [game.id, identity]);
+    void run(async () => {
+      const result = await api.swapSeats(game.id, token);
+      const next = { seat: result.seat, token };
+      saveIdentity(game.id, next);
+      setIdentity(next);
+      setOrientation(result.seat);
+      mergeGame(result.game);
+    });
+  }, [game.id, identity, run, setOrientation]);
 
   const draw = useCallback(
     (action: DrawAction): void => {
       const seat = drawSeatFor(game.turn, game.drawOffer, hotseat, action);
-      void run(() => api.draw(game.id, action, identity?.token, seat));
+      runGame(() => api.draw(game.id, action, identity?.token, seat));
     },
-    [game.drawOffer, game.id, game.turn, hotseat, identity?.token, run]
+    [game.drawOffer, game.id, game.turn, hotseat, identity?.token, runGame]
   );
 
   const resign = useCallback((): void => {
     if (!window.confirm('Resign this game?')) return;
-    void run(() => api.resign(game.id, identity?.token));
-  }, [game.id, identity?.token, run]);
+    runGame(() => api.resign(game.id, identity?.token));
+  }, [game.id, identity?.token, runGame]);
 
   const analyzeGame = useCallback((): void => {
     setReviewBusy(true);
-    setError(null);
-    void api
-      .startReview(game.id)
-      .then(({ review: started }) => {
-        mergeReview(started);
-        return true;
-      })
-      .catch((cause: unknown) => {
-        setError(cause instanceof Error ? cause.message : String(cause));
-      })
-      .finally(() =>{  setReviewBusy(false); });
-  }, [game.id]);
+    void run(async () => {
+      const { review: started } = await api.startReview(game.id);
+      mergeReview(started);
+    }).finally(() =>{  setReviewBusy(false); });
+  }, [game.id, run]);
 
   const retryEngine = useCallback((): void => {
     setReviewBusy(true);
-    setError(null);
-    void (async () => {
-      try {
-        const installed = await api.installEngine();
-        mergeEngine(installed.engine);
-        const queued = await api.startReview(game.id);
-        mergeReview(queued.review);
-      } catch (cause: unknown) {
-        setError(cause instanceof Error ? cause.message : String(cause));
-      } finally {
-        setReviewBusy(false);
-      }
-    })();
-  }, [game.id]);
+    void run(async () => {
+      const installed = await api.installEngine();
+      mergeEngine(installed.engine);
+      const queued = await api.startReview(game.id);
+      mergeReview(queued.review);
+    }).finally(() =>{  setReviewBusy(false); });
+  }, [game.id, run]);
 
   const selectPly = useCallback((ply: number | null): void => {
     setSelectedPly(ply);
@@ -390,35 +347,16 @@ function GameSession({
 
   const deleteGame = useCallback((): void => {
     if (!window.confirm('Delete this game for everyone?')) return;
-    void (async () => {
-      setBusy(true);
-      setError(null);
-      try {
-        await api.deleteGame(game.id);
-        removeGame(game.id);
-        navigate('/');
-      } catch (cause) {
-        setError(cause instanceof Error ? cause.message : String(cause));
-      } finally {
-        setBusy(false);
-      }
-    })();
-  }, [game.id]);
-
-  const copyPgn = useCallback(async (): Promise<void> => {
-    if (!game.pgn) return;
-    try {
-      await navigator.clipboard.writeText(game.pgn);
-      setCopied(true);
-      window.setTimeout(() =>{  setCopied(false); }, 1_600);
-    } catch {
-      setCopied(false);
-    }
-  }, [game.pgn]);
+    void run(async () => {
+      await api.deleteGame(game.id);
+      removeGame(game.id);
+      navigate('/');
+    });
+  }, [game.id, run]);
 
   const handleCopyPgn = useCallback((): void => {
-    void copyPgn();
-  }, [copyPgn]);
+    void copy(game.pgn);
+  }, [copy, game.pgn]);
 
   /**
    * Seed a draft course from this game: its opening line, the seat the viewer
@@ -427,9 +365,8 @@ function GameSession({
   const generateCourse = useCallback((): void => {
     if (!opening || generatingCourse || game.status.phase === 'playing' || !review) return;
     setGeneratingCourse(true);
-    setError(null);
-    void api
-      .createCourse(
+    void run(async () => {
+      const created = await api.createCourse(
         courseFromGame({
           game,
           opening,
@@ -438,22 +375,12 @@ function GameSession({
           authorName: account?.name ?? getPlayerName(),
           review
         })
-      )
-      .then((created) => {
-        saveCourseToken(created.course.id, created.token);
-        mergeCourse(created.course);
-        navigate(`/course/${created.course.id}`);
-        return true;
-      })
-      .catch((cause: unknown) => {
-        setError(cause instanceof Error ? cause.message : String(cause));
-      })
-      .finally(() =>{  setGeneratingCourse(false); });
-  }, [account?.name, bookPlies, game, generatingCourse, mySeat, opening, review]);
-
-  const flipBoard = useCallback((): void => {
-    setOrientation((current) => (current === 'white' ? 'black' : 'white'));
-  }, []);
+      );
+      saveCourseToken(created.course.id, created.token);
+      mergeCourse(created.course);
+      navigate(`/course/${created.course.id}`);
+    }).finally(() =>{  setGeneratingCourse(false); });
+  }, [account?.name, bookPlies, game, generatingCourse, mySeat, opening, review, run]);
 
   const handleAcceptDraw = useCallback((): void =>{  draw('accept'); }, [draw]);
   const handleDeclineDraw = useCallback((): void =>{  draw('decline'); }, [draw]);
@@ -482,6 +409,13 @@ function GameSession({
         ? "Generate a course from this game's analysis"
         : 'Analyse the game to generate a course';
   const canGenerateCourse = game.status.phase !== 'playing' && review !== null;
+  const sidePanelTabs: readonly PanelTab<SidePanelTab>[] = [
+    { id: 'moves', label: 'Moves' },
+    ...(game.status.phase === 'playing'
+      ? []
+      : [{ id: 'review' as const, label: 'Review', badge: review ? '✓' : undefined }]),
+    { id: 'info', label: 'Info', badge: openSeatCount > 0 ? openSeatCount : undefined }
+  ];
 
   return (
     <div className="mx-auto flex h-full w-full max-w-480 flex-col px-3 pb-3 pt-2 sm:px-6 lg:pb-4">
@@ -518,7 +452,7 @@ function GameSession({
           <button
             type="button"
             className="btn btn-ghost px-2 py-1 text-xs"
-            onClick={flipBoard}
+            onClick={flip}
             title="Flip board"
           >
             <FlipIcon className="h-3.5 w-3.5" />
@@ -527,11 +461,7 @@ function GameSession({
         </div>
       </div>
 
-      {error && (
-        <div className="mt-2 shrink-0 rounded-lg border border-danger/40 bg-danger/10 px-3 py-1.5 text-xs text-red-200">
-          {error}
-        </div>
-      )}
+      <ErrorBanner message={error} className="mt-2 shrink-0 px-3 py-1.5 text-xs" />
 
       <div className="mt-2 grid min-h-0 flex-1 gap-3 lg:grid-cols-[minmax(0,1fr)_360px] xl:grid-cols-[minmax(0,1fr)_400px]">
         <section className="flex min-h-0 min-w-0 flex-col">
@@ -591,47 +521,12 @@ function GameSession({
 
         <aside className="flex min-h-0 flex-col gap-2.5">
           <div className="panel flex flex-col overflow-hidden lg:min-h-0 lg:flex-1">
-            <div className="flex shrink-0 items-stretch border-b border-line">
-              <button
-                type="button"
-                aria-pressed={tab === 'moves'}
-                className={tabClass(tab === 'moves')}
-                onClick={() =>{  setTab('moves'); }}
-              >
-                Moves
-              </button>
-              {game.status.phase !== 'playing' && (
-                <button
-                  type="button"
-                  aria-pressed={tab === 'review'}
-                  className={tabClass(tab === 'review')}
-                  onClick={() =>{  setTab('review'); }}
-                >
-                  Review
-                  {review && (
-                    <span className="ml-1.5 rounded-full bg-accent/20 px-1.5 text-[10px] font-bold text-accent-strong">
-                      ✓
-                    </span>
-                  )}
-                </button>
-              )}
-              <button
-                type="button"
-                aria-pressed={tab === 'info'}
-                className={tabClass(tab === 'info')}
-                onClick={() =>{  setTab('info'); }}
-              >
-                Info
-                {openSeatCount > 0 && (
-                  <span className="ml-1.5 rounded-full bg-accent/20 px-1.5 text-[10px] font-bold text-accent-strong">
-                    {openSeatCount}
-                  </span>
-                )}
-              </button>
-              <span className="ml-auto self-center pr-3 text-[11px] text-muted">
-                {game.moves.length} plies
-              </span>
-            </div>
+            <PanelTabs
+              tabs={sidePanelTabs}
+              active={tab}
+              onSelect={setTab}
+              right={`${game.moves.length} plies`}
+            />
 
             <div className="flex shrink-0 items-center gap-2 border-b border-line px-3 py-2">
               <div className="min-w-0">
@@ -813,23 +708,16 @@ function GameSession({
             )}
 
             <div className="flex gap-2">
-              <button
-                type="button"
-                className="btn btn-secondary flex-1 py-1.5 text-xs"
-                disabled={!game.pgn}
+              <CopyButton
+                copied={copied}
                 onClick={handleCopyPgn}
+                disabled={!game.pgn}
+                className="btn btn-secondary flex-1 py-1.5 text-xs"
+                copiedLabel="PGN copied"
               >
-                {copied ? <CheckIcon className="h-4 w-4" /> : <CopyIcon className="h-4 w-4" />}
-                {copied ? 'PGN copied' : 'Copy PGN'}
-              </button>
-              <button
-                type="button"
-                className="btn btn-ghost px-2.5 py-1.5 text-xs text-muted hover:text-red-300"
-                onClick={deleteGame}
-                title="Delete game"
-              >
-                <TrashIcon className="h-4 w-4" />
-              </button>
+                Copy PGN
+              </CopyButton>
+              <DeleteButton label="game" onClick={deleteGame} />
             </div>
           </div>
         </aside>

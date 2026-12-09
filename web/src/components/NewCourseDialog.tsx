@@ -4,6 +4,7 @@ import type { CourseColor } from '../../../src/shared/course';
 import { isMainOpening, openingSide, type OpeningLine } from '../../../src/shared/openings';
 import { api } from '../lib/api';
 import { saveCourseToken } from '../lib/courseAuth';
+import { errorMessage } from '../lib/errors';
 import { mergeCourse } from '../lib/live';
 import { loadOpeningCatalog, useOpeningCatalog } from '../lib/openings';
 import { getPlayerName, setPlayerName } from '../lib/player';
@@ -86,7 +87,7 @@ export function NewCourseDialog({ open, onClose }: Readonly<{ open: boolean; onC
       onClose();
       navigate(`/course/${created.course.id}`);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      setError(errorMessage(cause));
     } finally {
       setBusy(false);
     }

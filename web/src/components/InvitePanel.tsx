@@ -1,8 +1,7 @@
-import { useState } from 'react';
-
 import type { Color, PublicGame } from '../../../src/shared/protocol';
 import { capitalize } from '../lib/status';
-import { CheckIcon, CopyIcon } from './Icons';
+import { useCopyToClipboard } from '../lib/useCopyToClipboard';
+import { CopyButton } from './CopyButton';
 
 interface InvitePanelProps {
   game: PublicGame;
@@ -34,22 +33,12 @@ function agentPrompt(game: Readonly<PublicGame>, seat: Color, origin: string): s
 }
 
 export function InvitePanel({ game, onJoin, joining, embedded = false }: Readonly<InvitePanelProps>) {
-  const [copied, setCopied] = useState<string | null>(null);
+  const { copiedKey, copy } = useCopyToClipboard();
   const origin = window.location.origin;
   const gameUrl = `${origin}/game/${game.id}`;
   const openSeats = (['white', 'black'] as const).filter(
     (color) => game.seats[color].kind === 'open'
   );
-
-  const copy = async (key: string, text: string): Promise<void> => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(key);
-      window.setTimeout(() =>{  setCopied((current) => (current === key ? null : current)); }, 1_600);
-    } catch {
-      setCopied(null);
-    }
-  };
 
   return (
     <section className={embedded ? undefined : 'panel p-4'}>
@@ -59,14 +48,14 @@ export function InvitePanel({ game, onJoin, joining, embedded = false }: Readonl
         ) : (
           <h2 className="text-sm font-semibold">Invite a player</h2>
         )}
-        <button
-          type="button"
+        <CopyButton
+          copied={copiedKey === 'link'}
+          onClick={() => void copy(gameUrl, 'link')}
           className="btn btn-ghost px-2 py-1 text-xs"
-          onClick={() => void copy('link', gameUrl)}
+          iconClassName="h-3.5 w-3.5"
         >
-          {copied === 'link' ? <CheckIcon className="h-3.5 w-3.5" /> : <CopyIcon className="h-3.5 w-3.5" />}
           Link
-        </button>
+        </CopyButton>
       </div>
 
       <p className="mt-1 text-xs leading-5 text-muted">
@@ -88,18 +77,14 @@ export function InvitePanel({ game, onJoin, joining, embedded = false }: Readonl
                   <div className="text-xs font-semibold uppercase tracking-wider text-muted">
                     {capitalize(seat)} seat
                   </div>
-                  <button
-                    type="button"
+                  <CopyButton
+                    copied={copiedKey === key}
+                    onClick={() => void copy(prompt, key)}
                     className="btn btn-ghost px-2 py-1 text-xs"
-                    onClick={() => void copy(key, prompt)}
+                    iconClassName="h-3.5 w-3.5"
                   >
-                    {copied === key ? (
-                      <CheckIcon className="h-3.5 w-3.5" />
-                    ) : (
-                      <CopyIcon className="h-3.5 w-3.5" />
-                    )}
                     Agent prompt
-                  </button>
+                  </CopyButton>
                 </div>
                 <p className="mt-1 line-clamp-3 text-[11px] leading-4 text-muted">{prompt}</p>
                 <button

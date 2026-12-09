@@ -5,6 +5,7 @@ import type { PuzzleMove, PuzzleRating, PuzzleStatus, PuzzleView } from '../../.
 import { isRecord } from '../../../src/shared/guards';
 import { api } from '../lib/api';
 import type { StoredAccount } from '../lib/account';
+import { errorMessage } from '../lib/errors';
 import { useFitSquare } from '../lib/useFitSquare';
 import { Board } from './Board';
 
@@ -77,10 +78,6 @@ function moveToUci(move: Readonly<MoveInput>): string {
 
 function toMoveRecord(move: Readonly<PuzzleMove> | null, color: 'white' | 'black'): MoveRecord | null {
   return move ? { san: '', from: move.from, to: move.to, color } : null;
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 function formatBytes(bytes: number): string {

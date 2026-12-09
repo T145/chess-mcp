@@ -2,6 +2,7 @@ import { useState, type SubmitEvent } from 'react';
 
 import { api } from '../lib/api';
 import { clearAccount, saveAccount, type StoredAccount } from '../lib/account';
+import { errorMessage } from '../lib/errors';
 import { Dialog } from './Dialog';
 import { ProfileAvatar } from './ProfileAvatar';
 
@@ -59,7 +60,7 @@ export function AccountDialog({ open, onClose, account, onChange }: AccountDialo
       }
       onClose();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      setError(errorMessage(cause));
     } finally {
       setBusy(false);
     }
@@ -82,7 +83,7 @@ export function AccountDialog({ open, onClose, account, onChange }: AccountDialo
       onChange(next);
       setNotice('Profile saved.');
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      setError(errorMessage(cause));
     } finally {
       setBusy(false);
     }
@@ -128,7 +129,7 @@ export function AccountDialog({ open, onClose, account, onChange }: AccountDialo
       onChange(null);
       onClose();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      setError(errorMessage(cause));
     } finally {
       setBusy(false);
     }

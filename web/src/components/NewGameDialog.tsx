@@ -10,6 +10,7 @@ import {
 import type { CreateGameColor, TimeControlCategory } from '../../../src/shared/protocol';
 import { TIME_CONTROL_CATEGORIES, TIME_CONTROL_PRESETS } from '../../../src/shared/timeControl';
 import { api } from '../lib/api';
+import { errorMessage } from '../lib/errors';
 import { mergeGame } from '../lib/live';
 import { getPlayerName, saveIdentity, setPlayerName } from '../lib/player';
 import type { StoredAccount } from '../lib/account';
@@ -201,7 +202,7 @@ export function NewGameDialog({
       onClose();
       navigate(`/game/${created.game.id}`);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      setError(errorMessage(cause));
     } finally {
       setBusy(false);
     }

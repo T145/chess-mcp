@@ -26,11 +26,18 @@ import {
 } from '../lib/coursePlay';
 import { getLearnerId } from '../lib/learner';
 import { mergeCourse, mergeCourseProgress, removeCourse, useLive } from '../lib/live';
-import { Link, navigate } from '../lib/router';
+import { navigate } from '../lib/router';
+import { useAsyncAction } from '../lib/useAsyncAction';
+import { useBoardOrientation } from '../lib/useBoardOrientation';
+import { useCopyToClipboard } from '../lib/useCopyToClipboard';
 import { Board } from './Board';
+import { CopyButton } from './CopyButton';
+import { DeleteButton } from './DeleteButton';
 import { HistoryTab } from './course/HistoryTab';
 import { QuizCard, type QuizResult } from './course/QuizCard';
-import { CheckIcon, CopyIcon, SkipBackIcon, SkipForwardIcon, TrashIcon } from './Icons';
+import { CheckIcon, SkipBackIcon, SkipForwardIcon } from './Icons';
+import { PanelTabs } from './PanelTabs';
+import { ErrorBanner, NotFoundState, ViewSkeleton } from './ViewState';
 
 const COACH_DELAY_MS = 550;
 
@@ -63,37 +70,19 @@ function feedbackClass(kind: Feedback['kind']): string {
   return 'border-line bg-panel-2 text-muted';
 }
 
-function tabClass(active: boolean): string {
-  return `relative shrink-0 px-4 py-2.5 text-sm font-semibold transition-colors ${
-    active
-      ? 'text-ink after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:bg-accent'
-      : 'text-muted hover:text-ink'
-  }`;
-}
-
 export function CourseView({ courseId }: Readonly<{ courseId: string }>) {
   const { courses, coursesLoaded } = useLive();
   const course = courses[courseId];
 
   if (!course) {
-    if (!coursesLoaded) {
-      return (
-        <div className="mx-auto max-w-5xl px-4 py-16">
-          <div className="h-8 w-52 animate-pulse rounded-lg bg-panel" />
-          <div className="mt-6 aspect-square w-full max-w-2xl animate-pulse rounded-2xl bg-panel" />
-        </div>
-      );
-    }
+    if (!coursesLoaded) return <ViewSkeleton />;
     return (
-      <div className="mx-auto max-w-xl px-4 py-20 text-center">
-        <h1 className="text-2xl font-semibold">Course not found</h1>
-        <p className="mt-2 text-sm text-muted">
-          It may have been deleted, or course authoring is disabled on this server.
-        </p>
-        <Link to="/classroom" className="btn btn-primary mt-6">
-          Back to classroom
-        </Link>
-      </div>
+      <NotFoundState
+        title="Course not found"
+        description="It may have been deleted, or course authoring is disabled on this server."
+        to="/classroom"
+        action="Back to classroom"
+      />
     );
   }
 
@@ -126,11 +115,11 @@ function CourseSession({ course }: Readonly<{ course: Course }>) {
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [quizResults, setQuizResults] = useState<Record<string, QuizResult>>({});
   const [hint, setHint] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [epoch, setEpoch] = useState(0);
-  const [copied, setCopied] = useState(false);
-  const [orientation, setOrientation] = useState<'white' | 'black'>(
+  const { busy, error, run } = useAsyncAction();
+  const { copiedKey, copy } = useCopyToClipboard();
+  const copied = copiedKey !== null;
+  const { orientation, setOrientation, flip } = useBoardOrientation(
     course.lessons[initialLessonIndex]?.side ?? course.side
   );
   const [trackedLessonId, setTrackedLessonId] = useState<string | null>(
@@ -184,6 +173,12 @@ function CourseSession({ course }: Readonly<{ course: Course }>) {
     const fen = fens[ply];
     return san && fen ? sanArrow(fen, san) : null;
   }, [currentStep, fens, hint, ply]);
+
+  /** Clear the current prompt's feedback and hint. */
+  const clearPrompt = useCallback((): void => {
+    setFeedback(null);
+    setHint(false);
+  }, []);
 
   const canMove =
     !busy &&
@@ -261,47 +256,38 @@ function CourseSession({ course }: Readonly<{ course: Course }>) {
   const submitStep = useCallback(
     async (step: Readonly<LessonStep>, move: Readonly<CourseMoveInput>): Promise<void> => {
       if (!lesson) return;
-      setBusy(true);
-      setError(null);
-      setFeedback(null);
-      setHint(false);
-      try {
-        const result = await api.attemptStep(course.id, lesson.id, {
+      clearPrompt();
+      const result = await run(() =>
+        api.attemptStep(course.id, lesson.id, {
           learnerId,
           ply: step.ply,
           move
+        })
+      );
+      if (!result) return;
+      mergeCourseProgress(result.progress);
+      if (result.accepted) {
+        setPly(step.ply);
+        setFeedback({
+          kind: 'ok',
+          title: `Correct: ${result.playedSan}`,
+          ...(result.explanation ? { detail: result.explanation } : {})
         });
-        mergeCourseProgress(result.progress);
-        if (result.accepted) {
-          setPly(step.ply);
-          setFeedback({
-            kind: 'ok',
-            title: `Correct: ${result.playedSan}`,
-            ...(result.explanation ? { detail: result.explanation } : {})
-          });
-        } else {
-          setEpoch((value) => value + 1);
-          setFeedback({
-            kind: 'bad',
-            title: 'Not the move here.',
-            detail: result.hint ?? 'Try again, or use Hint.'
-          });
-        }
-      } catch (cause) {
-        setError(cause instanceof Error ? cause.message : String(cause));
-      } finally {
-        setBusy(false);
+      } else {
+        setEpoch((value) => value + 1);
+        setFeedback({
+          kind: 'bad',
+          title: 'Not the move here.',
+          detail: result.hint ?? 'Try again, or use Hint.'
+        });
       }
     },
-    [course.id, learnerId, lesson]
+    [clearPrompt, course.id, learnerId, lesson, run]
   );
 
   const submitQuiz = useCallback(
     async (quiz: Readonly<QuizItem>, answer: Readonly<CourseMoveInput>, chosen: string | null): Promise<void> => {
-      setBusy(true);
-      setError(null);
-      setFeedback(null);
-      setHint(false);
+      clearPrompt();
       // Show the played move on the board immediately, and do not let an old
       // result (or a historical green card) linger over the new attempt.
       const applied = quiz.kind === 'move' ? appliedMove(quiz.fen, answer) : null;
@@ -309,31 +295,28 @@ function CourseSession({ course }: Readonly<{ course: Course }>) {
         setQuizPlay({ quizId: quiz.id, fen: applied.fen, lastMove: applied.lastMove });
       }
       setQuizResults((current) => clearQuizResult(current, quiz.id));
-      try {
-        const result = await api.answerQuiz(course.id, quiz.id, { learnerId, answer });
-        mergeCourseProgress(result.progress);
-        setQuizResults((current) => ({
-          ...current,
-          [quiz.id]: {
-            id: quiz.id,
-            correct: result.correct,
-            correctAnswer: result.correctAnswer,
-            chosen,
-            ...(applied ? { playedSan: applied.lastMove.san } : {}),
-            ...(result.explanation ? { explanation: result.explanation } : {}),
-            ...(result.feedback ? { feedback: result.feedback } : {})
-          }
-        }));
-      } catch (cause) {
+      const result = await run(() => api.answerQuiz(course.id, quiz.id, { learnerId, answer }));
+      if (!result) {
         // The move was not graded: return the board to the question position so
         // the learner can try again.
         if (applied) setQuizPlay(null);
-        setError(cause instanceof Error ? cause.message : String(cause));
-      } finally {
-        setBusy(false);
+        return;
       }
+      mergeCourseProgress(result.progress);
+      setQuizResults((current) => ({
+        ...current,
+        [quiz.id]: {
+          id: quiz.id,
+          correct: result.correct,
+          correctAnswer: result.correctAnswer,
+          chosen,
+          ...(applied ? { playedSan: applied.lastMove.san } : {}),
+          ...(result.explanation ? { explanation: result.explanation } : {}),
+          ...(result.feedback ? { feedback: result.feedback } : {})
+        }
+      }));
     },
-    [course.id, learnerId]
+    [clearPrompt, course.id, learnerId, run]
   );
 
   const handleMove = useCallback(
@@ -359,50 +342,26 @@ function CourseSession({ course }: Readonly<{ course: Course }>) {
   }, []);
 
   const copyPrompt = useCallback((): void => {
-    if (!authorPrompt) return;
-    void navigator.clipboard
-      .writeText(authorPrompt)
-      .then(() => {
-        setCopied(true);
-        window.setTimeout(() =>{  setCopied(false); }, 1_600);
-        return true;
-      })
-      .catch(() =>{  setCopied(false); });
-  }, [authorPrompt]);
+    void copy(authorPrompt);
+  }, [authorPrompt, copy]);
 
   const publish = useCallback((): void => {
     if (!token) return;
-    setBusy(true);
-    setError(null);
-    void api
-      .publishCourse(course.id, token)
-      .then(({ course: published }) => {
-        mergeCourse(published);
-        return true;
-      })
-      .catch((cause: unknown) => {
-        setError(cause instanceof Error ? cause.message : String(cause));
-      })
-      .finally(() =>{  setBusy(false); });
-  }, [course.id, token]);
+    void run(async () => {
+      const { course: published } = await api.publishCourse(course.id, token);
+      mergeCourse(published);
+    });
+  }, [course.id, run, token]);
 
   const remove = useCallback((): void => {
     if (!window.confirm('Delete this course for everyone?')) return;
-    setBusy(true);
-    setError(null);
-    void api
-      .deleteCourse(course.id)
-      .then(() => {
-        removeCourse(course.id);
-        clearResume(course.id);
-        navigate('/classroom');
-        return true;
-      })
-      .catch((cause: unknown) => {
-        setError(cause instanceof Error ? cause.message : String(cause));
-        setBusy(false);
-      });
-  }, [course.id]);
+    void run(async () => {
+      await api.deleteCourse(course.id);
+      removeCourse(course.id);
+      clearResume(course.id);
+      navigate('/classroom');
+    });
+  }, [course.id, run]);
 
   const selectLesson = useCallback((index: number): void => {
     setLessonIndex(index);
@@ -412,29 +371,29 @@ function CourseSession({ course }: Readonly<{ course: Course }>) {
   const switchTab = useCallback(
     (next: 'lessons' | 'history'): void => {
       setTab(next);
-      setFeedback(null);
-      setHint(false);
+      clearPrompt();
       setOrientation(lesson?.side ?? course.side);
       if (next !== 'lessons') {
         setActiveQuizId(null);
         setQuizPlay(null);
       }
     },
-    [course.side, lesson]
+    [clearPrompt, course.side, lesson, setOrientation]
   );
 
   const promptCard = authorPrompt ? (
     <div className="rounded-lg border border-line bg-panel-2 p-3">
       <div className="flex items-center gap-2">
         <p className="text-xs font-bold uppercase tracking-wider">Author prompt</p>
-        <button
-          type="button"
-          className="btn btn-ghost ml-auto px-2 py-1 text-xs"
+        <CopyButton
+          copied={copied}
           onClick={copyPrompt}
+          className="btn btn-ghost ml-auto px-2 py-1 text-xs"
+          iconClassName="h-3.5 w-3.5"
+          copiedLabel="Copied"
         >
-          {copied ? <CheckIcon className="h-3.5 w-3.5" /> : <CopyIcon className="h-3.5 w-3.5" />}
-          {copied ? 'Copied' : 'Copy'}
-        </button>
+          Copy
+        </CopyButton>
       </div>
       <pre className="mt-1.5 max-h-40 overflow-auto whitespace-pre-wrap font-mono text-xs leading-5 text-muted">
         {authorPrompt}
@@ -470,8 +429,7 @@ function CourseSession({ course }: Readonly<{ course: Course }>) {
           setActiveQuizId(quiz.id);
           setQuizPlay(null);
           setQuizResults((current) => clearQuizResult(current, quiz.id));
-          setFeedback(null);
-          setHint(false);
+          clearPrompt();
         }}
         onRetry={() => {
           setQuizPlay(null);
@@ -495,33 +453,18 @@ function CourseSession({ course }: Readonly<{ course: Course }>) {
               <button
                 type="button"
                 className="btn btn-ghost px-2.5 py-1.5 text-sm"
-                onClick={() =>{ 
-                  setOrientation((current) => (current === 'white' ? 'black' : 'white')); }
-                }
+                onClick={flip}
                 title="Flip board"
               >
                 Flip
               </button>
-              <button
-                type="button"
-                className="btn btn-ghost px-2 py-1 text-xs text-muted hover:text-red-300"
-                onClick={remove}
-                disabled={busy}
-                title="Delete course"
-                aria-label="Delete course"
-              >
-                <TrashIcon className="h-3.5 w-3.5" />
-              </button>
+              <DeleteButton label="course" onClick={remove} disabled={busy} />
             </div>
           </div>
 
           <hr className="mt-3 border-line" />
 
-          {error && (
-            <div className="mt-3 rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-sm text-red-200">
-              {error}
-            </div>
-          )}
+          <ErrorBanner message={error} className="mt-3 px-3 py-2 text-sm" />
 
           {course.status === 'draft' && (
             <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-100/90">
@@ -532,18 +475,15 @@ function CourseSession({ course }: Readonly<{ course: Course }>) {
                   : 'Ask the authoring agent to publish when the lessons are ready.'}
               </span>
               {authorPrompt && (
-                <button
-                  type="button"
-                  className="btn btn-secondary ml-auto px-2.5 py-1 text-xs"
+                <CopyButton
+                  copied={copied}
                   onClick={copyPrompt}
+                  className="btn btn-secondary ml-auto px-2.5 py-1 text-xs"
+                  iconClassName="h-3.5 w-3.5"
+                  copiedLabel="Prompt copied"
                 >
-                  {copied ? (
-                    <CheckIcon className="h-3.5 w-3.5" />
-                  ) : (
-                    <CopyIcon className="h-3.5 w-3.5" />
-                  )}
-                  {copied ? 'Prompt copied' : 'Copy agent prompt'}
-                </button>
+                  Copy agent prompt
+                </CopyButton>
               )}
               {token && (
                 <button
@@ -581,24 +521,15 @@ function CourseSession({ course }: Readonly<{ course: Course }>) {
 
         <aside className="order-3 flex min-h-0 flex-col gap-3 lg:col-start-2 lg:row-start-2">
           <div className="panel flex flex-col overflow-hidden lg:max-h-[calc(100dvh-11rem)]">
-            <div className="flex shrink-0 items-stretch border-b border-line">
-              <button
-                type="button"
-                aria-pressed={tab === 'lessons'}
-                className={tabClass(tab === 'lessons')}
-                onClick={() =>{  switchTab('lessons'); }}
-              >
-                Lessons
-              </button>
-              <button
-                type="button"
-                aria-pressed={tab === 'history'}
-                className={tabClass(tab === 'history')}
-                onClick={() =>{  switchTab('history'); }}
-              >
-                History
-              </button>
-            </div>
+            <PanelTabs
+              active={tab}
+              onSelect={switchTab}
+              size="sm"
+              tabs={[
+                { id: 'lessons', label: 'Lessons' },
+                { id: 'history', label: 'History' }
+              ]}
+            />
 
             <div className="flex shrink-0 items-center gap-2 border-b border-line px-3.5 py-2.5">
               <div className="min-w-0">
@@ -713,8 +644,7 @@ function CourseSession({ course }: Readonly<{ course: Course }>) {
                                   setPly(Math.max(0, step.ply - 1));
                                   setActiveQuizId(null);
                                   setQuizPlay(null);
-                                  setFeedback(null);
-                                  setHint(false);
+                                  clearPrompt();
                                 }}
                               >
                                 <span

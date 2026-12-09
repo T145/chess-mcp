@@ -3,6 +3,7 @@ import { useState } from 'react';
 import type { Color, PublicGame } from '../../../src/shared/protocol';
 import { api } from '../lib/api';
 import { BRAND_MARK } from '../lib/brand';
+import { errorMessage } from '../lib/errors';
 import { mergeGame, useLive } from '../lib/live';
 import {
   getIdentity,
@@ -156,7 +157,7 @@ export function Lobby({ onNewGame }: Readonly<{ onNewGame: () => void }>) {
       mergeGame(result.game);
       navigate(`/game/${game.id}`);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      setError(errorMessage(cause));
     } finally {
       setPending(null);
     }
@@ -170,7 +171,7 @@ export function Lobby({ onNewGame }: Readonly<{ onNewGame: () => void }>) {
       saveIdentity(game.id, { seat: result.seat, token: identity.token });
       mergeGame(result.game);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      setError(errorMessage(cause));
     } finally {
       setPending(null);
     }

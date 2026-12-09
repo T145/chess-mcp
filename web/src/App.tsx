@@ -19,6 +19,7 @@ import {
   type StoredAccount
 } from './lib/account';
 import { startLive, useLive } from './lib/live';
+import { syncBoardWithAccount } from './lib/boardThemes';
 import { syncThemeWithAccount } from './lib/pieceThemes';
 import { Link, usePathname } from './lib/router';
 
@@ -54,8 +55,9 @@ export function App() {
         if (!active) return;
         if (profile) {
           setAccount(saveAccount(profile));
-          // Restore the piece set this account last chose.
+          // Restore the board and piece set this account last chose.
           void syncThemeWithAccount();
+          void syncBoardWithAccount();
         } else {
           clearAccount();
           setAccount(null);
@@ -196,8 +198,11 @@ export function App() {
           account={account}
           onChange={(next) => {
             setAccount(next);
-            // A fresh sign-in should pick up that account's saved piece set.
-            if (next) void syncThemeWithAccount();
+            // A fresh sign-in should pick up that account's saved appearance.
+            if (next) {
+              void syncThemeWithAccount();
+              void syncBoardWithAccount();
+            }
           }}
           onClose={() =>{  setAccountOpen(false); }}
         />

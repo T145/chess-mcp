@@ -1,0 +1,247 @@
+import { existsSync } from 'node:fs';
+import { mkdir, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+
+import {
+  BOARD_BACKGROUNDS,
+  BOARD_THEMES,
+  type BoardBackgroundEntry,
+  type BoardCatalogResponse,
+  type BoardThemeEntry
+} from '../shared/boards.js';
+import { isPngFile } from '../shared/assets.js';
+import type { FetchLike } from '../shared/fetch.js';
+import type { ThemeAssetStatus } from '../shared/themes.js';
+
+const BOARD_TEXTURE_BASE = 'https://images.chesscomfiles.com/chess-themes/boards';
+const BACKGROUND_BASE = 'https://assets-themes.chess.com/image';
+/**
+ * Board textures follow the piece renders: 300 px is the largest Chess.com
+ * publishes and 150 px is the board library's own default, so walk largest-first.
+ */
+const BOARD_SIZES = [300, 150] as const;
+const USER_AGENT = 'Mozilla/5.0 (compatible; chess-mcp/0.1; board-assets)';
+const ATTEMPTS = 3;
+const TIMEOUT_MS = 30_000;
+const TEXTURE_COUNT = BOARD_THEMES.filter((theme) => theme.texture !== null).length;
+const ASSET_COUNT = TEXTURE_COUNT + BOARD_BACKGROUNDS.length;
+
+export interface BoardAssetServiceOptions {
+  dataDir: string;
+  /** False when the user disabled automatic downloads. */
+  enabled?: boolean;
+  readonly fetchImpl?: FetchLike;
+  log?: (message: string) => void;
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+}
+
+function extensionOf(background: Readonly<{ file: string }>): 'png' | 'jpg' {
+  return background.file.endsWith('.jpg') ? 'jpg' : 'png';
+}
+
+/**
+ * Owns the board textures and drop backdrops. Textures live in
+ * `<data-dir>/boards/<theme-id>.png` and backdrops in
+ * `<data-dir>/backgrounds/<background-id>.<ext>`, served by the HTTP app at
+ * `/board-assets/<theme-id>.png` and `/background-assets/<background-id>`.
+ *
+ * Square colours are catalog data rather than an asset, so every board is
+ * playable on a cold cache; only the texture and the backdrop need downloading.
+ */
+export class BoardAssetService {
+  readonly root: string;
+  readonly backgroundsRoot: string;
+  private readonly enabled: boolean;
+  private readonly fetchImpl: FetchLike;
+  private readonly log: (message: string) => void;
+  private readonly complete = new Set<string>();
+  private status: ThemeAssetStatus;
+  private inFlight: Promise<void> | null = null;
+
+  constructor(options: Readonly<BoardAssetServiceOptions>) {
+    const base = path.resolve(options.dataDir);
+    this.root = path.join(base, 'boards');
+    this.backgroundsRoot = path.join(base, 'backgrounds');
+    this.enabled = options.enabled ?? true;
+    this.fetchImpl = options.fetchImpl ?? fetch;
+    this.log = options.log ?? (() => {});
+    this.status = {
+      phase: this.enabled ? 'idle' : 'disabled',
+      ready: 0,
+      total: ASSET_COUNT,
+      error: null
+    };
+  }
+
+  statusInfo(): ThemeAssetStatus {
+    return { ...this.status };
+  }
+
+  /** Download any missing texture or backdrop. Safe to call repeatedly. */
+  ensureAll(): Promise<void> {
+    if (!this.enabled) return Promise.resolve();
+    if (this.inFlight) return this.inFlight;
+
+    this.inFlight = this.downloadAll().finally(() => {
+      this.inFlight = null;
+    });
+    return this.inFlight;
+  }
+
+  catalog(): BoardCatalogResponse {
+    const themes: BoardThemeEntry[] = BOARD_THEMES.map((theme) => ({
+      ...theme,
+      textureUrl: this.textureFile(theme.id) ? `/board-assets/${theme.id}.png` : null
+    }));
+    const backgrounds: BoardBackgroundEntry[] = BOARD_BACKGROUNDS.map((background) => ({
+      ...background,
+      url: `/background-assets/${background.id}`
+    })).filter((background) => this.backgroundFile(background.id) !== null);
+
+    return { themes, backgrounds, status: this.statusInfo() };
+  }
+
+  /** Absolute path for a ready board texture, or null. */
+  textureFile(themeId: string): string | null {
+    const theme = BOARD_THEMES.find((candidate) => candidate.id === themeId);
+    if (!theme || theme.texture === null) return null;
+    const file = path.join(this.root, `${theme.id}.png`);
+    return existsSync(file) && isPngFile(file) ? file : null;
+  }
+
+  /** Absolute path for a ready backdrop, or null. */
+  backgroundFile(backgroundId: string): string | null {
+    const background = BOARD_BACKGROUNDS.find((candidate) => candidate.id === backgroundId);
+    if (!background) return null;
+    const file = path.join(this.backgroundsRoot, `${background.id}.${extensionOf(background)}`);
+    if (!existsSync(file)) return null;
+    // A backdrop can be a JPEG photograph, so only PNGs get the byte check.
+    return extensionOf(background) === 'png' && !isPngFile(file) ? null : file;
+  }
+
+  private async downloadAll(): Promise<void> {
+    this.status = { ...this.status, phase: 'downloading', error: null };
+    this.log(`Boards: checking ${TEXTURE_COUNT} textures and ${BOARD_BACKGROUNDS.length} backdrops`);
+    await mkdir(this.root, { recursive: true });
+    await mkdir(this.backgroundsRoot, { recursive: true });
+
+    let failures = 0;
+    failures += await this.processTextures(0);
+    failures += await this.processBackdrops(0);
+
+    const ready = this.readyCount();
+    this.status = {
+      phase: ready > 0 ? 'ready' : 'failed',
+      ready,
+      total: ASSET_COUNT,
+      error: failures > 0 ? `${failures} board asset(s) could not be downloaded` : null
+    };
+    this.log(`Boards: ${ready}/${ASSET_COUNT} assets ready`);
+  }
+
+  /**
+   * Fetch one texture at a time, tallying failures so a single dead slug cannot
+   * sink the rest. Recursive rather than a loop, which keeps the passes
+   * sequential without an `await` inside a loop.
+   */
+  private async processTextures(index: number): Promise<number> {
+    const theme = BOARD_THEMES[index];
+    if (!theme) return 0;
+    let failures = 0;
+    if (theme.texture !== null) {
+      try {
+        await this.downloadTexture(theme.id, theme.texture);
+      } catch (error) {
+        failures += 1;
+        this.log(`Board ${theme.id} failed: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+    return failures + (await this.processTextures(index + 1));
+  }
+
+  private async processBackdrops(index: number): Promise<number> {
+    const background = BOARD_BACKGROUNDS[index];
+    if (!background) return 0;
+    let failures = 0;
+    if (!this.backgroundFile(background.id)) {
+      try {
+        await this.downloadBackground(background.id, background.file);
+      } catch (error) {
+        failures += 1;
+        const message = error instanceof Error ? error.message : String(error);
+        this.log(`Background ${background.id} failed: ${message}`);
+      }
+    }
+    return failures + (await this.processBackdrops(index + 1));
+  }
+
+  private readyCount(): number {
+    const textures = BOARD_THEMES.filter((theme) => this.textureFile(theme.id) !== null).length;
+    const backdrops = BOARD_BACKGROUNDS.filter(
+      (background) => this.backgroundFile(background.id) !== null
+    ).length;
+    return textures + backdrops;
+  }
+
+  private async downloadTexture(themeId: string, slug: string): Promise<void> {
+    const target = path.join(this.root, `${themeId}.png`);
+    if (isPngFile(target)) return;
+    await writeFile(target, await this.fetchTexture(slug));
+  }
+
+  private async downloadBackground(backgroundId: string, file: string): Promise<void> {
+    const slug = backgroundId.replace(/^bg-/u, '');
+    const target = path.join(this.backgroundsRoot, `${backgroundId}.${extensionOf({ file })}`);
+    await writeFile(target, await this.fetchFile(`${BACKGROUND_BASE}/${slug}/${file}`, 'bytes'));
+    this.complete.add(backgroundId);
+  }
+
+  /** Try the known Chess.com texture sizes largest-first. */
+  private async fetchTexture(slug: string, index = 0, lastError: unknown = null): Promise<Buffer> {
+    const size = BOARD_SIZES[index];
+    if (size === undefined) {
+      throw new Error(`no Chess.com texture for ${slug}`, {
+        cause: lastError instanceof Error ? lastError : undefined
+      });
+    }
+    const maxAttempts = index === BOARD_SIZES.length - 1 ? ATTEMPTS : 1;
+    try {
+      return await this.fetchFile(`${BOARD_TEXTURE_BASE}/${slug}/${size}.png`, 'png', 1, maxAttempts);
+    } catch (error) {
+      return this.fetchTexture(slug, index + 1, error);
+    }
+  }
+
+  private async fetchFile(
+    url: string,
+    kind: 'png' | 'bytes',
+    attempt = 1,
+    maxAttempts = ATTEMPTS
+  ): Promise<Buffer> {
+    try {
+      const response = await this.fetchImpl(url, {
+        headers: { 'user-agent': USER_AGENT },
+        signal: AbortSignal.timeout(TIMEOUT_MS)
+      });
+      if (!response.ok) throw new Error(`HTTP ${response.status} for ${url}`);
+      const bytes = Buffer.from(await response.arrayBuffer());
+      if (kind === 'png' && !(bytes.length > 8 && bytes[0] === 0x89 && bytes[1] === 0x50)) {
+        throw new Error(`expected a PNG at ${url}`);
+      }
+      return bytes;
+    } catch (error) {
+      if (attempt >= maxAttempts) {
+        throw new Error(error instanceof Error ? error.message : String(error), { cause: error });
+      }
+      await sleep(300 * attempt);
+      return this.fetchFile(url, kind, attempt + 1, maxAttempts);
+    }
+  }
+}
+
+export type BoardRoutes = Pick<BoardAssetService, 'catalog' | 'textureFile' | 'backgroundFile'>;

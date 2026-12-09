@@ -21,6 +21,7 @@ import { findBotPreset } from './shared/bots.js';
 import { serveStdioMcp } from './stdio.js';
 import { resolveDataDir } from './storage.js';
 import { GameStore } from './store.js';
+import { BoardAssetService } from './boards/service.js';
 import { ThemeAssetService } from './themes/service.js';
 
 interface CliOptions {
@@ -52,7 +53,7 @@ function usage(): string {
     '  --data-dir <dir> Directory for saved games, courses, and assets (env: CHESS_MCP_DATA_DIR)',
     '  --engine <path>  Use a local Stockfish binary (env: CHESS_MCP_ENGINE)',
     '  --engine-depth <n>  Analysis depth per position (default: 14)',
-    '  --no-engine-download  Never download Stockfish, bots, piece themes, opening data, or puzzles automatically',
+    '  --no-engine-download  Never download Stockfish, bots, piece/board themes, opening data, or puzzles automatically',
     '  --no-bot-download    Never download bot engines or networks automatically',
     '  --no-bots        Do not seat bots or answer their moves',
     '  --stdio          Also serve the game MCP tools on stdin/stdout (logs move to stderr)',
@@ -71,9 +72,9 @@ function usage(): string {
     'With --stdio the same process also speaks MCP on stdin/stdout, so a client',
     'can launch the app and its MCP server with one command.',
     '',
-    'When downloads are enabled, Stockfish, the local-only piece themes, the',
-    'Lichess opening names, and the Lichess puzzle export are fetched into the',
-    'data directory. Use --no-engine-download to disable all of them.'
+    'When downloads are enabled, Stockfish, the local-only piece themes and board',
+    'art, the Lichess opening names, and the Lichess puzzle export are fetched into',
+    'the data directory. Use --no-engine-download to disable all of them.'
   ].join('\n');
 }
 
@@ -191,6 +192,12 @@ async function main(): Promise<void> {
     log
   });
   if (options.engineDownload) void themes.ensureAll();
+  const boards = new BoardAssetService({
+    dataDir: options.dataDir,
+    enabled: options.engineDownload,
+    log
+  });
+  if (options.engineDownload) void boards.ensureAll();
   const openings = new OpeningService({
     dataDir: options.dataDir,
     enabled: options.engineDownload,
@@ -208,7 +215,9 @@ async function main(): Promise<void> {
     explicitPath: options.enginePath,
     autoInstall: options.engineDownload,
     depth: options.engineDepth,
-    onInstallStart: () => themes.ensureAll(),
+    onInstallStart: async () => {
+      await Promise.all([themes.ensureAll(), boards.ensureAll()]);
+    },
     log
   });
   const review = new ReviewService({
@@ -246,6 +255,7 @@ async function main(): Promise<void> {
   const { app, mcpHandler, courseMcpHandler } = createApp(store, {
     review,
     themes,
+    boards,
     openings,
     puzzles,
     courses,

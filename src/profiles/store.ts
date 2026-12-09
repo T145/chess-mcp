@@ -35,6 +35,19 @@ const USERNAME_PATTERN = /^[a-z0-9][a-z0-9_.-]{2,23}$/u;
 const PASSWORD_MIN = 8;
 const PASSWORD_MAX = 200;
 
+/** The display preferences an account can save, all optional. */
+interface StoredPreferenceValues {
+  readonly themeId: string | null;
+  readonly boardThemeId: string | null;
+  readonly boardBackgroundId: string | null;
+}
+
+const EMPTY_PREFERENCES: StoredPreferenceValues = {
+  themeId: null,
+  boardThemeId: null,
+  boardBackgroundId: null
+};
+
 interface SessionRecord {
   readonly profileId: string;
   readonly createdAt: number;
@@ -79,7 +92,7 @@ function copyProfile(profile: Readonly<PublicProfile>): PublicProfile {
 export class ProfileStore {
   private readonly profiles = new Map<string, StoredProfile>();
   private readonly sessions = new Map<string, SessionRecord>();
-  private readonly themes = new Map<string, string>();
+  private readonly preferences = new Map<string, StoredPreferenceValues>();
   readonly storage: ProfileStorage | null;
 
   constructor(options: Readonly<ProfileStoreOptions> = {}) {
@@ -189,21 +202,50 @@ export class ProfileStore {
     return this.update(id, { name });
   }
 
-  /** The piece-set theme saved for an account, or null when it has none. */
+  /**
+   * The piece-set theme saved for an account, or null when it has none.
+   */
   theme(id: string): string | null {
-    return this.themes.get(this.entry(id).profile.id) ?? null;
+    return this.savedPreference(this.entry(id).profile.id).themeId;
   }
 
   /** Save an account's piece-set theme; null clears the saved choice. */
   setTheme(id: string, themeId: string | null): string | null {
-    const profileId = this.entry(id).profile.id;
-    if (themeId === null) {
-      this.themes.delete(profileId);
-    } else {
-      this.themes.set(profileId, themeId);
-    }
-    this.storage?.saveTheme(profileId, themeId);
+    this.savePreference(this.entry(id).profile.id, { themeId });
     return themeId;
+  }
+
+  /** The board theme saved for an account, or null when it has none. */
+  boardTheme(id: string): string | null {
+    return this.savedPreference(this.entry(id).profile.id).boardThemeId;
+  }
+
+  /** Save an account's board theme; null clears the saved choice. */
+  setBoardTheme(id: string, boardThemeId: string | null): string | null {
+    this.savePreference(this.entry(id).profile.id, { boardThemeId });
+    return boardThemeId;
+  }
+
+  /** The backdrop saved for an account, or null when it has none. */
+  background(id: string): string | null {
+    return this.savedPreference(this.entry(id).profile.id).boardBackgroundId;
+  }
+
+  /** Save an account's backdrop; null clears the saved choice. */
+  setBackground(id: string, boardBackgroundId: string | null): string | null {
+    this.savePreference(this.entry(id).profile.id, { boardBackgroundId });
+    return boardBackgroundId;
+  }
+
+  private savedPreference(profileId: string): StoredPreferenceValues {
+    return this.preferences.get(profileId) ?? EMPTY_PREFERENCES;
+  }
+
+  /** Merge one preference into the account's row and persist the whole row. */
+  private savePreference(profileId: string, patch: Partial<StoredPreferenceValues>): void {
+    const next = { ...this.savedPreference(profileId), ...patch };
+    this.preferences.set(profileId, next);
+    this.storage?.savePreferences({ profileId, ...next });
   }
 
   /** Resolve a session token to its account; this is GameStore's token hook. */
@@ -284,9 +326,16 @@ export class ProfileStore {
     }
 
     for (const saved of this.storage.loadPreferences()) {
-      if (saved.themeId === null) continue;
       if (!this.profiles.has(saved.profileId)) continue;
-      this.themes.set(saved.profileId, saved.themeId);
+      const values: StoredPreferenceValues = {
+        themeId: saved.themeId,
+        boardThemeId: saved.boardThemeId,
+        boardBackgroundId: saved.boardBackgroundId
+      };
+      if (values.themeId === null && values.boardThemeId === null && values.boardBackgroundId === null) {
+        continue;
+      }
+      this.preferences.set(saved.profileId, values);
     }
 
     this.evictIfNeeded();
@@ -302,7 +351,7 @@ export class ProfileStore {
 
     const id = victim.profile.id;
     this.profiles.delete(id);
-    this.themes.delete(id);
+    this.preferences.delete(id);
     this.storage?.remove(id);
     for (const [key, record] of this.sessions) {
       if (record.profileId === id) this.sessions.delete(key);
@@ -321,6 +370,10 @@ export type ProfileRoutes = Pick<
   | 'rename'
   | 'theme'
   | 'setTheme'
+  | 'boardTheme'
+  | 'setBoardTheme'
+  | 'background'
+  | 'setBackground'
   | 'profileForToken'
 >;
 

@@ -9,6 +9,7 @@ import { createApp } from '../src/server/app.js';
 import type { AppOptions, OpeningsRoutes } from '../src/server/app.js';
 import { attachWebSocket, closeWebSocketServer } from '../src/server/ws.js';
 import { ProfileStore } from '../src/profiles/store.js';
+import { DEFAULT_BOARD_THEME_ID } from '../src/shared/boards.js';
 import type {
   CreateGameResponse,
   JoinGameResponse,
@@ -216,7 +217,11 @@ describe('HTTP API and WebSocket', () => {
         headers: { Cookie: cookie }
       });
       expect(initial.status).toBe(200);
-      expect(await initial.json()).toEqual({ themeId: null });
+      expect(await initial.json()).toEqual({
+        themeId: null,
+        boardThemeId: null,
+        boardBackgroundId: null
+      });
 
       const saved = await fetch(`${server.base}/api/preferences`, {
         method: 'PUT',
@@ -224,12 +229,40 @@ describe('HTTP API and WebSocket', () => {
         body: JSON.stringify({ themeId: 'kiwen-suwi' })
       });
       expect(saved.status).toBe(200);
-      expect(await saved.json()).toEqual({ themeId: 'kiwen-suwi' });
+      expect(await saved.json()).toEqual({
+        themeId: 'kiwen-suwi',
+        boardThemeId: null,
+        boardBackgroundId: null
+      });
 
       const reloaded = await fetch(`${server.base}/api/preferences`, {
         headers: { Cookie: cookie }
       });
-      expect(await reloaded.json()).toEqual({ themeId: 'kiwen-suwi' });
+      expect(await reloaded.json()).toEqual({
+        themeId: 'kiwen-suwi',
+        boardThemeId: null,
+        boardBackgroundId: null
+      });
+
+      // Board choices are separate fields and update without touching the pieces.
+      const board = await fetch(`${server.base}/api/preferences`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Cookie: cookie },
+        body: JSON.stringify({ boardThemeId: DEFAULT_BOARD_THEME_ID, boardBackgroundId: 'bg-d65et' })
+      });
+      expect(board.status).toBe(200);
+      expect(await board.json()).toEqual({
+        themeId: 'kiwen-suwi',
+        boardThemeId: DEFAULT_BOARD_THEME_ID,
+        boardBackgroundId: 'bg-d65et'
+      });
+
+      const rejected = await fetch(`${server.base}/api/preferences`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Cookie: cookie },
+        body: JSON.stringify({ boardThemeId: 'board-nope' })
+      });
+      expect(rejected.status).toBe(400);
 
       const unknown = await fetch(`${server.base}/api/preferences`, {
         method: 'PUT',
@@ -239,12 +272,17 @@ describe('HTTP API and WebSocket', () => {
       expect(unknown.status).toBe(400);
       expect(((await unknown.json()) as { error: string }).error).toMatch(/unknown theme/ui);
 
+      // Clearing one field leaves the board choices alone.
       const cleared = await fetch(`${server.base}/api/preferences`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', Cookie: cookie },
         body: JSON.stringify({ themeId: null })
       });
-      expect(await cleared.json()).toEqual({ themeId: null });
+      expect(await cleared.json()).toEqual({
+        themeId: null,
+        boardThemeId: DEFAULT_BOARD_THEME_ID,
+        boardBackgroundId: 'bg-d65et'
+      });
     } finally {
       await server.close();
     }

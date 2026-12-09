@@ -2,6 +2,7 @@ import type { Express } from 'express';
 
 import { AuthError } from '../../authError.js';
 import { UserError } from '../../errors.js';
+import { isBackgroundId, isBoardThemeId } from '../../shared/boards.js';
 import { isThemeId } from '../../shared/themes.js';
 import {
   parseBody,
@@ -54,16 +55,45 @@ export function registerAuthRoutes(app: Express, ctx: Readonly<ServerContext>): 
 
   app.get('/api/preferences', (req, res) => {
     const actor = requireSession(profiles, req);
-    res.json({ themeId: profiles.theme(actor.id) });
+    res.json({
+      themeId: profiles.theme(actor.id),
+      boardThemeId: profiles.boardTheme(actor.id),
+      boardBackgroundId: profiles.background(actor.id)
+    });
   });
 
   app.put('/api/preferences', (req, res) => {
     const actor = requireSession(profiles, req);
     const body = parseBody(preferencesSchema, req.body);
-    if (body.themeId !== null && !isThemeId(body.themeId)) {
+    if (body.themeId !== undefined && body.themeId !== null && !isThemeId(body.themeId)) {
       throw new UserError(`Unknown theme "${body.themeId}".`);
     }
-    res.json({ themeId: profiles.setTheme(actor.id, body.themeId) });
+    if (
+      body.boardThemeId !== undefined &&
+      body.boardThemeId !== null &&
+      !isBoardThemeId(body.boardThemeId)
+    ) {
+      throw new UserError(`Unknown board "${body.boardThemeId}".`);
+    }
+    if (
+      body.boardBackgroundId !== undefined &&
+      body.boardBackgroundId !== null &&
+      !isBackgroundId(body.boardBackgroundId)
+    ) {
+      throw new UserError(`Unknown board background "${body.boardBackgroundId}".`);
+    }
+
+    if (body.themeId !== undefined) profiles.setTheme(actor.id, body.themeId);
+    if (body.boardThemeId !== undefined) profiles.setBoardTheme(actor.id, body.boardThemeId);
+    if (body.boardBackgroundId !== undefined) {
+      profiles.setBackground(actor.id, body.boardBackgroundId);
+    }
+
+    res.json({
+      themeId: profiles.theme(actor.id),
+      boardThemeId: profiles.boardTheme(actor.id),
+      boardBackgroundId: profiles.background(actor.id)
+    });
   });
 
   app.get('/api/profiles/:id', (req, res) => {

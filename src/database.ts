@@ -7,7 +7,7 @@ export type SqliteDatabase = Database.Database;
 
 export const DATABASE_FILE = 'chess-mcp.db';
 
-const SCHEMA_VERSION = 6;
+const SCHEMA_VERSION = 7;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS accounts (
@@ -35,6 +35,8 @@ CREATE INDEX IF NOT EXISTS sessions_expiry_idx ON sessions(expires_at);
 CREATE TABLE IF NOT EXISTS account_preferences (
   profile_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
   theme_id   TEXT,
+  board_theme_id TEXT,
+  board_background_id TEXT,
   updated_at INTEGER NOT NULL
 );
 
@@ -183,5 +185,17 @@ function addMissingColumns(db: Readonly<SqliteDatabase>): void {
     // The partial-credit release backfilled the fraction from the binary outcome.
     db.exec('ALTER TABLE puzzle_attempts ADD COLUMN score REAL NOT NULL DEFAULT 0');
     db.exec('UPDATE puzzle_attempts SET score = solved');
+  }
+
+  // Board themes and drop backdrops arrived after the first preference column.
+  const preferenceColumns = db
+    .prepare<[], { name: string }>('PRAGMA table_info(account_preferences)')
+    .all()
+    .map((column) => column.name);
+  if (preferenceColumns.length > 0 && !preferenceColumns.includes('board_theme_id')) {
+    db.exec('ALTER TABLE account_preferences ADD COLUMN board_theme_id TEXT');
+  }
+  if (preferenceColumns.length > 0 && !preferenceColumns.includes('board_background_id')) {
+    db.exec('ALTER TABLE account_preferences ADD COLUMN board_background_id TEXT');
   }
 }

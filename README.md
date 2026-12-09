@@ -177,7 +177,7 @@ All non-default sets are downloaded at runtime into
 `<data-dir>/themes/<theme-id>/` and served from `/theme-assets/...`. The download
 starts with the server when automatic downloads are enabled and runs alongside
 the Stockfish install hook. Passing `--no-engine-download` disables Stockfish,
-theme, opening-book, and puzzle downloads.
+piece-theme, board-theme, opening-book, and puzzle downloads.
 
 Chess.com renders each piece at a size chosen by a URL path segment. The service
 requests the 300 px master render and falls back to 150 px for the one set that
@@ -205,8 +205,31 @@ and half-built art: ids that republish **NEO** or **NEO Angle** (10-12 of 12 pie
 within a few RGB units of those sets) and ids that mix NEO pieces with art reused
 verbatim between them are excluded, so the picker never offers a duplicate of a
 theme it already has. Chess.com retires these drops, so a dead id costs only that
-one set while the cached copy keeps working; the 93 board ids on the same host
-(`background.png`, `200.png`) are not wired up yet.
+one set while the cached copy keeps working.
+
+### Board themes and backdrops
+
+The same page switches the board under the pieces. `src/shared/boards.ts` carries
+two catalogs, both derived from Chess.com's own data:
+
+- **32 boards**, from the square-colour table inside Chess.com's board library
+  (`light`/`dark` hex plus the texture it renders for that style). Chess.com maps
+  several of its styles onto one picture, so the list is de-duplicated by what is
+  actually drawn. Colours are catalog data, so every board is usable on a cold
+  cache; the texture is a runtime asset.
+- **47 backdrops**, the `background.png` artwork from the monthly bot drops,
+  named on the same drop calendar as the seasonal piece sets — the archive's first
+  capture of each backdrop matches the drop ids Chess.com's own forum thread lists
+  (`d65et` = Endgame Heroes, `ckv59` = Aliens, `ftebi` = Holiday).
+
+`BoardAssetService` downloads textures into `<data-dir>/boards/<board-id>.png`
+(300 px, falling back to 150) and backdrops into
+`<data-dir>/backgrounds/<background-id>.<ext>`, served at `/board-assets/<id>.png`
+and `/background-assets/<id>`. The catalog arrives at `/api/boards`. A texture
+paints the squares instead of the two hex colours, and a chosen backdrop is drawn
+as a frame behind the board, so arrows and badges stay aligned to the squares.
+Both choices are per-account preferences (`boardThemeId`, `boardBackgroundId`)
+and fall back to `localStorage` when signed out.
 
 The Lichess sets use Apache-2.0, CC0-1.0, CC BY 4.0, CC BY-SA 4.0, or MIT; the
 Chess.com and Neo Angle sets are local-only and labelled “All rights reserved”.

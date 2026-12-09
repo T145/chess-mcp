@@ -1,6 +1,7 @@
 import type { PositionEngine } from '../courses/analysis.js';
 import type { ProgressRoutes } from '../courses/progress.js';
 import type { CourseRoutes } from '../courses/store.js';
+import type { BoardRoutes } from '../boards/service.js';
 import type { ProfileRoutes } from '../profiles/store.js';
 import type { ReviewRoutes } from '../review/service.js';
 import type { OpeningLine } from '../shared/openings.js';
@@ -65,6 +66,8 @@ export interface PuzzleRoutes {
 export interface AppOptions {
   readonly review?: ReviewRoutes | null;
   readonly themes?: ThemeRoutes | null;
+  /** Board textures and drop backdrops; boards still render without them. */
+  readonly boards?: BoardRoutes | null;
   readonly openings?: OpeningsRoutes | null;
   /** Puzzle training is enabled when the service is wired in. */
   readonly puzzles?: PuzzleRoutes | null;
@@ -88,6 +91,7 @@ export interface ServerContext {
   readonly profiles: ProfileRoutes;
   readonly review: ReviewRoutes | null;
   readonly themes: ThemeRoutes | null;
+  readonly boards: BoardRoutes | null;
   readonly openings: OpeningsRoutes | null;
   /** Puzzle training; null when the server was started without it. */
   readonly puzzles: PuzzleRoutes | null;

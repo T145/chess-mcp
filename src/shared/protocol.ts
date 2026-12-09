@@ -120,11 +120,17 @@ export const PROFILE_IMAGE_MAX_LENGTH = 400_000;
 export interface PreferencesResponse {
   /** Piece-set theme id, e.g. "default" or "kiwen-suwi". */
   readonly themeId: string | null;
+  /** Board theme id, e.g. "board-green"; null uses the built-in board. */
+  readonly boardThemeId: string | null;
+  /** Backdrop id, e.g. "bg-d65et"; null leaves the board on a plain surface. */
+  readonly boardBackgroundId: string | null;
 }
 
+/** Omitting a field leaves it unchanged; null clears it. */
 export interface UpdatePreferencesRequest {
-  /** Null clears the saved choice so the local default applies again. */
-  readonly themeId: string | null;
+  readonly themeId?: string | null;
+  readonly boardThemeId?: string | null;
+  readonly boardBackgroundId?: string | null;
 }
 
 export interface ProfileResponse {

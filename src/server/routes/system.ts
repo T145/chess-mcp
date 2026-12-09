@@ -1,5 +1,6 @@
 import type { Express, Request, Response } from 'express';
 
+import { baseBoardCatalog } from '../../shared/boards.js';
 import { baseThemeCatalog } from '../../shared/themes.js';
 import {
   unavailableEngineStatus,
@@ -41,7 +42,7 @@ function sendTextWithEtag(
 
 /** Health, engine, themes, and the opening book/catalog. */
 export function registerSystemRoutes(app: Express, ctx: Readonly<ServerContext>): void {
-  const { store, review, themes, openings } = ctx;
+  const { store, review, themes, boards, openings } = ctx;
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true, games: store.list().length });
@@ -76,6 +77,28 @@ export function registerSystemRoutes(app: Express, ctx: Readonly<ServerContext>)
     // put one on any platform. The path is built here from a known theme, piece
     // code, and extension — never from the request — so the dotfile filter
     // protects nothing, and the route is covered for every platform layout.
+    res.sendFile(file, { dotfiles: 'allow' });
+  });
+
+  app.get('/api/boards', (_req, res) => {
+    res.json(boards?.catalog() ?? baseBoardCatalog());
+  });
+
+  app.get('/board-assets/:boardId.png', (req, res) => {
+    const file = boards?.textureFile(req.params.boardId);
+    if (!file) {
+      res.status(404).json({ error: 'Board texture not found' });
+      return;
+    }
+    res.sendFile(file, { dotfiles: 'allow' });
+  });
+
+  app.get('/background-assets/:backgroundId', (req, res) => {
+    const file = boards?.backgroundFile(req.params.backgroundId);
+    if (!file) {
+      res.status(404).json({ error: 'Board background not found' });
+      return;
+    }
     res.sendFile(file, { dotfiles: 'allow' });
   });
 

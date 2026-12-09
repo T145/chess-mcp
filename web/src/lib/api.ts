@@ -1,3 +1,4 @@
+import type { BoardCatalogResponse } from '../../../src/shared/boards';
 import type { ThemeCatalogResponse } from '../../../src/shared/themes';
 import type {
   CourseProgressResponse,
@@ -198,6 +199,11 @@ export const api = {
 
   getThemes(): Promise<ThemeCatalogResponse> {
     return request('/api/themes', { cache: 'no-store' });
+  },
+
+  /** Board textures and drop backdrops; square colours arrive with the catalog. */
+  getBoards(): Promise<BoardCatalogResponse> {
+    return request('/api/boards', { cache: 'no-store' });
   },
 
   getOpenings(): Promise<{ openings: OpeningStatus }> {

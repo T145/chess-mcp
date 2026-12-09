@@ -177,6 +177,82 @@ describe('CourseStore', () => {
     expect(() => store.publish(created.course.id, created.token)).toThrow(/at least one lesson/ui);
   });
 
+  it('replaces a lesson in place and rejects a bad replacement', () => {
+    const store = newStore();
+    const created = store.create({
+      title: 'Repair a lesson',
+      side: 'white',
+      authorKind: 'llm',
+      authorName: 'Coach'
+    });
+    const id = created.course.id;
+    const token = created.token;
+    store.addLesson(id, token, introLesson());
+    store.addLesson(id, token, { ...introLesson('second'), title: 'Second lesson' });
+    store.addQuiz(id, token, moveQuiz());
+
+    const updated = store.updateLesson(id, token, {
+      ...introLesson(),
+      title: 'The Ruy Lopez (corrected)',
+      intro: 'Corrected introduction.',
+      steps: [
+        { ply: 1, prompt: 'Claim the centre.', explanation: 'e4 opens lines.' },
+        { ply: 5, prompt: 'Pin the knight at last.', expected: ['Bb5'] }
+      ]
+    });
+
+    // Replaced, not appended, and it keeps its position in the course.
+    expect(updated.course.lessons).toHaveLength(2);
+    expect(updated.course.lessons.map((lesson) => lesson.id)).toEqual(['intro', 'second']);
+    expect(updated.course.lessons[0]?.title).toBe('The Ruy Lopez (corrected)');
+    expect(updated.course.lessons[0]?.intro).toBe('Corrected introduction.');
+    expect(updated.course.lessons[0]?.steps.map((step) => step.ply)).toEqual([1, 5]);
+    // A step with no `expected` still defaults to the mainline move.
+    expect(updated.course.lessons[0]?.steps[0]?.expected).toEqual(['e4']);
+    // The quiz still points at a real lesson: updating in place does not orphan it.
+    expect(updated.course.quizzes[0]?.lessonId).toBe('intro');
+    expect(courseWarnings(updated.course)).toEqual([]);
+    expect(store.list()).toHaveLength(1);
+
+    // An unknown id is a create, not an update.
+    expect(() => store.updateLesson(id, token, { ...introLesson(), id: 'missing' })).toThrow(
+      /does not exist/ui
+    );
+    // A bad token cannot rewrite a lesson.
+    expect(() => store.updateLesson(id, 'deadbeef', introLesson())).toThrow(/author token/ui);
+
+    // A rejected replacement leaves the stored lesson untouched.
+    const illegalMoves = { ...introLesson(), moves: ['e5'] };
+    expect(() => store.updateLesson(id, token, illegalMoves)).toThrow(/not legal/ui);
+    const illegalExpected = { ...introLesson(), steps: [{ ply: 1, prompt: 'Wrong', expected: ['e5'] }] };
+    expect(() => store.updateLesson(id, token, illegalExpected)).toThrow(/not legal/ui);
+    const duplicateVariations = {
+      ...introLesson(),
+      variations: [
+        { id: 'same', title: 'One', fromPly: 0, moves: ['e4'] },
+        { id: 'same', title: 'Two', fromPly: 0, moves: ['d4'] }
+      ]
+    };
+    expect(() => store.updateLesson(id, token, duplicateVariations)).toThrow(/duplicate id/ui);
+    // A step past the end of the mainline is rejected too.
+    const plyTooFar = { ...introLesson(), steps: [{ ply: 6, prompt: 'Past the end.' }] };
+    expect(() => store.updateLesson(id, token, plyTooFar)).toThrow(/ply/ui);
+
+    const stored = store.get(id).lessons[0];
+    expect(stored?.title).toBe('The Ruy Lopez (corrected)');
+    expect(stored?.moves).toEqual(['e4', 'e5', 'Nf3', 'Nc6', 'Bb5']);
+    expect(stored?.steps).toHaveLength(2);
+
+    // A published course can still be repaired, and it stays published.
+    store.publish(id, token);
+    const repaired = store.updateLesson(id, token, {
+      ...introLesson(),
+      title: 'The Ruy Lopez (published fix)'
+    });
+    expect(repaired.course.status).toBe('ready');
+    expect(repaired.course.lessons[0]?.title).toBe('The Ruy Lopez (published fix)');
+  });
+
   it('persists courses and keeps the author token valid across restarts', () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'chess-mcp-courses-'));
     const first = new CourseStore({ dataDir: dir });
@@ -189,13 +265,28 @@ describe('CourseStore', () => {
         authorName: 'Coach'
       });
       first.addLesson(created.course.id, created.token, introLesson());
+      first.updateLesson(created.course.id, created.token, {
+        ...introLesson(),
+        title: 'Persisted (revised)'
+      });
 
       second = new CourseStore({ dataDir: dir });
       expect(second.get(created.course.id).lessons).toHaveLength(1);
+      // The in-place lesson update was written through to SQLite.
+      expect(second.get(created.course.id).lessons[0]?.title).toBe('Persisted (revised)');
 
       // The same author token still works after reloading from SQLite.
       second.addLesson(created.course.id, created.token, introLesson('second'));
       expect(second.get(created.course.id).lessons).toHaveLength(2);
+      second.updateLesson(created.course.id, created.token, {
+        ...introLesson(),
+        title: 'Persisted (final)'
+      });
+      const reloaded = second.get(created.course.id);
+      expect(reloaded.lessons.map((lesson) => lesson.title)).toEqual([
+        'Persisted (final)',
+        'The Ruy Lopez'
+      ]);
     } finally {
       second?.dispose();
       first.dispose();

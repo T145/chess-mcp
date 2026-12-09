@@ -568,6 +568,7 @@ Courses are authored over the **separate** `/mcp/courses` endpoint:
 | `analyze_position` | Run Stockfish on a FEN (optionally after a SAN continuation) and return the evaluation from White's side, the best move in SAN, and the principal variation (1–3 lines, depth 6–24). Read-only; no game tools. |
 | `create_course` | Create a draft (optional opening, learner colour, title). The learner colour defaults to the opening's perspective (Black for the Caro-Kann) and can be overridden. Returns a course id and author token. |
 | `add_lesson` | Append a lesson: `startFen`, mainline `moves`, prompts per ply (`steps`), optional `variations`, optional `side`, and `history`. Every move is validated with chess.js. |
+| `update_lesson` | Replace a lesson that already exists (same id) without moving it or detaching the quizzes that reference it. The whole lesson is re-validated, so send the complete lesson rather than a patch. |
 | `add_quiz` | Append a `move` quiz (accepted SAN in a FEN) or `choice` quiz (2–8 options, one answer). Use `wrongFeedback` and per-option `feedback` to explain incorrect answers; `feedbackByMove` explains the specific moves a learner may try. |
 | `update_quiz` | Replace a quiz that already exists (same id) — for example to add `feedbackByMove` after a learner reported a confusing question. |
 | `publish_course` | Mark the course ready; requires at least one lesson. |
@@ -599,7 +600,7 @@ Add move and choice quizzes with add_quiz: accept every move you would mark
 correct, and explain plausible-but-inferior tries in `feedbackByMove` (SAN ->
 text) instead of a `wrongFeedback` that guesses the learner's move. Give each
 wrong choice option its own `feedback`. Call validate_course, then publish_course
-with the author token. update_quiz repairs a published question in place.
+with the author token. update_lesson and update_quiz repair published content in place.
 ```
 
 A course created from a finished game stores the complete SAN move list in its

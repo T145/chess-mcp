@@ -150,6 +150,38 @@ export function registerCourseTools(server: McpServer, ctx: Readonly<CourseMcpCo
   );
 
   server.registerTool(
+    'update_lesson',
+    {
+      title: 'Update a lesson',
+      description:
+        'Course authoring only. Replace a lesson that already exists (same id) so a lesson can ' +
+        'be repaired in place after a learner reaches it — a wrong step explanation, a corrected ' +
+        'variation, a fixed FEN. `add_lesson` only appends; this keeps the lesson where it is, ' +
+        'which also keeps every quiz that points at it with `lessonId`. The whole lesson is ' +
+        'replaced and re-validated, so send the complete lesson, not a patch. Requires the ' +
+        'author token.',
+      inputSchema: z.object({
+        course_id: COURSE_ID,
+        author_token: AUTHOR_TOKEN,
+        lesson: lessonSchema
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true }
+    },
+    ({ course_id, author_token, lesson }) => {
+      const updated = courses.updateLesson(course_id, author_token, lesson);
+      return textResult(
+        [
+          `Updated lesson ${updated.lesson.id} (${updated.lesson.moves.length} plies, ` +
+            `${updated.lesson.steps.length} steps).`,
+          `Course has ${updated.course.lessons.length} lessons — replaced in place.`,
+          '',
+          formatCourseSummary(updated.course)
+        ].join('\n')
+      );
+    }
+  );
+
+  server.registerTool(
     'add_quiz',
     {
       title: 'Add a quiz question',

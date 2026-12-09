@@ -153,6 +153,7 @@ describe('course MCP endpoint', () => {
 
       expect(courseTools).toContain('create_course');
       expect(courseTools).toContain('add_lesson');
+      expect(courseTools).toContain('update_lesson');
       expect(courseTools).toContain('add_quiz');
       expect(courseTools).toContain('update_quiz');
       expect(courseTools).toContain('analyze_position');
@@ -323,6 +324,37 @@ describe('course MCP endpoint', () => {
       expect(lesson.isError).toBeFalsy();
       expect(textOf(lesson)).toContain('Added lesson intro');
 
+      const revisedLesson = await harness.course.callTool({
+        name: 'update_lesson',
+        arguments: {
+          course_id: courseId,
+          author_token: token,
+          lesson: {
+            ...lessonInput(),
+            intro: 'Corrected in place.',
+            steps: [
+              { ply: 1, prompt: 'Claim the centre.', explanation: 'e4 opens lines.' },
+              { ply: 5, prompt: 'Pin the knight.', expected: ['Bb5'] }
+            ]
+          }
+        }
+      });
+      expect(revisedLesson.isError).toBeFalsy();
+      expect(textOf(revisedLesson)).toContain('Updated lesson intro');
+      // Replaced in place, not appended: same single lesson, new steps.
+      expect(harness.courses.get(courseId).lessons).toHaveLength(1);
+      expect(
+        harness.courses.get(courseId).lessons[0]?.steps.map((step) => step.ply)
+      ).toEqual([1, 5]);
+
+      // An id that was never added is a create, not an update.
+      const unknownLesson = await harness.course.callTool({
+        name: 'update_lesson',
+        arguments: { course_id: courseId, author_token: token, lesson: lessonInput('missing') }
+      });
+      expect(unknownLesson.isError).toBe(true);
+      expect(textOf(unknownLesson)).toMatch(/does not exist/ui);
+
       const quiz = await harness.course.callTool({
         name: 'add_quiz',
         arguments: {
@@ -402,6 +434,7 @@ describe('course MCP endpoint', () => {
         arguments: { course_id: courseId }
       });
       expect(textOf(fetched)).toContain('The Ruy Lopez');
+      expect(textOf(fetched)).toContain('Corrected in place.');
       expect(textOf(fetched)).toContain('Named after the Spanish priest');
       expect(textOf(fetched)).toContain('Course history from the authoring agent.');
       expect(textOf(fetched)).toContain('c4 does not pin the knight.');

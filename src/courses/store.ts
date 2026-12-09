@@ -134,6 +134,30 @@ export class CourseStore {
     return { course: next.course, lesson };
   }
 
+  /**
+   * Replace a lesson in place (same id). `addLesson` only appends, but a lesson
+   * often needs a correction once a learner reaches it (a wrong step
+   * explanation, a fixed FEN, an extra variation). Keeping the lesson's position
+   * — and its id — means quizzes that point at it with `lessonId` stay attached
+   * and the course order does not change.
+   */
+  updateLesson(id: string, token: string, input: unknown): AddedLesson {
+    const snapshot = this.authorized(id, token);
+    const lesson = normalizeLesson(input);
+    const index = snapshot.course.lessons.findIndex((existing) => existing.id === lesson.id);
+    if (index < 0) {
+      throw new UserError(
+        `Lesson "${lesson.id}" does not exist in this course. Use add_lesson to create it.`
+      );
+    }
+
+    const lessons = [...snapshot.course.lessons];
+    lessons[index] = lesson;
+    const course: Course = { ...snapshot.course, lessons, updatedAt: Date.now() };
+    const next = this.replace(snapshot, course);
+    return { course: next.course, lesson };
+  }
+
   addQuiz(id: string, token: string, input: unknown): AddedQuiz {
     const snapshot = this.authorized(id, token);
     const quiz = normalizeQuiz(input);
@@ -155,8 +179,9 @@ export class CourseStore {
   }
 
   /**
-   * Replace a quiz in place (same id). Courses are append-only for lessons, but a
-   * published question often needs a correction once a learner hits it.
+   * Replace a quiz in place (same id). A published question often needs a
+   * correction once a learner hits it; {@link updateLesson} is the lesson
+   * equivalent.
    */
   updateQuiz(id: string, token: string, input: unknown): AddedQuiz {
     const snapshot = this.authorized(id, token);
@@ -277,6 +302,7 @@ export type CourseRoutes = Pick<
   | 'get'
   | 'create'
   | 'addLesson'
+  | 'updateLesson'
   | 'addQuiz'
   | 'updateQuiz'
   | 'publish'

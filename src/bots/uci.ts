@@ -16,6 +16,8 @@ import { trackChild } from '../shared/children.js';
 
 const HANDSHAKE_TIMEOUT_MS = 60_000;
 const MOVE_TIMEOUT_MS = 30_000;
+/** How long an engine gets to honour `quit` before it is killed. */
+const QUIT_GRACE_MS = 1_000;
 
 export interface BotEngineOptions {
   readonly command: string;
@@ -58,6 +60,15 @@ export class BotEngine {
       this.untrack();
       this.fail(new Error(`Engine exited (${signal ?? `code ${code ?? 'unknown'}`}).`));
     });
+    /**
+     * A write that lands after the child closed its pipe fails with `EPIPE`, and
+     * Node reports a failed stream write with an `'error'` event instead of
+     * throwing from `write()`, so `try`/`catch` cannot see it. An unhandled event
+     * is an uncaught exception, and a bot seat's engine dying mid-game is exactly
+     * the kind of thing that produces one: the failure is the engine's, so it is
+     * recorded as such and the seat stops instead of taking the server with it.
+     */
+    child.stdin.on('error', (error) => { this.pipeFailed(error); });
   }
 
   static async start(options: Readonly<BotEngineOptions>): Promise<BotEngine> {
@@ -121,19 +132,26 @@ export class BotEngine {
 
   async dispose(): Promise<void> {
     if (this.closed) return;
+    // `quit` goes out before `closed` flips, which is what silences every later
+    // write: sending it after that point left the engine running until the kill.
+    this.send('quit');
     this.closed = true;
 
-    this.send('quit');
-    await new Promise<void>((resolve) => {
-      const timer = setTimeout(resolve, 1_000);
-      timer.unref();
-      this.child.once('exit', () => {
-        clearTimeout(timer);
-        resolve();
+    if (this.child.exitCode === null && this.child.signalCode === null) {
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, QUIT_GRACE_MS);
+        timer.unref();
+        this.child.once('exit', () => {
+          clearTimeout(timer);
+          resolve();
+        });
       });
-    });
+    }
 
-    if (this.child.exitCode === null) this.child.kill();
+    if (this.child.exitCode === null && this.child.signalCode === null) this.child.kill();
+    // Closing our end is what makes an engine that ignored `quit` exit, and it
+    // keeps a late write off a pipe nobody is reading.
+    this.child.stdin.destroy();
     this.untrack();
     this.lines.close();
   }
@@ -161,11 +179,13 @@ export class BotEngine {
   }
 
   private send(command: string): void {
-    if (this.closed || !this.child.stdin.writable) return;
+    const stdin = this.child.stdin;
+    if (this.closed || stdin.destroyed || !stdin.writable) return;
     try {
-      this.child.stdin.write(`${command}\n`);
+      stdin.write(`${command}\n`);
     } catch {
-      // The exit handler reports the process failure.
+      // A synchronous failure means the same thing the event does: the engine is
+      // gone, and `pipeFailed` is where that is recorded.
     }
   }
 
@@ -202,6 +222,22 @@ export class BotEngine {
       clearTimeout(pending.timer);
       pending.resolve('');
     }
+  }
+
+  /**
+   * The engine's stdin pipe broke: it accepts no further commands. That is the
+   * engine failing, not a transport detail — the seat is stopped, and the process
+   * is killed rather than left to hold a core nobody can use.
+   */
+  private pipeFailed(error: Readonly<Error>): void {
+    // Our end of the pipe died with the engine's: close it, so every later write
+    // is a no-op instead of a second failure.
+    this.child.stdin.destroy();
+    // During a shutdown this is the expected order of events, and `dispose`
+    // finishes the job.
+    if (this.closed) return;
+    this.fail(new Error(`stopped accepting commands (${error.message})`));
+    if (this.child.exitCode === null && this.child.signalCode === null) this.child.kill();
   }
 
   private describe(): string {

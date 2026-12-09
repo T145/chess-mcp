@@ -49,6 +49,8 @@ export interface EngineSessionOptions {
 }
 
 const DEFAULT_TIMEOUT_MS = 20_000;
+/** How long an engine gets to honour `quit` before it is killed. */
+const QUIT_GRACE_MS = 1_000;
 
 interface ParsedInfo {
   readonly multipv: number;
@@ -160,6 +162,7 @@ export class UciEngine implements EngineSession {
   private search: SearchState | null = null;
   private multipv: number;
   private disposed = false;
+  private teardown: Promise<void> | null = null;
   private name = 'Stockfish';
   /** Drops this child from the exit-time reaper once it has exited. */
   private readonly untrack: () => void;
@@ -178,6 +181,20 @@ export class UciEngine implements EngineSession {
       const reason = signal ? `signal ${signal}` : `code ${code ?? 'unknown'}`;
       this.engineFailed(new Error(`Stockfish exited (${reason}).`));
     });
+    /**
+     * A write that lands after the child closed its pipe fails with `EPIPE`, and
+     * Node reports a failed stream write with an `'error'` event instead of
+     * throwing from `write()` — where `try`/`catch` could see it. Left unhandled
+     * that event is an uncaught exception, and it is exactly what a Ctrl+C
+     * produces: the signal reaches the engine as well as the server, so the
+     * engine is often gone before shutdown says `quit`.
+     *
+     * The failure is not noise to discard, it is the engine's death: recording it
+     * as one rejects the searches and waits that were queued behind the write, so
+     * the caller gets a cause instead of a timeout, and the manager spawns a
+     * replacement for the next search.
+     */
+    process.stdin.on('error', (error) => { this.pipeFailed(error); });
   }
 
   static async start(
@@ -289,11 +306,23 @@ export class UciEngine implements EngineSession {
   }
 
   private write(command: string): void {
-    if (this.disposed || !this.process.stdin.writable) return;
+    if (this.disposed) return;
+    this.send(command);
+  }
+
+  /**
+   * Write to the engine. The stream's own state is only a hint — the child can
+   * close its pipe between the check and the write — so a failure that slips
+   * through arrives on the stdin `'error'` listener as {@link pipeFailed}.
+   */
+  private send(command: string): void {
+    const stdin = this.process.stdin;
+    if (stdin.destroyed || !stdin.writable) return;
     try {
-      this.process.stdin.write(`${command}\n`);
+      stdin.write(`${command}\n`);
     } catch {
-      // The exit handler reports the process failure.
+      // A synchronous failure means the same thing the event does: the engine is
+      // gone, and `pipeFailed` is where that is recorded.
     }
   }
 
@@ -334,27 +363,56 @@ export class UciEngine implements EngineSession {
     this.failAll(error);
   }
 
-  async dispose(): Promise<void> {
-    if (this.disposed) {
-      return;
+  /**
+   * The engine's stdin pipe broke: it is no longer accepting commands. That is the
+   * engine's death, whether or not the process has been reaped yet, so it is
+   * recorded as one — and the process is stopped, since a session nobody can
+   * command would otherwise hold its core until the next search failed.
+   */
+  private pipeFailed(error: Readonly<Error>): void {
+    // Our end of the pipe died with the engine's: close it, so every later write
+    // is a no-op instead of a second failure.
+    this.process.stdin.destroy();
+    // During a shutdown this is the expected order of events, and `dispose`
+    // finishes the job.
+    if (this.disposed) return;
+    this.engineFailed(new Error(`Stockfish stopped accepting commands (${error.message}).`));
+    if (this.process.exitCode === null && this.process.signalCode === null) {
+      this.process.kill();
     }
+  }
+
+  /** Stop the engine. Idempotent: concurrent callers await the same teardown. */
+  dispose(): Promise<void> {
+    this.teardown ??= this.stop();
+    return this.teardown;
+  }
+
+  private async stop(): Promise<void> {
+    const running = this.process.exitCode === null && this.process.signalCode === null;
+    // `quit` is a courtesy to an engine that is still there to read it. Writing to
+    // one that already exited just fails on a closed pipe, and that is the case
+    // Ctrl+C leaves behind: the signal reaches the whole foreground process group,
+    // so the engine goes first.
+    if (running) this.send('quit');
     this.disposed = true;
     this.failAll(new Error('Stockfish was stopped.'));
     this.readline.close();
 
-    try {
-      this.process.stdin.write('quit\n');
-    } catch {
-      // Nothing left to flush.
-    }
-
-    if (this.process.exitCode === null) {
+    if (running) {
       await Promise.race([
-        once(this.process, 'exit').then(() => true),
-        new Promise<void>((resolve) => { setTimeout(resolve, 1_000).unref(); })
+        // A failed spawn rejects the wait; the exit code answers either way, and
+        // the `kill` below closes the loop.
+        once(this.process, 'exit').catch(() => {}),
+        new Promise<void>((resolve) => { setTimeout(resolve, QUIT_GRACE_MS).unref(); })
       ]);
     }
-    if (this.process.exitCode === null) this.process.kill();
+    if (this.process.exitCode === null && this.process.signalCode === null) {
+      this.process.kill();
+    }
+    // Closing our end is what makes a UCI engine that ignored both `quit` and the
+    // signal exit, and it keeps a late write off a pipe nobody is reading.
+    this.process.stdin.destroy();
     this.untrack();
   }
 }

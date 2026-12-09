@@ -4,6 +4,7 @@ import { once } from 'node:events';
 import { createInterface } from 'node:readline';
 import type { Interface } from 'node:readline';
 
+import { trackChild } from '../shared/children.js';
 import { illegalPositionReason } from '../shared/moves.js';
 
 /** A score line reported by the engine, still from the side-to-move's POV. */
@@ -160,15 +161,20 @@ export class UciEngine implements EngineSession {
   private multipv: number;
   private disposed = false;
   private name = 'Stockfish';
+  /** Drops this child from the exit-time reaper once it has exited. */
+  private readonly untrack: () => void;
 
   private constructor(process: ChildProcessWithoutNullStreams, multipv: number) {
     this.process = process;
     this.multipv = multipv;
+    // A server that exits without disposing must not leave Stockfish running.
+    this.untrack = trackChild(process);
     this.readline = createInterface({ input: process.stdout });
     this.readline.on('line', (line) => { this.handleLine(line); });
 
     process.on('error', (error) =>{  this.failAll(error); });
     process.on('exit', (code, signal) => {
+      this.untrack();
       const reason = signal ? `signal ${signal}` : `code ${code ?? 'unknown'}`;
       this.engineFailed(new Error(`Stockfish exited (${reason}).`));
     });
@@ -349,6 +355,7 @@ export class UciEngine implements EngineSession {
       ]);
     }
     if (this.process.exitCode === null) this.process.kill();
+    this.untrack();
   }
 }
 

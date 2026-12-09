@@ -12,6 +12,8 @@ import type { ChildProcessWithoutNullStreams } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import type { Interface } from 'node:readline';
 
+import { trackChild } from '../shared/children.js';
+
 const HANDSHAKE_TIMEOUT_MS = 60_000;
 const MOVE_TIMEOUT_MS = 30_000;
 
@@ -30,6 +32,8 @@ interface Waiter {
 
 export class BotEngine {
   private readonly child: ChildProcessWithoutNullStreams;
+  /** Drops this child from the exit-time reaper once it has exited. */
+  private readonly untrack: () => void;
   private readonly lines: Interface;
   private readonly stderrTail: string[] = [];
   private waiter: Waiter | null = null;
@@ -40,6 +44,8 @@ export class BotEngine {
 
   private constructor(child: ChildProcessWithoutNullStreams) {
     this.child = child;
+    // A server that exits without disposing must not leave a bot engine running.
+    this.untrack = trackChild(child);
     this.lines = createInterface({ input: child.stdout });
     this.lines.on('line', (line) => { this.onLine(line); });
     child.stderr.on('data', (chunk: Readonly<Buffer>) => {
@@ -49,6 +55,7 @@ export class BotEngine {
     });
     child.on('error', (error) => { this.fail(error); });
     child.on('exit', (code, signal) => {
+      this.untrack();
       this.fail(new Error(`Engine exited (${signal ?? `code ${code ?? 'unknown'}`}).`));
     });
   }
@@ -127,6 +134,7 @@ export class BotEngine {
     });
 
     if (this.child.exitCode === null) this.child.kill();
+    this.untrack();
     this.lines.close();
   }
 

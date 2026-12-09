@@ -1031,7 +1031,11 @@ Key points:
   could already be captured — is refused before it is written to the engine,
   because this build exits with code 1 on a FEN it cannot parse. If the process
   does exit anyway, `EngineManager` reports `failed` and resolves a replacement
-  for the next search rather than handing out a dead session.
+  for the next search rather than handing out a dead session. No engine outlives
+  the server either: the graceful path disposes every session, `shared/children.ts`
+  SIGKILLs anything still tracked when the process leaves by another route
+  (`process.exit` on a busy port, an uncaught throw), and a `SIGKILL` of the
+  server itself ends the engines through stdin EOF.
 - **Version parity.** `src/version.ts` feeds `serverInfo.version`;
   `pnpm registry:version <semver>` rewrites it together with `package.json` and
   `server.json`, so the MCP handshake, the npm tarball, and the registry record

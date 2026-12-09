@@ -28,6 +28,7 @@ const FAKE_ENGINE: PositionEngine = {
   waitForEngine: () =>
     Promise.resolve({
       engineName: 'Fakefish',
+      alive: true,
       analyze: (_fen, options) =>
         Promise.resolve({
           bestMoveUci: 'g8f6',

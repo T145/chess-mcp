@@ -4,6 +4,8 @@ import { once } from 'node:events';
 import { createInterface } from 'node:readline';
 import type { Interface } from 'node:readline';
 
+import { illegalPositionReason } from '../shared/moves.js';
+
 /** A score line reported by the engine, still from the side-to-move's POV. */
 export interface RawEngineLine {
   readonly multipv: number;
@@ -29,6 +31,11 @@ export interface AnalyzeOptions {
 
 export interface EngineSession {
   readonly engineName: string;
+  /**
+   * False once the underlying process has exited. A session never comes back to
+   * life, so {@link EngineManager} swaps in a fresh one for the next search.
+   */
+  readonly alive: boolean;
   analyze(fen: string, options: Readonly<AnalyzeOptions>): Promise<PositionEval>;
   dispose(): Promise<void>;
 }
@@ -121,6 +128,17 @@ export function parseBestMove(line: string): string | null {
   return move && move !== '(none)' ? move : null;
 }
 
+/**
+ * Refuse a position Stockfish would die on. It exits with code 1 on a FEN it
+ * rejects ("More than 32 pieces on the board", "King can be captured") and that
+ * exit tears down the shared session, so nothing is written to the engine until
+ * the position is known to be playable.
+ */
+export function assertSearchableFen(fen: string): void {
+  const reason = illegalPositionReason(fen);
+  if (reason) throw new Error(`Refusing to search ${fen}: ${reason}.`);
+}
+
 interface SearchState {
   resolve: (result: PositionEval) => void;
   reject: (error: Readonly<Error>) => void;
@@ -185,6 +203,10 @@ export class UciEngine implements EngineSession {
     return this.name;
   }
 
+  get alive(): boolean {
+    return !this.disposed && this.process.exitCode === null;
+  }
+
   analyze(fen: string, options: Readonly<AnalyzeOptions>): Promise<PositionEval> {
     const run = this.chain.current.then(() => this.runSearch(fen, options));
     this.chain.current = run.catch(() => {});
@@ -193,6 +215,9 @@ export class UciEngine implements EngineSession {
 
   private runSearch(fen: string, options: Readonly<AnalyzeOptions>): Promise<PositionEval> {
     if (this.disposed) return Promise.reject(new Error('Stockfish is not running.'));
+    // Thrown before anything is written, so a rejected position costs a failed
+    // search and not the process: the caller still has a working session.
+    assertSearchableFen(fen);
 
     const multipv = options.multipv ?? this.multipv;
     if (multipv !== this.multipv) {

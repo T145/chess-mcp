@@ -9,7 +9,8 @@ import {
 } from '../src/engine/locate.js';
 import { isSafeArchivePath } from '../src/engine/install.js';
 import { ENGINE_RELEASE, selectReleaseAsset, unsupportedPlatformMessage } from '../src/engine/releases.js';
-import { parseBestMove, parseInfoLine } from '../src/engine/uci.js';
+import { parseBestMove, parseInfoLine, assertSearchableFen } from '../src/engine/uci.js';
+import { illegalPositionReason } from '../src/shared/moves.js';
 import { materialBalance } from '../src/shared/material.js';
 
 describe('UCI parsing', () => {
@@ -112,6 +113,45 @@ describe('engine location', () => {
     expect(managedEnginePath('/data', 'sf_19', 'linux')).toBe(
       path.join('/data', 'engine', 'sf_19', 'stockfish')
     );
+  });
+});
+
+describe('illegalPositionReason', () => {
+  const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+  const FOUR_KNIGHTS = 'r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/2NP1N2/PPP2PPP/R1BQK2R w KQkq - 2 6';
+  /** 33 pieces: the g8-knight is still home, so Black has three knights. */
+  const THREE_KNIGHTS = 'r1bqk1nr/pppp2pp/2n2n2/2b1pp2/2B1P3/2NP1N2/PPP2PPP/R1BQK2R w KQkq - 2 6';
+
+  it('accepts positions a legal game can reach', () => {
+    expect(illegalPositionReason(START)).toBeNull();
+    expect(illegalPositionReason(FOUR_KNIGHTS)).toBeNull();
+    // Promotions are legal: four queens and no pawns is still playable.
+    expect(illegalPositionReason('4k3/8/8/8/8/8/8/QQQQK3 w - - 0 1')).toBeNull();
+  });
+
+  it('reports the material counts Stockfish exits on', () => {
+    expect(illegalPositionReason(THREE_KNIGHTS)).toMatch(/black has 17 men on the board/ui);
+    expect(illegalPositionReason('4k3/pppppppp/p7/8/8/8/8/4K3 w - - 0 1')).toMatch(
+      /black has 9 pawns/ui
+    );
+  });
+
+  it('reports a capturable or missing king', () => {
+    // White to move while Black is in check: the king could be taken.
+    expect(illegalPositionReason('4k3/8/8/8/8/8/8/4R1K1 w - - 0 1')).toMatch(
+      /black king on e8 can be captured/ui
+    );
+    expect(illegalPositionReason('4k3/8/8/8/8/8/8/4R1K1 b - - 0 1')).toBeNull();
+    expect(illegalPositionReason('8/8/8/8/8/8/8/4K3 w - - 0 1')).toMatch(/kings/ui);
+  });
+
+  it('never hands such a position to the engine', () => {
+    expect(() => {
+      assertSearchableFen(START);
+    }).not.toThrow();
+    expect(() => {
+      assertSearchableFen(THREE_KNIGHTS);
+    }).toThrow(/Refusing to search/ui);
   });
 });
 

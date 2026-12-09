@@ -43,6 +43,7 @@ function fakeEngine(options: {
       if (options.rejectWait) return Promise.reject(new Error(options.rejectWait));
       return Promise.resolve({
         engineName: 'Fakefish',
+        alive: true,
         analyze: (fen, settings): Promise<PositionEval> => {
           calls.push({ fen, depth: settings.depth, multipv: settings.multipv ?? 1 });
           const lines = options.lines?.(fen) ?? [];
@@ -144,5 +145,20 @@ describe('analyzePosition', () => {
     await expect(analyzePosition(engine, { fen: AFTER_NG5 })).rejects.toThrow(
       /no analysis/ui
     );
+  });
+
+  it('refuses a position that cannot arise in a legal game', async () => {
+    const engine = fakeEngine();
+    // The g8-knight never left, so Black has three knights: 33 men on the board.
+    const impossible = 'r1bqk1nr/pppp2pp/2n2n2/2b1pp2/2B1P3/2NP1N2/PPP2PPP/R1BQK2R w KQkq - 2 6';
+    await expect(analyzePosition(engine, { fen: impossible })).rejects.toThrow(
+      /black has 17 men on the board/ui
+    );
+    // White to move while Black is in check: a king that could already be taken.
+    await expect(
+      analyzePosition(engine, { fen: '4k3/8/8/8/8/8/8/4R1K1 w - - 0 1' })
+    ).rejects.toThrow(/black king on e8 can be captured/ui);
+    // Nothing reached the engine, so the session is still good for the next call.
+    expect(engine.calls).toHaveLength(0);
   });
 });

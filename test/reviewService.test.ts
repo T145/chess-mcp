@@ -75,6 +75,7 @@ class FakeEngine implements ReviewEngine {
     if (this.fail) return Promise.reject(new Error('fake engine unavailable'));
     const session: EngineSession = {
       engineName: 'Fakefish',
+      alive: true,
       analyze: (fen: string) => {
         this.calls.push(fen);
         return Promise.resolve(fakeAnalysis(fen));

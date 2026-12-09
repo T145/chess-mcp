@@ -63,6 +63,7 @@ export class EngineManager {
   private state: EngineStatus;
   private session: EngineSession | null = null;
   private resolution: Promise<EngineSession | null> = Promise.resolve(null);
+  private recovery: Promise<EngineSession | null> | null = null;
   private started = false;
   private installRequested = false;
   private disposed = false;
@@ -100,7 +101,17 @@ export class EngineManager {
   }
 
   status(): EngineStatus {
-    return { ...this.state, ...(this.state.download ? { download: { ...this.state.download } } : {}) };
+    // A session that exited while the state still says "available" would look
+    // healthy until the next search failed, so report the death here.
+    const state: EngineStatus =
+      !this.disposed && this.session !== null && !this.session.alive
+        ? {
+            ...this.state,
+            phase: 'failed',
+            error: 'Stockfish exited. The next analysis resolves a new engine.'
+          }
+        : this.state;
+    return { ...state, ...(state.download ? { download: { ...state.download } } : {}) };
   }
 
   subscribe(listener: (status: Readonly<EngineStatus>) => void): () => void {
@@ -122,10 +133,31 @@ export class EngineManager {
   async waitForEngine(): Promise<EngineSession> {
     this.start();
     const session = await this.resolution;
-    if (!session) {
-      throw new Error(this.state.error ?? 'Stockfish is not available.');
+    if (session?.alive) return session;
+    // The process exited under us (a position it refused, an OOM kill, a signal):
+    // resolve a replacement so one crash costs one search, not the rest of the run.
+    if (session) {
+      const revived = await this.revive();
+      if (revived?.alive) return revived;
     }
-    return session;
+    throw new Error(this.state.error ?? 'Stockfish is not available.');
+  }
+
+  /**
+   * Resolve a new session after the current one died. Concurrent callers share
+   * one promise, so a burst of requests spawns at most one replacement engine.
+   */
+  private revive(): Promise<EngineSession | null> {
+    if (this.disposed) return Promise.resolve(null);
+    if (this.recovery) return this.recovery;
+    this.log('Engine session exited; resolving a replacement.');
+    this.session = null;
+    this.started = true;
+    this.resolution = this.resolve();
+    this.recovery = this.resolution.finally(() => {
+      this.recovery = null;
+    });
+    return this.recovery;
   }
 
   /** Retry discovery (and the download, if one is configured). */
@@ -134,6 +166,8 @@ export class EngineManager {
     this.installRequested = true;
     void this.session?.dispose();
     this.session = null;
+    // A manual retry supersedes any automatic revive still in flight.
+    this.recovery = null;
     this.started = false;
     this.lastPercent = -1;
     this.state = {

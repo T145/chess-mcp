@@ -2,7 +2,7 @@ import { Chess } from 'chess.js';
 
 import type { EngineSession, PositionEval, RawEngineLine } from '../engine/uci.js';
 import { UserError } from '../errors.js';
-import { parseAlgebraic } from '../shared/moves.js';
+import { illegalPositionReason, parseAlgebraic } from '../shared/moves.js';
 import { formatSanLine } from '../shared/openings.js';
 import type { EngineStatus } from '../shared/protocol.js';
 
@@ -99,6 +99,13 @@ export async function analyzePosition(
   }
   for (const [index, move] of (input.moves ?? []).entries()) {
     fen = parseAlgebraic(fen, move, `moves[${index}]`).fen;
+  }
+
+  // Stockfish exits on a position it considers impossible, taking the shared
+  // session with it, so refuse the FEN while it is still a message to the author.
+  const illegal = illegalPositionReason(fen);
+  if (illegal) {
+    throw new UserError(`Cannot analyse "${fen}": ${illegal}.`);
   }
 
   const board = new Chess(fen);

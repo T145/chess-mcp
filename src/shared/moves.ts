@@ -2,6 +2,7 @@ import { Chess } from 'chess.js';
 
 import { UserError } from '../errors.js';
 import type { CourseMoveInput } from './course.js';
+import { pieceCounts } from './material.js';
 
 /** A single board square, e.g. `e4`. */
 const SQUARE = /^[a-h][1-8]$/u;
@@ -63,6 +64,71 @@ export function parseAlgebraic(fen: string, input: string, label: string): Parse
       `${label} ("${text}") is not legal algebraic notation in that position.`
     );
   }
+}
+
+/**
+ * Stockfish treats an impossible position as fatal: it prints
+ * `CRITICAL ERROR … Reason: Invalid FEN. More than 32 pieces on the board.`
+ * (or `Unsupported position. King can be captured`) and exits with code 1, which
+ * takes the shared UCI session down with it. So a position is checked before it
+ * reaches the engine. chess.js rejects a missing or duplicated king when it
+ * builds a board, but it happily accepts three knights or nine pawns, so those
+ * cases are checked here.
+ */
+
+/** A legal army is 16 men and 8 pawns; promotions convert pawns, never add men. */
+const MAX_MEN_PER_SIDE = 16;
+const MAX_PAWNS_PER_SIDE = 8;
+
+/**
+ * Explain why a FEN cannot be a position from a legal game, or return null when
+ * it could be. Total function: a FEN it cannot even parse is reported, not thrown.
+ */
+export function illegalPositionReason(fen: string): string | null {
+  let whiteKings = 0;
+  let blackKings = 0;
+  for (const char of fen.split(' ')[0] ?? '') {
+    if (char === 'K') whiteKings += 1;
+    else if (char === 'k') blackKings += 1;
+  }
+  if (whiteKings !== 1 || blackKings !== 1) {
+    return `it has ${whiteKings} white and ${blackKings} black kings`;
+  }
+
+  for (const colour of ['white', 'black'] as const) {
+    const counts = pieceCounts(fen, colour);
+    if (counts.p > MAX_PAWNS_PER_SIDE) {
+      return `${colour} has ${counts.p} pawns (a legal game starts with ${MAX_PAWNS_PER_SIDE})`;
+    }
+    const men = counts.p + counts.n + counts.b + counts.r + counts.q + 1;
+    if (men > MAX_MEN_PER_SIDE) {
+      return `${colour} has ${men} men on the board (a legal game allows ${MAX_MEN_PER_SIDE})`;
+    }
+  }
+
+  let board: Chess;
+  try {
+    board = new Chess(fen);
+  } catch {
+    return 'it is not a valid FEN';
+  }
+
+  // The side that is not to move must not be capturable: that position would
+  // already have lost its king — Stockfish's "King can be captured".
+  const mover = board.turn();
+  const defender = mover === 'w' ? 'b' : 'w';
+  for (const row of board.board()) {
+    for (const piece of row) {
+      if (!piece || piece.type !== 'k' || piece.color !== defender) continue;
+      if (board.attackers(piece.square, mover).length > 0) {
+        return (
+          `the ${defender === 'w' ? 'white' : 'black'} king on ${piece.square} can be captured`
+        );
+      }
+    }
+  }
+
+  return null;
 }
 
 /**

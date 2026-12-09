@@ -1025,6 +1025,13 @@ Key points:
 - **Reviews are a separate artifact.** Analysis runs in one background job at a
   time, results are cached in memory and the `reviews` table, and progress is
   broadcast over the WebSocket. A saved review is reused after a restart.
+- **One engine process, one search at a time.** `UciEngine` serialises searches on
+  a single child process, so parallel requests queue instead of interleaving UCI
+  traffic. A position Stockfish would reject — impossible material, a king that
+  could already be captured — is refused before it is written to the engine,
+  because this build exits with code 1 on a FEN it cannot parse. If the process
+  does exit anyway, `EngineManager` reports `failed` and resolves a replacement
+  for the next search rather than handing out a dead session.
 - **Version parity.** `src/version.ts` feeds `serverInfo.version`;
   `pnpm registry:version <semver>` rewrites it together with `package.json` and
   `server.json`, so the MCP handshake, the npm tarball, and the registry record

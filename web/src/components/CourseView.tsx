@@ -565,7 +565,7 @@ function CourseSession({ course }: Readonly<{ course: Course }>) {
         </header>
 
         <section className="order-2 min-w-0 lg:col-start-1 lg:row-start-1 lg:row-span-2">
-          <div className="mx-auto w-full max-w-3xl">
+          <div className="mx-auto w-full max-w-5xl">
             <Board
               key={`${lessonId ?? 'none'}-${epoch}-${activeQuiz?.id ?? 'lesson'}`}
               position={boardFen}

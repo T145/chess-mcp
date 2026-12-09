@@ -17,7 +17,8 @@ import { mergeCourse, mergeEngine, mergeGame, mergeReview, removeGame, useLive }
 import { loadOpeningsBook, useOpeningBook } from '../lib/openings';
 import { drawSeatFor, fenAtPly, opposite, seatIdentity, statusHint } from '../lib/gameView';
 import { getPlayerName, saveIdentity, type PlayerIdentity } from '../lib/player';
-import { useFitSquare } from '../lib/useFitSquare';
+import { useFitSquare, useMeasuredHeight } from '../lib/useFitSquare';
+import { useMediaQuery } from '../lib/useMediaQuery';
 import type { StoredAccount } from '../lib/account';
 import { Link, navigate } from '../lib/router';
 import { bestMoveArrow } from '../lib/review';
@@ -129,8 +130,18 @@ function GameSession({
   const evalCp = review
     ? (review.evalGraph[selectedPly ?? review.evalGraph.length - 1] ?? null)
     : null;
+  // The board is fitted to the column minus the two player cards, so the cards
+  // hug it instead of being pinned to the top and bottom of a tall viewport.
+  // Each card wrapper carries its own gap, so the measured heights are exactly
+  // the room the board must leave for them. Only `lg` and up pins the column to
+  // the viewport height; on a phone the page scrolls, so the board keeps the
+  // full width instead of shrinking to reserve space for the cards.
+  const [topCardRef, topCardHeight] = useMeasuredHeight();
+  const [bottomCardRef, bottomCardHeight] = useMeasuredHeight();
+  const pinnedToViewport = useMediaQuery('(min-width: 64rem)');
   const { ref: boardSlotRef, size: boardSize } = useFitSquare(
-    evalCp === null ? 0 : EVAL_BAR_WIDTH
+    evalCp === null ? 0 : EVAL_BAR_WIDTH,
+    pinnedToViewport ? topCardHeight + bottomCardHeight : 0
   );
 
   const run = useCallback(
@@ -457,10 +468,10 @@ function GameSession({
     (game.seats.white.kind === 'open' ? 1 : 0) + (game.seats.black.kind === 'open' ? 1 : 0);
   // Before the first measurement the board simply fills the column; afterwards
   // the player bars and board share one exact square so they line up. The eval
-  // bar is reserved in review mode, and the player cards span the extra width.
+  // bar is reserved in review mode, and the whole group spans the extra width.
   const evalVisible = evalCp !== null;
   const boardFrameStyle = boardSize > 0 ? { width: boardSize } : undefined;
-  const cardFrameStyle =
+  const groupStyle =
     boardSize > 0 ? { width: boardSize + (evalVisible ? EVAL_BAR_WIDTH : 0) } : undefined;
   const hasAgent = game.seats.white.kind === 'llm' || game.seats.black.kind === 'llm';
   const botGame = game.seats.white.kind === 'bot' && game.seats.black.kind === 'bot';
@@ -473,7 +484,7 @@ function GameSession({
   const canGenerateCourse = game.status.phase !== 'playing' && review !== null;
 
   return (
-    <div className="mx-auto flex h-full w-full max-w-7xl flex-col px-3 pb-3 pt-2 sm:px-6 lg:pb-4">
+    <div className="mx-auto flex h-full w-full max-w-480 flex-col px-3 pb-3 pt-2 sm:px-6 lg:pb-4">
       <div className="flex shrink-0 flex-wrap items-center gap-2">
         <span className="chip">Game {game.id}</span>
         {game.clock && <span className="chip">{describeTimeControl(game.clock)}</span>}
@@ -524,54 +535,56 @@ function GameSession({
 
       <div className="mt-2 grid min-h-0 flex-1 gap-3 lg:grid-cols-[minmax(0,1fr)_360px] xl:grid-cols-[minmax(0,1fr)_400px]">
         <section className="flex min-h-0 min-w-0 flex-col">
-          <div className="flex min-h-0 flex-col items-center gap-1.5 lg:h-full">
-            <div className="w-full" style={cardFrameStyle}>
-              <PlayerCard
-                color={topColor}
-                game={game}
-                captured={material[topColor].captured}
-                advantage={topColor === 'white' ? material.advantage : -material.advantage}
-                clockMs={displayClockMs(topColor)}
-                clockCategory={clock?.category ?? null}
-                clockActive={clockRunning && !isReviewing && turnColor === topColor}
-                isActive={!isReviewing && turnColor === topColor}
-                isYou={mySeat === topColor}
-              />
-            </div>
-            <div
-              ref={boardSlotRef}
-              className="flex w-full items-center justify-center gap-1.5 lg:min-h-0 lg:flex-1"
-            >
-              {evalCp !== null && boardSize > 0 && (
-                <EvalBar cp={evalCp} orientation={orientation} height={boardSize} />
-              )}
-              <div className="w-full" style={boardFrameStyle}>
-                <Board
+          <div
+            ref={boardSlotRef}
+            className="flex min-h-0 w-full flex-1 items-center justify-center"
+          >
+            <div className="flex flex-col items-center" style={groupStyle}>
+              <div ref={topCardRef} className="w-full pb-1.5">
+                <PlayerCard
+                  color={topColor}
                   game={game}
-                  orientation={orientation}
-                  canMove={canMove && !busy}
-                  onMove={makeMove}
-                  bestMove={bestArrow}
-                  bookMove={bookArrow}
-                  moveQuality={displayedQuality}
-                  {...(isReviewing
-                    ? { position: displayFen, lastMove: displayLastMove }
-                    : {})}
+                  captured={material[topColor].captured}
+                  advantage={topColor === 'white' ? material.advantage : -material.advantage}
+                  clockMs={displayClockMs(topColor)}
+                  clockCategory={clock?.category ?? null}
+                  clockActive={clockRunning && !isReviewing && turnColor === topColor}
+                  isActive={!isReviewing && turnColor === topColor}
+                  isYou={mySeat === topColor}
                 />
               </div>
-            </div>
-            <div className="w-full" style={cardFrameStyle}>
-              <PlayerCard
-                color={bottomColor}
-                game={game}
-                captured={material[bottomColor].captured}
-                advantage={bottomColor === 'white' ? material.advantage : -material.advantage}
-                clockMs={displayClockMs(bottomColor)}
-                clockCategory={clock?.category ?? null}
-                clockActive={clockRunning && !isReviewing && turnColor === bottomColor}
-                isActive={!isReviewing && turnColor === bottomColor}
-                isYou={mySeat === bottomColor}
-              />
+              <div className="flex w-full items-center justify-center gap-1.5">
+                {evalCp !== null && boardSize > 0 && (
+                  <EvalBar cp={evalCp} orientation={orientation} height={boardSize} />
+                )}
+                <div className="w-full" style={boardFrameStyle}>
+                  <Board
+                    game={game}
+                    orientation={orientation}
+                    canMove={canMove && !busy}
+                    onMove={makeMove}
+                    bestMove={bestArrow}
+                    bookMove={bookArrow}
+                    moveQuality={displayedQuality}
+                    {...(isReviewing
+                      ? { position: displayFen, lastMove: displayLastMove }
+                      : {})}
+                  />
+                </div>
+              </div>
+              <div ref={bottomCardRef} className="w-full pt-1.5">
+                <PlayerCard
+                  color={bottomColor}
+                  game={game}
+                  captured={material[bottomColor].captured}
+                  advantage={bottomColor === 'white' ? material.advantage : -material.advantage}
+                  clockMs={displayClockMs(bottomColor)}
+                  clockCategory={clock?.category ?? null}
+                  clockActive={clockRunning && !isReviewing && turnColor === bottomColor}
+                  isActive={!isReviewing && turnColor === bottomColor}
+                  isYou={mySeat === bottomColor}
+                />
+              </div>
             </div>
           </div>
         </section>

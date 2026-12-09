@@ -276,7 +276,7 @@ export function PuzzlesPage({ account }: Readonly<{ account: StoredAccount | nul
   };
 
   return (
-    <div className="mx-auto flex h-full w-full max-w-7xl flex-col px-3 pb-3 pt-2 sm:px-6">
+    <div className="mx-auto flex h-full w-full max-w-480 flex-col px-3 pb-3 pt-2 sm:px-6">
       <h1 className="sr-only">Puzzles</h1>
 
       {status && status.phase === 'ready' ? (
@@ -459,7 +459,7 @@ function PuzzleBoard({
     <section className="flex min-h-0 min-w-0 items-center justify-center">
       <div ref={boardSlotRef} className="flex h-full w-full items-center justify-center">
         <div
-          className="w-full max-w-3xl"
+          className="w-full"
           style={boardSize > 0 ? { width: boardSize } : undefined}
         >
           {fen && puzzle ? (

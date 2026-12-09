@@ -228,10 +228,11 @@ two catalogs, both derived from Chess.com's own data:
 (300 px, falling back to 150) and backdrops into
 `<data-dir>/backgrounds/<background-id>.<ext>`, served at `/board-assets/<id>.png`
 and `/background-assets/<id>`. The catalog arrives at `/api/boards`. A texture
-paints the squares instead of the two hex colours, and a chosen backdrop is drawn
-as a frame behind the board, so arrows and badges stay aligned to the squares.
-Both choices are per-account preferences (`boardThemeId`, `boardBackgroundId`)
-and fall back to `localStorage` when signed out.
+paints the squares instead of the two hex colours. A chosen backdrop fills the
+viewport behind the whole app — fixed, scrimmed and lifted for legibility — so the
+artwork reads around the board instead of only in a thin frame. Both choices are
+per-account preferences (`boardThemeId`, `boardBackgroundId`) and fall back to
+`localStorage` when signed out.
 
 The Lichess sets use Apache-2.0, CC0-1.0, CC BY 4.0, CC BY-SA 4.0, or MIT; the
 Chess.com and Neo Angle sets are local-only and labelled “All rights reserved”.

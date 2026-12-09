@@ -60,7 +60,26 @@ let state: BoardState = {
 
 const listeners = new Set<() => void>();
 
+/**
+ * Paint the chosen backdrop behind the whole app. The page shell is transparent,
+ * so a fixed layer on `body` shows through the gutters and around the board;
+ * `data-backdrop` is what switches the layer on in CSS.
+ */
+function paintBackdrop(): void {
+  if (typeof document === 'undefined') return;
+  const entry = selectedBackground();
+  const body = document.body;
+  if (entry) {
+    body.style.setProperty('--app-backdrop', `url("${entry.url}")`);
+    body.dataset.backdrop = 'true';
+  } else {
+    body.style.removeProperty('--app-backdrop');
+    delete body.dataset.backdrop;
+  }
+}
+
 function emit(): void {
+  paintBackdrop();
   for (const listener of listeners) listener();
 }
 
@@ -200,5 +219,6 @@ export async function syncBoardWithAccount(): Promise<void> {
 }
 
 if (typeof window !== 'undefined') {
+  paintBackdrop();
   void loadBoardCatalog();
 }

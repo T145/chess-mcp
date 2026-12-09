@@ -9,7 +9,7 @@ import type {
   PublicGame
 } from '../../../src/shared/protocol';
 import { createPieceRenderers, PieceImage } from '../lib/pieceRenderers';
-import { useBoardBackground, useBoardTheme } from '../lib/boardThemes';
+import { useBoardTheme } from '../lib/boardThemes';
 import { usePieceTheme } from '../lib/pieceThemes';
 import { QUALITY_STYLES } from '../lib/review';
 import { MoveBadge } from './MoveBadge';
@@ -218,7 +218,6 @@ export function Board({
   const [positionFen, setPositionFen] = useState(fen);
   const pieceTheme = usePieceTheme();
   const boardTheme = useBoardTheme();
-  const backdrop = useBoardBackground();
   const textureUrl = boardTheme.textureUrl;
   const pieces = useMemo(() => createPieceRenderers(pieceTheme), [pieceTheme]);
   const badge = useMemo(
@@ -383,85 +382,70 @@ export function Board({
   const arrowColor = bookMove ? BOOK_ARROW_COLOR : ARROW_COLOR;
 
   return (
-    <div
-      className="relative"
-      style={
-        backdrop
-          ? {
-              padding: '0.6rem',
-              borderRadius: '0.6rem',
-              backgroundImage: `url(${backdrop.url})`,
-              backgroundSize: 'cover',
-              backgroundPosition: 'center',
-              boxShadow: '0 18px 36px rgba(0, 0, 0, 0.34)'
-            }
-          : undefined
-      }
-    >
-      <div className="board-shell relative">
-        <Chessboard
-          options={{
-            position: fen,
-            boardOrientation: orientation,
-            pieces,
-            allowDragging: canMove && !pendingPromotion,
-            canDragPiece: ({ piece }) =>
-              canMove && !pendingPromotion && piece.pieceType.startsWith(chess.turn()),
-            onPieceDrop,
-            onSquareClick,
-            squareStyles,
-            // A texture already paints the squares, so let it show through.
-            lightSquareStyle: { backgroundColor: textureUrl ? 'transparent' : boardTheme.light },
-            darkSquareStyle: { backgroundColor: textureUrl ? 'transparent' : boardTheme.dark },
-            dropSquareStyle: { boxShadow: 'inset 0 0 0 3px rgba(255,255,255,0.55)' },
-            animationDurationInMs: 180,
-            showAnimations: true,
-            showNotation: true,
-            boardStyle: {
-              borderRadius: 0,
-              ...(textureUrl
-                ? { backgroundImage: `url(${textureUrl})`, backgroundSize: 'cover' }
-                : {})
-            },
-            allowDrawingArrows: false
+    <div className="board-shell relative">
+      <Chessboard
+        options={{
+          position: fen,
+          boardOrientation: orientation,
+          pieces,
+          allowDragging: canMove && !pendingPromotion,
+          canDragPiece: ({ piece }) =>
+            canMove && !pendingPromotion && piece.pieceType.startsWith(chess.turn()),
+          onPieceDrop,
+          onSquareClick,
+          squareStyles,
+          // A texture already paints the squares, so let it show through.
+          lightSquareStyle: { backgroundColor: textureUrl ? 'transparent' : boardTheme.light },
+          darkSquareStyle: { backgroundColor: textureUrl ? 'transparent' : boardTheme.dark },
+          dropSquareStyle: { boxShadow: 'inset 0 0 0 3px rgba(255,255,255,0.55)' },
+          animationDurationInMs: 180,
+          showAnimations: true,
+          showNotation: true,
+          boardStyle: {
+            borderRadius: 0,
+            ...(textureUrl
+              ? { backgroundImage: `url(${textureUrl})`, backgroundSize: 'cover' }
+              : {})
+          },
+          allowDrawingArrows: false
+        }}
+      />
+      {badge && moveQuality && (
+        <div
+          className="pointer-events-none absolute z-20"
+          style={{
+            left: `${badge.left}%`,
+            top: `${badge.top}%`,
+            width: `${badge.size}%`,
+            height: `${badge.size}%`
           }}
-        />
-        {badge && moveQuality && (
-          <div
-            className="pointer-events-none absolute z-20"
-            style={{
-              left: `${badge.left}%`,
-              top: `${badge.top}%`,
-              width: `${badge.size}%`,
-              height: `${badge.size}%`
-            }}
-          >
-            <MoveBadge quality={moveQuality} size="100%" className="h-full w-full" />
-          </div>
-        )}
-        {arrowShape && (
-          <svg
-            viewBox={`0 0 ${BOARD_VIEWBOX} ${BOARD_VIEWBOX}`}
-            className="pointer-events-none absolute inset-0 z-30 h-full w-full"
-            aria-hidden="true"
-          >
-            <path
-              d={arrowShape.stem}
-              fill="none"
-              stroke={arrowColor}
-              strokeWidth={SQUARE_SIZE * ARROW_STEM_WIDTH}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-            <polygon
-              points={arrowShape.head}
-              fill={arrowColor}
-              stroke={arrowColor}
-              strokeWidth={SQUARE_SIZE * 0.04}
-              strokeLinejoin="round"
-            />
-          </svg>
-        )}
+        >
+          <MoveBadge quality={moveQuality} size="100%" className="h-full w-full" />
+        </div>
+      )}
+      {arrowShape && (
+        <svg
+          viewBox={`0 0 ${BOARD_VIEWBOX} ${BOARD_VIEWBOX}`}
+          className="pointer-events-none absolute inset-0 z-30 h-full w-full"
+          aria-hidden="true"
+        >
+          <path
+            d={arrowShape.stem}
+            fill="none"
+            stroke={arrowColor}
+            strokeWidth={SQUARE_SIZE * ARROW_STEM_WIDTH}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <polygon
+            points={arrowShape.head}
+            fill={arrowColor}
+            stroke={arrowColor}
+            strokeWidth={SQUARE_SIZE * 0.04}
+            strokeLinejoin="round"
+          />
+        </svg>
+      )}
 
       <dialog
         ref={promotionDialog}
@@ -492,7 +476,6 @@ export function Board({
           ))}
         </div>
       </dialog>
-      </div>
     </div>
   );
 }

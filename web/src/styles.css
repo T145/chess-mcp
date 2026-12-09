@@ -37,6 +37,29 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/*
+ * A chosen backdrop fills the viewport behind the app. The page shell is
+ * transparent, so the artwork reads around the board and through the page
+ * gutters, while the scrim keeps text on the dark surfaces legible. The layer
+ * sits at z-index -1 so it paints above the body background but below the
+ * app's in-flow content.
+ */
+body[data-backdrop="true"]::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image:
+    linear-gradient(rgba(9, 12, 16, 0.34), rgba(9, 12, 16, 0.26)),
+    var(--app-backdrop);
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
+  /* Drop artwork is drawn dark, so lift it enough to read behind the app. */
+  filter: brightness(1.35) saturate(1.15);
+}
+
 * {
   box-sizing: border-box;
 }

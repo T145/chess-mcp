@@ -57,6 +57,7 @@ export interface BuiltinThemeDefinition extends ThemeMetadata {
 export type ThemeAssetSource =
   | { readonly type: 'lichess'; readonly directory: string }
   | { readonly type: 'chesscom'; readonly slug: string }
+  | { readonly type: 'chesscomAssets'; readonly slug: string }
   | { readonly type: 'files'; readonly files: Readonly<Record<PieceCode, string>> };
 
 export interface RuntimeThemeDefinition extends ThemeMetadata {
@@ -162,6 +163,12 @@ function chesscomTheme(slug: string, name: string): LocalThemeDefinition {
   };
 }
 
+/**
+ * Board-library sets, resolved by slug. Three are left out on purpose: `classic`
+ * duplicates the built-in Default art, `icy_sea` publishes white silhouette masks,
+ * and `chesskid` is pixel-identical to `club` on all 12 pieces while never
+ * publishing a 300 px render.
+ */
 export const CHESSCOM_THEMES: readonly LocalThemeDefinition[] = [
   chesscomTheme('neo', 'NEO'),
   chesscomTheme('wood', 'Wood'),
@@ -197,12 +204,98 @@ export const CHESSCOM_THEMES: readonly LocalThemeDefinition[] = [
   chesscomTheme('3d_plastic', '3D Plastic'),
   chesscomTheme('3d_staunton', '3D Staunton'),
   chesscomTheme('3d_wood', '3D Wood'),
-  chesscomTheme('chesskid', 'Chesskid'),
   chesscomTheme('clash_chess', 'Clash Chess'),
   chesscomTheme('dark', 'Dark'),
   chesscomTheme('blindfold', 'Blindfold'),
   chesscomTheme('luca', 'Luca'),
   chesscomTheme('bases', 'Bases')
+];
+
+/**
+ * Chess.com publishes two kinds of piece art. Board-library sets (the list above)
+ * are name-derived: `<slug>/<size>/<piece>.png` under `images.chesscomfiles.com`.
+ * Cosmetic sets are not — they use Chess.com's "theme-assets" strategy, where the
+ * browser is handed explicit URLs keyed by an opaque five-character catalog id,
+ * served from `assets-themes.chess.com/image/<id>/<size>/<piece>.png`. Nothing in
+ * the id spells its theme name, so each set is a deliberate addition here.
+ */
+function chesscomCosmeticTheme(id: string, name: string, slug: string): LocalThemeDefinition {
+  return {
+    id,
+    name,
+    author: 'Chess.com',
+    license: 'All rights reserved',
+    licenseUrl: 'https://www.chess.com/legal',
+    source: 'Chess.com',
+    sourceUrl: 'https://www.chess.com',
+    kind: 'local',
+    extension: 'png',
+    assetSource: { type: 'chesscomAssets', slug }
+  };
+}
+
+/**
+ * Seasonal sets, given out for beating a month's bots. Chess.com retires each
+ * drop, after which its slug stops resolving; a copy already in the local theme
+ * cache keeps working, and a dead slug only costs that one set.
+ *
+ * Names: the two confirmed with Chess.com's own announcements keep their titles.
+ * Every other set is named for the drop month the archive first saw it in, using
+ * the official monthly-bot title when that month has one and the plain month
+ * otherwise; ` II` disambiguates the several piece variants one drop ships. The
+ * month is Wayback's first capture, which for a monthly drop lands on release day.
+ * Holiday drops take the holiday's name where the art leaves no doubt — jack-o'-
+ * lantern kings for Halloween 2024 and 2025, a heart-collared king for Valentine's
+ * 2025 — while sets whose art is distinctive but whose title never surfaced keep
+ * the month (September 2025 pixel art, November 2025's heraldic king, May 2026).
+ *
+ * Curation: the host also serves junk alongside the drop art, and it is dropped
+ * here rather than shipped as a look-alike theme. Rejected after comparing every
+ * piece against the sets this catalog already carries:
+ *   - copies of NEO (`5r77j`, `789c2`, `x7aaj`, `ejgfv`, `pxaxj`), 10-12 of 12
+ *     pieces within a few RGB units of `chesscom-neo`;
+ *   - copies of NEO Angle (`896kb`, `8qetl`), likewise against `chesscom-neo_angle`;
+ *   - half-built sets (`b7rof`, `nzmam`, `fccun`, `upee6`, `l80qe`), which mix NEO
+ *     pieces with art shared verbatim between them, or do not publish all 12.
+ * `qmhri` is the odd one out: a distinct silver 3D set released in Band Class's
+ * month but unrelated to it, so it keeps a descriptive name.
+ */
+export const CHESSCOM_COSMETIC_THEMES: readonly LocalThemeDefinition[] = [
+  // Confirmed titles.
+  chesscomCosmeticTheme('chesscom-band-class', 'Band Class', 'ca09k'),
+  chesscomCosmeticTheme('chesscom-endgame-heroes', 'Endgame Heroes', 'zsao7'),
+
+  // 2024 drops.
+  chesscomCosmeticTheme('chesscom-esonb', 'July 2024', 'esonb'),
+  chesscomCosmeticTheme('chesscom-uf7ut', 'August 2024', 'uf7ut'),
+  chesscomCosmeticTheme('chesscom-739bu', 'Halloween 2024', '739bu'),
+
+  // 2025 drops.
+  chesscomCosmeticTheme('chesscom-nojqd', "Valentine's 2025", 'nojqd'),
+  chesscomCosmeticTheme('chesscom-tlwah', 'March 2025', 'tlwah'),
+  chesscomCosmeticTheme('chesscom-2ftt9', 'April 2025', '2ftt9'),
+  chesscomCosmeticTheme('chesscom-oss5o', 'May 2025', 'oss5o'),
+  chesscomCosmeticTheme('chesscom-ahyl1', 'June 2025', 'ahyl1'),
+  chesscomCosmeticTheme('chesscom-nly9k', 'July 2025', 'nly9k'),
+  chesscomCosmeticTheme('chesscom-qz4f8', 'August 2025', 'qz4f8'),
+  chesscomCosmeticTheme('chesscom-uzhe8', 'September 2025', 'uzhe8'),
+  chesscomCosmeticTheme('chesscom-c527p', 'Halloween 2025', 'c527p'),
+  chesscomCosmeticTheme('chesscom-oplnf', 'November 2025', 'oplnf'),
+  chesscomCosmeticTheme('chesscom-uc4sd', 'Holiday', 'uc4sd'),
+
+  // 2026 drops.
+  chesscomCosmeticTheme('chesscom-rdm8q', 'Winter Athletes', 'rdm8q'),
+  chesscomCosmeticTheme('chesscom-4b7r9', 'Winter Athletes II', '4b7r9'),
+  chesscomCosmeticTheme('chesscom-go4fk', 'K-Pop', 'go4fk'),
+  chesscomCosmeticTheme('chesscom-rl8te', 'May 2026', 'rl8te'),
+  chesscomCosmeticTheme('chesscom-foml5', 'May 2026 II', 'foml5'),
+  chesscomCosmeticTheme('chesscom-s29db', 'Aliens', 's29db'),
+  chesscomCosmeticTheme('chesscom-t9xbm', 'Aliens II', 't9xbm'),
+  chesscomCosmeticTheme('chesscom-5juhe', 'The Woods', '5juhe'),
+  chesscomCosmeticTheme('chesscom-g08ph', 'The Odyssey', 'g08ph'),
+  chesscomCosmeticTheme('chesscom-qmhri', '3D Silver', 'qmhri'),
+  chesscomCosmeticTheme('chesscom-uqihi', 'Cryptids', 'uqihi'),
+  chesscomCosmeticTheme('chesscom-nw662', 'Grand Chess Auto', 'nw662')
 ];
 
 const NEO_ANGLE_BASE = 'https://neuedeutsche.com/pieces/piece-stroke-angle';
@@ -237,6 +330,7 @@ export const NEO_ANGLE_THEME: LocalThemeDefinition = {
 
 export const LOCAL_THEMES: readonly LocalThemeDefinition[] = [
   ...CHESSCOM_THEMES,
+  ...CHESSCOM_COSMETIC_THEMES,
   NEO_ANGLE_THEME
 ];
 

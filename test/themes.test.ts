@@ -50,11 +50,24 @@ describe('theme catalog', () => {
     const ids = [BUILTIN_THEME, ...OPEN_THEMES, ...LOCAL_THEMES].map((theme) => theme.id);
     expect(new Set(ids).size).toBe(ids.length);
     expect(OPEN_THEMES).toHaveLength(10);
-    expect(LOCAL_THEMES).toHaveLength(41);
+    expect(LOCAL_THEMES).toHaveLength(68);
     expect(LOCAL_THEMES.some((theme) => theme.name === 'Classic')).toBe(false);
     expect(LOCAL_THEMES.some((theme) => theme.name === 'Icy Sea')).toBe(false);
+    // `chesskid` is the same art as `club`, so only one of the pair ships.
+    expect(LOCAL_THEMES.some((theme) => theme.name === 'Chesskid')).toBe(false);
+    expect(LOCAL_THEMES.some((theme) => theme.name === 'Club')).toBe(true);
     expect(LOCAL_THEMES.some((theme) => theme.name === 'Neo Angle')).toBe(true);
-    expect(RUNTIME_THEMES).toHaveLength(51);
+    expect(LOCAL_THEMES.some((theme) => theme.name === 'Band Class')).toBe(true);
+    expect(LOCAL_THEMES.some((theme) => theme.name === 'Endgame Heroes')).toBe(true);
+    expect(LOCAL_THEMES.some((theme) => theme.name === 'K-Pop')).toBe(true);
+    expect(LOCAL_THEMES.some((theme) => theme.name === 'Halloween 2025')).toBe(true);
+    expect(LOCAL_THEMES.some((theme) => theme.name === "Valentine's 2025")).toBe(true);
+    // Seasonal ids that only republish NEO or NEO Angle, or ship half-built art,
+    // stay out of the catalog rather than appearing as look-alike themes.
+    for (const dropped of ['chesscom-pxaxj', 'chesscom-ejgfv', 'chesscom-8qetl', 'chesscom-b7rof']) {
+      expect(LOCAL_THEMES.some((theme) => theme.id === dropped)).toBe(false);
+    }
+    expect(RUNTIME_THEMES).toHaveLength(78);
     expect(PIECE_CODES).toHaveLength(12);
   });
 });
@@ -81,7 +94,7 @@ describe('ThemeAssetService', () => {
     await service.ensureAll();
 
     const after = service.catalog();
-    expect(after.themes).toHaveLength(52);
+    expect(after.themes).toHaveLength(79);
     expect(after.status.phase).toBe('ready');
     expect(after.status.ready).toBe(RUNTIME_THEMES.length);
     expect(requests).toBe(RUNTIME_THEMES.length * PIECE_CODES.length);
@@ -89,6 +102,10 @@ describe('ThemeAssetService', () => {
     // The CDN path segment is the render size in pixels; 300 is the largest it
     // serves, so the pieces must not silently fall back to the 150 px set.
     expect(urls).toContain('https://images.chesscomfiles.com/chess-themes/pieces/neo/300/wk.png');
+
+    // Cosmetic sets are keyed by an opaque id on a separate host, never by name.
+    expect(urls).toContain('https://assets-themes.chess.com/image/ca09k/300/wn.png');
+    expect(urls).toContain('https://assets-themes.chess.com/image/zsao7/300/wn.png');
 
     const png = service.assetFile('chesscom-neo', 'wK.png');
     expect(png).not.toBeNull();
@@ -109,8 +126,8 @@ describe('ThemeAssetService', () => {
       fetchImpl: (input) => {
         const url = fetchUrl(input);
         urls.push(url);
-        // `chesskid` really does stop at 150 px; every other set publishes 300.
-        if (url.includes('/chesskid/300/')) {
+        // `dark` really does stop at 150 px; every other set publishes 300.
+        if (url.includes('/dark/300/')) {
           return Promise.resolve(new Response('missing', { status: 403 }));
         }
         return fakeFetch(input);
@@ -121,12 +138,41 @@ describe('ThemeAssetService', () => {
     await service.ensureAll();
 
     expect(urls).toContain(
-      'https://images.chesscomfiles.com/chess-themes/pieces/chesskid/150/wk.png'
+      'https://images.chesscomfiles.com/chess-themes/pieces/dark/150/wk.png'
     );
-    expect(service.assetFile('chesscom-chesskid', 'wK.png')).not.toBeNull();
+    expect(service.assetFile('chesscom-dark', 'wK.png')).not.toBeNull();
     const catalog = service.catalog();
     expect(catalog.status.phase).toBe('ready');
     expect(catalog.status.ready).toBe(RUNTIME_THEMES.length);
+  });
+
+  it('falls back to the 150 px render when a cosmetic set answers 404', async () => {
+    const urls: string[] = [];
+    const service = new ThemeAssetService({
+      dataDir: tempDir(),
+      fetchImpl: (input) => {
+        const url = fetchUrl(input);
+        urls.push(url);
+        // The cosmetic host publishes 150 and 300 only and misses with a 404,
+        // where the board CDN uses a 403; both must walk down to 150.
+        if (url.includes('assets-themes.chess.com') && url.includes('/300/')) {
+          return Promise.resolve(new Response('missing', { status: 404 }));
+        }
+        return fakeFetch(input);
+      },
+      log: () => {}
+    });
+
+    await service.ensureAll();
+
+    expect(urls).toContain('https://assets-themes.chess.com/image/ca09k/150/wn.png');
+    // A permanent 404 is not retried, so each piece asks for 300 px exactly once.
+    const tried300 = urls.filter((url) =>
+      url.startsWith('https://assets-themes.chess.com/image/ca09k/300/')
+    );
+    expect(tried300).toHaveLength(PIECE_CODES.length);
+    expect(service.assetFile('chesscom-band-class', 'wN.png')).not.toBeNull();
+    expect(service.catalog().status.ready).toBe(RUNTIME_THEMES.length);
   });
 
   it('does nothing when downloads are disabled', async () => {
@@ -215,7 +261,7 @@ describe('theme asset route', () => {
         const catalog = (await (await fetch(`${base}/api/themes`)).json()) as {
           themes: unknown[];
         };
-        expect(catalog.themes).toHaveLength(52);
+        expect(catalog.themes).toHaveLength(79);
 
         const asset = await fetch(`${base}/theme-assets/chesscom-neo/wK.png`);
         expect(asset.status).toBe(200);

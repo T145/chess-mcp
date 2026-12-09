@@ -169,7 +169,7 @@ choice in `localStorage`. **Default** uses react-chessboard's built-in Cburnett 
 (CC BY-SA 3.0, via Wikimedia Commons).
 
 Theme management is centralized in `src/shared/themes.ts`, which defines the
-built-in theme plus 51 runtime sets: 10 permissively licensed Lichess sets, 40
+built-in theme plus 78 runtime sets: 10 permissively licensed Lichess sets, 67
 Chess.com sets, and Neo Angle. The picker loads `/api/themes` and polls while
 the page is open, so server-managed sets appear as they become available.
 
@@ -180,16 +180,41 @@ the Stockfish install hook. Passing `--no-engine-download` disables Stockfish,
 theme, opening-book, and puzzle downloads.
 
 Chess.com renders each piece at a size chosen by a URL path segment. The service
-requests the 300 px master render and falls back to 150 px for the two sets that
-never published the larger size (`chesskid` and `dark`); anything larger than
-300 px answers 403. Cached files are reused as-is, so switching resolution needs
-the matching `<data-dir>/themes/chesscom-*` folders removed once.
+requests the 300 px master render and falls back to 150 px for the one set that
+never published the larger size (`dark`); anything larger than 300 px answers
+403. Cached files are reused as-is, so switching resolution needs the matching
+`<data-dir>/themes/chesscom-*` folders removed once.
+
+Chess.com's seasonal sets — the monthly bot drop pieces — are not part of the
+name-derived list above. They use Chess.com's "theme-assets" strategy, where the
+browser is handed explicit URLs keyed by an opaque five-character catalog id:
+`assets-themes.chess.com/image/<id>/<size>/<piece>.png` (`150` and `300` only).
+The id encodes nothing about the theme, and the store has no listing or index, so
+`CHESSCOM_COSMETIC_THEMES` is a curated table of the 28 that are worth showing.
+Names come from the drop month: the official monthly-bot title when that month has
+one (**Holiday**, **Winter Athletes**, **K-Pop**, **Aliens**, **The Woods**, **The
+Odyssey**, **Band Class**, **Cryptids**, **Grand Chess Auto**, **Endgame Heroes**),
+the holiday where the art leaves no doubt (**Halloween 2024**, **Valentine's
+2025**, **Halloween 2025** — jack-o'-lantern and heart-collared kings), and the
+plain month otherwise, with ` II` disambiguating the several piece variants a
+single drop ships; the month is the archive's first capture of the set, which lands
+on release day. Sets whose art is unmistakably its own but whose title never
+surfaced keep the month label (September 2025 pixel art, November 2025's heraldic
+king bust, May 2026's skull set). Curating matters because the host also returns look-alikes
+and half-built art: ids that republish **NEO** or **NEO Angle** (10-12 of 12 pieces
+within a few RGB units of those sets) and ids that mix NEO pieces with art reused
+verbatim between them are excluded, so the picker never offers a duplicate of a
+theme it already has. Chess.com retires these drops, so a dead id costs only that
+one set while the cached copy keeps working; the 93 board ids on the same host
+(`background.png`, `200.png`) are not wired up yet.
 
 The Lichess sets use Apache-2.0, CC0-1.0, CC BY 4.0, CC BY-SA 4.0, or MIT; the
 Chess.com and Neo Angle sets are local-only and labelled “All rights reserved”.
 Each catalog entry carries its author, license, and source URL, which the picker
 displays. `Classic` is excluded because it duplicates Default; `Icy Sea` is
-excluded because its CDN files are white silhouette/mask images.
+excluded because its CDN files are white silhouette/mask images; `Chesskid` is
+excluded because it is the same art as `Club` on all 12 pieces (and never
+published a 300 px render, unlike `Club`).
 
 ## Play against an LLM
 

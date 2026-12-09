@@ -16,11 +16,14 @@ import {
 import type { FetchLike } from '../shared/fetch.js';
 
 const CHESSCOM_BASE = 'https://images.chesscomfiles.com/chess-themes/pieces';
+/** Cosmetic sets use their own host, keyed by an opaque catalog id, not a name. */
+const CHESSCOM_ASSETS_BASE = 'https://assets-themes.chess.com/image';
 /**
- * Chess.com renders each piece at a size given by the URL path segment, and
- * larger segments answer 403. 300 px is the biggest most sets publish, but
- * `chesskid` and `dark` stop at 150, so walk the sizes from largest down and
- * keep the first that responds.
+ * Chess.com renders each piece at a size given by the URL path segment. 300 px is
+ * the biggest most sets publish, but the board CDN answers 403 for anything larger
+ * and `chesskid` and `dark` stop at 150. The cosmetic host publishes exactly 150
+ * and 300 and answers 404 elsewhere. Either way, walk the sizes from largest down
+ * and keep the first that responds.
  */
 const CHESSCOM_SIZES = [300, 150] as const;
 const LICHESS_BASE = 'https://raw.githubusercontent.com/lichess-org/lila/master/public/piece';
@@ -180,7 +183,12 @@ export class ThemeAssetService {
 
   private fetchAsset(theme: Readonly<RuntimeThemeDefinition>, code: PieceCode): Promise<Buffer> {
     const source = theme.assetSource;
-    if (source.type === 'chesscom') return this.fetchChesscomPiece(source.slug, code);
+    if (source.type === 'chesscom') {
+      return this.fetchSizedPiece(CHESSCOM_BASE, source.slug, code);
+    }
+    if (source.type === 'chesscomAssets') {
+      return this.fetchSizedPiece(CHESSCOM_ASSETS_BASE, source.slug, code);
+    }
     const url =
       source.type === 'lichess'
         ? `${LICHESS_BASE}/${source.directory}/${code}.svg`
@@ -190,11 +198,12 @@ export class ThemeAssetService {
 
   /**
    * Try the known Chess.com render sizes largest-first. Only the final candidate
-   * is retried: a missing size is a permanent 403, not a transient blip.
+   * is retried: a missing size is a permanent 403 or 404, not a transient blip.
    * Recursive like `fetchFile`, which keeps the cascade sequential without an
    * `await` inside a loop.
    */
-  private async fetchChesscomPiece(
+  private async fetchSizedPiece(
+    base: string,
     slug: string,
     code: PieceCode,
     index = 0,
@@ -206,12 +215,12 @@ export class ThemeAssetService {
         cause: lastError instanceof Error ? lastError : undefined
       });
     }
-    const url = `${CHESSCOM_BASE}/${slug}/${size}/${code.toLowerCase()}.png`;
+    const url = `${base}/${slug}/${size}/${code.toLowerCase()}.png`;
     const maxAttempts = index === CHESSCOM_SIZES.length - 1 ? ATTEMPTS : 1;
     try {
       return await this.fetchFile(url, 'png', 1, maxAttempts);
     } catch (error) {
-      return this.fetchChesscomPiece(slug, code, index + 1, error);
+      return this.fetchSizedPiece(base, slug, code, index + 1, error);
     }
   }
 

@@ -1,4 +1,4 @@
-import type { ThemeAssetStatus } from './themes.js';
+import type { PieceThemeAssetStatus } from './pieceThemes.js';
 
 /** Provenance shared by every board and backdrop this catalog ships. */
 export interface BoardThemeMetadata {
@@ -40,7 +40,7 @@ export interface BoardBackgroundEntry extends BoardBackgroundDefinition {
 export interface BoardCatalogResponse {
   readonly themes: readonly BoardThemeEntry[];
   readonly backgrounds: readonly BoardBackgroundEntry[];
-  readonly status: ThemeAssetStatus;
+  readonly status: PieceThemeAssetStatus;
 }
 
 const CHESSCOM = {
@@ -321,7 +321,7 @@ export const DEFAULT_BOARD_THEME_ID = 'board-default';
 /**
  * Backdrops from the monthly bot drops: each drop publishes its artwork as
  * `background.png` beside the pieces. Names follow the same drop calendar as
- * `CHESSCOM_COSMETIC_THEMES`, so a backdrop and its pieces read alike.
+ * `CHESSCOM_COSMETIC_PIECE_THEMES`, so a backdrop and its pieces read alike.
  */
 export const BOARD_BACKGROUNDS: readonly BoardBackgroundDefinition[] = [
   {

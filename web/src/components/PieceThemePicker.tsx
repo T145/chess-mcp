@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 
 import { PieceImage } from '../lib/pieceRenderers';
 import {
-  loadThemeCatalog,
+  loadPieceThemeCatalog,
   setPieceTheme,
   usePieceTheme,
   usePieceThemes,
@@ -19,7 +19,7 @@ const PREVIEW = [
   { color: 'black', kind: 'p', light: false }
 ] as const satisfies readonly { color: PieceColor; kind: PieceKind; light: boolean }[];
 
-function ThemePreview({ theme }: Readonly<{ theme: PieceTheme }>) {
+function PieceThemePreview({ theme }: Readonly<{ theme: PieceTheme }>) {
   return (
     <div className="grid grid-cols-4 overflow-hidden rounded-md border border-line">
       {PREVIEW.map((cell) => (
@@ -41,13 +41,13 @@ function ThemePreview({ theme }: Readonly<{ theme: PieceTheme }>) {
 }
 
 /** The piece-set grid, shared by the Themes page and the legacy dialog. */
-export function ThemePicker() {
+export function PieceThemePicker() {
   const selected = usePieceTheme();
   const themes = usePieceThemes();
 
   useEffect(() => {
-    void loadThemeCatalog();
-    const timer = window.setInterval(() => void loadThemeCatalog(), 1_500);
+    void loadPieceThemeCatalog();
+    const timer = window.setInterval(() => void loadPieceThemeCatalog(), 1_500);
     return () =>{  window.clearInterval(timer); };
   }, []);
 
@@ -69,7 +69,7 @@ export function ThemePicker() {
                   : 'border-line bg-panel-2 hover:border-muted/40'
               }`}
             >
-              <ThemePreview theme={theme} />
+              <PieceThemePreview theme={theme} />
               <span className="mt-2 flex items-center gap-1.5">
                 <span className="truncate text-sm font-semibold">{theme.name}</span>
                 {active && <CheckIcon className="ml-auto h-4 w-4 shrink-0 text-accent-strong" />}

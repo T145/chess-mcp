@@ -118,8 +118,8 @@ export const PROFILE_IMAGE_MAX_LENGTH = 400_000;
 
 /** Per-account display preferences; fields are null until the user picks one. */
 export interface PreferencesResponse {
-  /** Piece-set theme id, e.g. "default" or "kiwen-suwi". */
-  readonly themeId: string | null;
+  /** Piece-theme id, e.g. "default" or "kiwen-suwi". */
+  readonly pieceThemeId: string | null;
   /** Board theme id, e.g. "board-green"; null uses the built-in board. */
   readonly boardThemeId: string | null;
   /** Backdrop id, e.g. "bg-d65et"; null leaves the board on a plain surface. */
@@ -128,7 +128,7 @@ export interface PreferencesResponse {
 
 /** Omitting a field leaves it unchanged; null clears it. */
 export interface UpdatePreferencesRequest {
-  readonly themeId?: string | null;
+  readonly pieceThemeId?: string | null;
   readonly boardThemeId?: string | null;
   readonly boardBackgroundId?: string | null;
 }

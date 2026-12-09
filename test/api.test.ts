@@ -218,7 +218,7 @@ describe('HTTP API and WebSocket', () => {
       });
       expect(initial.status).toBe(200);
       expect(await initial.json()).toEqual({
-        themeId: null,
+        pieceThemeId: null,
         boardThemeId: null,
         boardBackgroundId: null
       });
@@ -226,11 +226,11 @@ describe('HTTP API and WebSocket', () => {
       const saved = await fetch(`${server.base}/api/preferences`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', Cookie: cookie },
-        body: JSON.stringify({ themeId: 'kiwen-suwi' })
+        body: JSON.stringify({ pieceThemeId: 'kiwen-suwi' })
       });
       expect(saved.status).toBe(200);
       expect(await saved.json()).toEqual({
-        themeId: 'kiwen-suwi',
+        pieceThemeId: 'kiwen-suwi',
         boardThemeId: null,
         boardBackgroundId: null
       });
@@ -239,7 +239,7 @@ describe('HTTP API and WebSocket', () => {
         headers: { Cookie: cookie }
       });
       expect(await reloaded.json()).toEqual({
-        themeId: 'kiwen-suwi',
+        pieceThemeId: 'kiwen-suwi',
         boardThemeId: null,
         boardBackgroundId: null
       });
@@ -252,7 +252,7 @@ describe('HTTP API and WebSocket', () => {
       });
       expect(board.status).toBe(200);
       expect(await board.json()).toEqual({
-        themeId: 'kiwen-suwi',
+        pieceThemeId: 'kiwen-suwi',
         boardThemeId: DEFAULT_BOARD_THEME_ID,
         boardBackgroundId: 'bg-d65et'
       });
@@ -267,19 +267,19 @@ describe('HTTP API and WebSocket', () => {
       const unknown = await fetch(`${server.base}/api/preferences`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', Cookie: cookie },
-        body: JSON.stringify({ themeId: 'not-a-theme' })
+        body: JSON.stringify({ pieceThemeId: 'not-a-theme' })
       });
       expect(unknown.status).toBe(400);
-      expect(((await unknown.json()) as { error: string }).error).toMatch(/unknown theme/ui);
+      expect(((await unknown.json()) as { error: string }).error).toMatch(/unknown piece theme/ui);
 
       // Clearing one field leaves the board choices alone.
       const cleared = await fetch(`${server.base}/api/preferences`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', Cookie: cookie },
-        body: JSON.stringify({ themeId: null })
+        body: JSON.stringify({ pieceThemeId: null })
       });
       expect(await cleared.json()).toEqual({
-        themeId: null,
+        pieceThemeId: null,
         boardThemeId: DEFAULT_BOARD_THEME_ID,
         boardBackgroundId: 'bg-d65et'
       });

@@ -11,7 +11,7 @@ import {
 } from '../shared/boards.js';
 import { isPngFile } from '../shared/assets.js';
 import type { FetchLike } from '../shared/fetch.js';
-import type { ThemeAssetStatus } from '../shared/themes.js';
+import type { PieceThemeAssetStatus } from '../shared/pieceThemes.js';
 
 const BOARD_TEXTURE_BASE = 'https://images.chesscomfiles.com/chess-themes/boards';
 const BACKGROUND_BASE = 'https://assets-themes.chess.com/image';
@@ -60,7 +60,7 @@ export class BoardAssetService {
   private readonly fetchImpl: FetchLike;
   private readonly log: (message: string) => void;
   private readonly complete = new Set<string>();
-  private status: ThemeAssetStatus;
+  private status: PieceThemeAssetStatus;
   private inFlight: Promise<void> | null = null;
 
   constructor(options: Readonly<BoardAssetServiceOptions>) {
@@ -78,7 +78,7 @@ export class BoardAssetService {
     };
   }
 
-  statusInfo(): ThemeAssetStatus {
+  statusInfo(): PieceThemeAssetStatus {
     return { ...this.status };
   }
 
@@ -107,8 +107,8 @@ export class BoardAssetService {
   }
 
   /** Absolute path for a ready board texture, or null. */
-  textureFile(themeId: string): string | null {
-    const theme = BOARD_THEMES.find((candidate) => candidate.id === themeId);
+  textureFile(pieceThemeId: string): string | null {
+    const theme = BOARD_THEMES.find((candidate) => candidate.id === pieceThemeId);
     if (!theme || theme.texture === null) return null;
     const file = path.join(this.root, `${theme.id}.png`);
     return existsSync(file) && isPngFile(file) ? file : null;
@@ -188,8 +188,8 @@ export class BoardAssetService {
     return textures + backdrops;
   }
 
-  private async downloadTexture(themeId: string, slug: string): Promise<void> {
-    const target = path.join(this.root, `${themeId}.png`);
+  private async downloadTexture(pieceThemeId: string, slug: string): Promise<void> {
+    const target = path.join(this.root, `${pieceThemeId}.png`);
     if (isPngFile(target)) return;
     await writeFile(target, await this.fetchTexture(slug));
   }

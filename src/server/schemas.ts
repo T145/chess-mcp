@@ -63,7 +63,7 @@ export const signinSchema = z.object({
 }) satisfies z.ZodType<SigninRequest>;
 
 export const preferencesSchema = z.object({
-  themeId: z.string().min(1).max(64).nullable().optional(),
+  pieceThemeId: z.string().min(1).max(64).nullable().optional(),
   boardThemeId: z.string().min(1).max(64).nullable().optional(),
   boardBackgroundId: z.string().min(1).max(64).nullable().optional()
 }) satisfies z.ZodType<UpdatePreferencesRequest>;

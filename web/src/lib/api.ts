@@ -1,5 +1,5 @@
 import type { BoardCatalogResponse } from '../../../src/shared/boards';
-import type { ThemeCatalogResponse } from '../../../src/shared/themes';
+import type { PieceThemeCatalogResponse } from '../../../src/shared/pieceThemes';
 import type {
   CourseProgressResponse,
   CourseResponse,
@@ -197,8 +197,8 @@ export const api = {
     return request('/api/engine');
   },
 
-  getThemes(): Promise<ThemeCatalogResponse> {
-    return request('/api/themes', { cache: 'no-store' });
+  getPieceThemes(): Promise<PieceThemeCatalogResponse> {
+    return request('/api/piece-themes', { cache: 'no-store' });
   },
 
   /** Board textures and drop backdrops; square colours arrive with the catalog. */

@@ -13,7 +13,7 @@ import type {
   PuzzleStatus,
   PuzzleView
 } from '../shared/puzzles.js';
-import type { ThemeRoutes } from '../themes/service.js';
+import type { PieceThemeRoutes } from '../pieceThemes/service.js';
 import type { GameStore } from '../store.js';
 
 /** The slice of the bot cache the HTTP API needs (easy to fake in tests). */
@@ -65,7 +65,7 @@ export interface PuzzleRoutes {
 /** Optional collaborators the app wires in; each is disabled when absent. */
 export interface AppOptions {
   readonly review?: ReviewRoutes | null;
-  readonly themes?: ThemeRoutes | null;
+  readonly pieceThemes?: PieceThemeRoutes | null;
   /** Board textures and drop backdrops; boards still render without them. */
   readonly boards?: BoardRoutes | null;
   readonly openings?: OpeningsRoutes | null;
@@ -90,7 +90,7 @@ export interface ServerContext {
   /** Accounts are always enabled. */
   readonly profiles: ProfileRoutes;
   readonly review: ReviewRoutes | null;
-  readonly themes: ThemeRoutes | null;
+  readonly pieceThemes: PieceThemeRoutes | null;
   readonly boards: BoardRoutes | null;
   readonly openings: OpeningsRoutes | null;
   /** Puzzle training; null when the server was started without it. */

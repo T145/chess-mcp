@@ -1,18 +1,18 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, renameSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import {
-  BUILTIN_THEME,
+  BUILTIN_PIECE_THEME,
   PIECE_CODES,
-  RUNTIME_THEMES,
-  themeEntry,
+  RUNTIME_PIECE_THEMES,
+  pieceThemeEntry,
   type PieceCode,
-  type RuntimeThemeDefinition,
-  type ThemeAssetStatus,
-  type ThemeCatalogEntry,
-  type ThemeCatalogResponse
-} from '../shared/themes.js';
+  type RuntimePieceThemeDefinition,
+  type PieceThemeAssetStatus,
+  type PieceThemeCatalogEntry,
+  type PieceThemeCatalogResponse
+} from '../shared/pieceThemes.js';
 import type { FetchLike } from '../shared/fetch.js';
 
 const CHESSCOM_BASE = 'https://images.chesscomfiles.com/chess-themes/pieces';
@@ -32,7 +32,7 @@ const ATTEMPTS = 3;
 const TIMEOUT_MS = 30_000;
 const PIECE_CODE_SET: ReadonlySet<string> = new Set(PIECE_CODES);
 
-export interface ThemeAssetServiceOptions {
+export interface PieceThemeAssetServiceOptions {
   dataDir: string;
   /** False when the user disabled automatic downloads. */
   enabled?: boolean;
@@ -62,32 +62,43 @@ function sleep(ms: number): Promise<void> {
 
 /**
  * Owns the runtime piece sets (permissive Lichess SVGs and local Chess.com /
- * Neo Angle PNGs). Files live in `<data-dir>/themes/<theme-id>/<piece>.<ext>`
- * and are served by the HTTP app at `/theme-assets/<theme-id>/<file>`.
+ * Neo Angle PNGs). Files live in `<data-dir>/piece-themes/<theme-id>/<piece>.<ext>`
+ * and are served by the HTTP app at `/piece-theme-assets/<theme-id>/<file>`.
  */
-export class ThemeAssetService {
+export class PieceThemeAssetService {
   readonly root: string;
   private readonly enabled: boolean;
   private readonly fetchImpl: FetchLike;
   private readonly log: (message: string) => void;
   private readonly complete = new Set<string>();
-  private status: ThemeAssetStatus;
+  private status: PieceThemeAssetStatus;
   private inFlight: Promise<void> | null = null;
 
-  constructor(options: Readonly<ThemeAssetServiceOptions>) {
-    this.root = path.join(path.resolve(options.dataDir), 'themes');
+  constructor(options: Readonly<PieceThemeAssetServiceOptions>) {
+    const base = path.resolve(options.dataDir);
+    this.root = path.join(base, 'piece-themes');
+    // Builds before the rename wrote to `<data-dir>/themes`; moving the folder
+    // keeps an existing cache instead of downloading every set again.
+    const legacy = path.join(base, 'themes');
+    if (existsSync(legacy) && !existsSync(this.root)) {
+      try {
+        renameSync(legacy, this.root);
+      } catch {
+        // A locked folder only costs a re-download; the new path wins either way.
+      }
+    }
     this.enabled = options.enabled ?? true;
     this.fetchImpl = options.fetchImpl ?? fetch;
     this.log = options.log ?? (() => {});
     this.status = {
       phase: this.enabled ? 'idle' : 'disabled',
       ready: 0,
-      total: RUNTIME_THEMES.length,
+      total: RUNTIME_PIECE_THEMES.length,
       error: null
     };
   }
 
-  statusInfo(): ThemeAssetStatus {
+  statusInfo(): PieceThemeAssetStatus {
     return { ...this.status };
   }
 
@@ -102,11 +113,11 @@ export class ThemeAssetService {
     return this.inFlight;
   }
 
-  catalog(): ThemeCatalogResponse {
-    const themes: ThemeCatalogEntry[] = [
-      themeEntry(BUILTIN_THEME),
-      ...RUNTIME_THEMES.filter((theme) => this.isComplete(theme)).map((theme) =>
-        themeEntry(theme, `/theme-assets/${theme.id}`)
+  catalog(): PieceThemeCatalogResponse {
+    const themes: PieceThemeCatalogEntry[] = [
+      pieceThemeEntry(BUILTIN_PIECE_THEME),
+      ...RUNTIME_PIECE_THEMES.filter((theme) => this.isComplete(theme)).map((theme) =>
+        pieceThemeEntry(theme, `/piece-theme-assets/${theme.id}`)
       )
     ];
 
@@ -114,8 +125,8 @@ export class ThemeAssetService {
   }
 
   /** Absolute path for a complete runtime theme asset, or null. */
-  assetFile(themeId: string, file: string): string | null {
-    const theme = RUNTIME_THEMES.find((candidate) => candidate.id === themeId);
+  assetFile(pieceThemeId: string, file: string): string | null {
+    const theme = RUNTIME_PIECE_THEMES.find((candidate) => candidate.id === pieceThemeId);
     if (!theme) return null;
     const suffix = `.${theme.extension}`;
     if (!file.endsWith(suffix)) return null;
@@ -126,7 +137,7 @@ export class ThemeAssetService {
     return existsSync(target) && isAsset(target, theme.extension) ? target : null;
   }
 
-  private isComplete(theme: Readonly<RuntimeThemeDefinition>): boolean {
+  private isComplete(theme: Readonly<RuntimePieceThemeDefinition>): boolean {
     if (this.complete.has(theme.id)) return true;
     const done = PIECE_CODES.every((code) =>
       isAsset(path.join(this.root, theme.id, `${code}.${theme.extension}`), theme.extension)
@@ -137,21 +148,21 @@ export class ThemeAssetService {
 
   private async downloadAll(): Promise<void> {
     this.status = { ...this.status, phase: 'downloading', error: null };
-    this.log(`Themes: checking ${RUNTIME_THEMES.length} runtime sets in ${this.root}`);
+    this.log(`Piece themes: checking ${RUNTIME_PIECE_THEMES.length} runtime sets in ${this.root}`);
     const failureCount = await this.processThemes(0);
 
-    const ready = RUNTIME_THEMES.filter((theme) => this.isComplete(theme)).length;
+    const ready = RUNTIME_PIECE_THEMES.filter((theme) => this.isComplete(theme)).length;
     this.status = {
       phase: ready > 0 ? 'ready' : 'failed',
       ready,
-      total: RUNTIME_THEMES.length,
+      total: RUNTIME_PIECE_THEMES.length,
       error: failureCount > 0 ? `${failureCount} theme(s) could not be downloaded` : null
     };
-    this.log(`Themes: ${ready}/${RUNTIME_THEMES.length} runtime sets ready`);
+    this.log(`Piece themes: ${ready}/${RUNTIME_PIECE_THEMES.length} runtime sets ready`);
   }
 
   private async processThemes(index: number): Promise<number> {
-    const theme = RUNTIME_THEMES[index];
+    const theme = RUNTIME_PIECE_THEMES[index];
     if (!theme) return 0;
     let failures = 0;
     if (!this.isComplete(theme)) {
@@ -166,7 +177,7 @@ export class ThemeAssetService {
     return failures + (await this.processThemes(index + 1));
   }
 
-  private async downloadTheme(theme: Readonly<RuntimeThemeDefinition>): Promise<void> {
+  private async downloadTheme(theme: Readonly<RuntimePieceThemeDefinition>): Promise<void> {
     const directory = path.join(this.root, theme.id);
     await mkdir(directory, { recursive: true });
     await Promise.all(
@@ -181,7 +192,7 @@ export class ThemeAssetService {
     if (this.isComplete(theme)) this.complete.add(theme.id);
   }
 
-  private fetchAsset(theme: Readonly<RuntimeThemeDefinition>, code: PieceCode): Promise<Buffer> {
+  private fetchAsset(theme: Readonly<RuntimePieceThemeDefinition>, code: PieceCode): Promise<Buffer> {
     const source = theme.assetSource;
     if (source.type === 'chesscom') {
       return this.fetchSizedPiece(CHESSCOM_BASE, source.slug, code);
@@ -261,4 +272,4 @@ export class ThemeAssetService {
   }
 }
 
-export type ThemeRoutes = Pick<ThemeAssetService, 'catalog' | 'assetFile'>;
+export type PieceThemeRoutes = Pick<PieceThemeAssetService, 'catalog' | 'assetFile'>;

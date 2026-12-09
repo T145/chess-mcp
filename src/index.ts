@@ -22,7 +22,7 @@ import { serveStdioMcp } from './stdio.js';
 import { resolveDataDir } from './storage.js';
 import { GameStore } from './store.js';
 import { BoardAssetService } from './boards/service.js';
-import { ThemeAssetService } from './themes/service.js';
+import { PieceThemeAssetService } from './pieceThemes/service.js';
 
 interface CliOptions {
   dev: boolean;
@@ -186,12 +186,12 @@ async function main(): Promise<void> {
 
   const courses = new CourseStore({ dataDir: options.dataDir });
   const courseProgress = new ProgressStore({ dataDir: options.dataDir });
-  const themes = new ThemeAssetService({
+  const pieceThemes = new PieceThemeAssetService({
     dataDir: options.dataDir,
     enabled: options.engineDownload,
     log
   });
-  if (options.engineDownload) void themes.ensureAll();
+  if (options.engineDownload) void pieceThemes.ensureAll();
   const boards = new BoardAssetService({
     dataDir: options.dataDir,
     enabled: options.engineDownload,
@@ -216,7 +216,7 @@ async function main(): Promise<void> {
     autoInstall: options.engineDownload,
     depth: options.engineDepth,
     onInstallStart: async () => {
-      await Promise.all([themes.ensureAll(), boards.ensureAll()]);
+      await Promise.all([pieceThemes.ensureAll(), boards.ensureAll()]);
     },
     log
   });
@@ -254,7 +254,7 @@ async function main(): Promise<void> {
 
   const { app, mcpHandler, courseMcpHandler } = createApp(store, {
     review,
-    themes,
+    pieceThemes,
     boards,
     openings,
     puzzles,

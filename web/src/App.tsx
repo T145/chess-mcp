@@ -20,7 +20,7 @@ import {
 } from './lib/account';
 import { startLive, useLive } from './lib/live';
 import { syncBoardWithAccount } from './lib/boardThemes';
-import { syncThemeWithAccount } from './lib/pieceThemes';
+import { syncPieceThemeWithAccount } from './lib/pieceThemes';
 import { Link, usePathname } from './lib/router';
 
 const COLLAPSE_KEY = 'chess-mcp:sidebar-collapsed';
@@ -56,7 +56,7 @@ export function App() {
         if (profile) {
           setAccount(saveAccount(profile));
           // Restore the board and piece set this account last chose.
-          void syncThemeWithAccount();
+          void syncPieceThemeWithAccount();
           void syncBoardWithAccount();
         } else {
           clearAccount();
@@ -200,7 +200,7 @@ export function App() {
             setAccount(next);
             // A fresh sign-in should pick up that account's saved appearance.
             if (next) {
-              void syncThemeWithAccount();
+              void syncPieceThemeWithAccount();
               void syncBoardWithAccount();
             }
           }}

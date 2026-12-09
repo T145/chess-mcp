@@ -27,7 +27,7 @@ export function pieceCode(color: PieceColor, kind: PieceKind): PieceCode {
   return PIECE_KEYS[color][kind];
 }
 
-export interface ThemeMetadata {
+export interface PieceThemeMetadata {
   readonly id: string;
   readonly name: string;
   readonly author: string;
@@ -38,59 +38,59 @@ export interface ThemeMetadata {
 }
 
 /** A resolved theme as sent to the web app. */
-export interface BuiltinCatalogEntry extends ThemeMetadata {
+export interface BuiltinPieceThemeEntry extends PieceThemeMetadata {
   readonly kind: 'builtin';
 }
 
-export interface RuntimeCatalogEntry extends ThemeMetadata {
+export interface RuntimePieceThemeEntry extends PieceThemeMetadata {
   readonly kind: 'open' | 'local';
   readonly baseUrl: string;
   readonly extension: 'svg' | 'png';
 }
 
-export type ThemeCatalogEntry = BuiltinCatalogEntry | RuntimeCatalogEntry;
+export type PieceThemeCatalogEntry = BuiltinPieceThemeEntry | RuntimePieceThemeEntry;
 
-export interface BuiltinThemeDefinition extends ThemeMetadata {
+export interface BuiltinPieceThemeDefinition extends PieceThemeMetadata {
   readonly kind: 'builtin';
 }
 
-export type ThemeAssetSource =
+export type PieceThemeAssetSource =
   | { readonly type: 'lichess'; readonly directory: string }
   | { readonly type: 'chesscom'; readonly slug: string }
   | { readonly type: 'chesscomAssets'; readonly slug: string }
   | { readonly type: 'files'; readonly files: Readonly<Record<PieceCode, string>> };
 
-export interface RuntimeThemeDefinition extends ThemeMetadata {
+export interface RuntimePieceThemeDefinition extends PieceThemeMetadata {
   readonly kind: 'open' | 'local';
   readonly extension: 'svg' | 'png';
-  readonly assetSource: ThemeAssetSource;
+  readonly assetSource: PieceThemeAssetSource;
 }
 
-export interface OpenThemeDefinition extends RuntimeThemeDefinition {
+export interface OpenPieceThemeDefinition extends RuntimePieceThemeDefinition {
   readonly kind: 'open';
 }
 
-export interface LocalThemeDefinition extends RuntimeThemeDefinition {
+export interface LocalPieceThemeDefinition extends RuntimePieceThemeDefinition {
   readonly kind: 'local';
 }
 
-export type ThemeDefinition = BuiltinThemeDefinition | RuntimeThemeDefinition;
+export type PieceThemeDefinition = BuiltinPieceThemeDefinition | RuntimePieceThemeDefinition;
 
-export type ThemeAssetPhase = 'disabled' | 'idle' | 'downloading' | 'ready' | 'failed';
+export type PieceThemeAssetPhase = 'disabled' | 'idle' | 'downloading' | 'ready' | 'failed';
 
-export interface ThemeAssetStatus {
-  readonly phase: ThemeAssetPhase;
+export interface PieceThemeAssetStatus {
+  readonly phase: PieceThemeAssetPhase;
   readonly ready: number;
   readonly total: number;
   readonly error: string | null;
 }
 
-export interface ThemeCatalogResponse {
-  readonly themes: readonly ThemeCatalogEntry[];
-  readonly status: ThemeAssetStatus;
+export interface PieceThemeCatalogResponse {
+  readonly themes: readonly PieceThemeCatalogEntry[];
+  readonly status: PieceThemeAssetStatus;
 }
 
-export const BUILTIN_THEME: BuiltinThemeDefinition = {
+export const BUILTIN_PIECE_THEME: BuiltinPieceThemeDefinition = {
   id: 'default',
   name: 'Default',
   author: 'Colin M.L. Burnett (Cburnett)',
@@ -108,7 +108,7 @@ function openTheme(
   license: string,
   licenseUrl: string,
   directory: string
-): OpenThemeDefinition {
+): OpenPieceThemeDefinition {
   return {
     id,
     name,
@@ -128,7 +128,7 @@ const LICHESS_CC_BY_SA_4 = 'https://creativecommons.org/licenses/by-sa/4.0/';
 const LICHESS_CC0 = 'https://creativecommons.org/publicdomain/zero/1.0/';
 const CHESS_ART_MIT = 'https://github.com/maurimo/chess-art/blob/main/LICENSE';
 
-export const OPEN_THEMES: readonly OpenThemeDefinition[] = [
+export const OPEN_PIECE_THEMES: readonly OpenPieceThemeDefinition[] = [
   openTheme(
     'chessnut',
     'Chessnut',
@@ -148,7 +148,7 @@ export const OPEN_THEMES: readonly OpenThemeDefinition[] = [
   openTheme('celtic', 'Celtic', 'Maurizio Monge', 'MIT', CHESS_ART_MIT, 'celtic')
 ];
 
-function chesscomTheme(slug: string, name: string): LocalThemeDefinition {
+function chesscomTheme(slug: string, name: string): LocalPieceThemeDefinition {
   return {
     id: `chesscom-${slug}`,
     name,
@@ -169,7 +169,7 @@ function chesscomTheme(slug: string, name: string): LocalThemeDefinition {
  * and `chesskid` is pixel-identical to `club` on all 12 pieces while never
  * publishing a 300 px render.
  */
-export const CHESSCOM_THEMES: readonly LocalThemeDefinition[] = [
+export const CHESSCOM_PIECE_THEMES: readonly LocalPieceThemeDefinition[] = [
   chesscomTheme('neo', 'NEO'),
   chesscomTheme('wood', 'Wood'),
   chesscomTheme('glass', 'Glass'),
@@ -219,7 +219,7 @@ export const CHESSCOM_THEMES: readonly LocalThemeDefinition[] = [
  * served from `assets-themes.chess.com/image/<id>/<size>/<piece>.png`. Nothing in
  * the id spells its theme name, so each set is a deliberate addition here.
  */
-function chesscomCosmeticTheme(id: string, name: string, slug: string): LocalThemeDefinition {
+function chesscomCosmeticTheme(id: string, name: string, slug: string): LocalPieceThemeDefinition {
   return {
     id,
     name,
@@ -260,7 +260,7 @@ function chesscomCosmeticTheme(id: string, name: string, slug: string): LocalThe
  * `qmhri` is the odd one out: a distinct silver 3D set released in Band Class's
  * month but unrelated to it, so it keeps a descriptive name.
  */
-export const CHESSCOM_COSMETIC_THEMES: readonly LocalThemeDefinition[] = [
+export const CHESSCOM_COSMETIC_PIECE_THEMES: readonly LocalPieceThemeDefinition[] = [
   // Confirmed titles.
   chesscomCosmeticTheme('chesscom-band-class', 'Band Class', 'ca09k'),
   chesscomCosmeticTheme('chesscom-endgame-heroes', 'Endgame Heroes', 'zsao7'),
@@ -315,7 +315,7 @@ const NEO_ANGLE_FILES: Record<PieceCode, string> = {
   bP: `${NEO_ANGLE_BASE}-dark-pawn.png`
 };
 
-export const NEO_ANGLE_THEME: LocalThemeDefinition = {
+export const NEO_ANGLE_PIECE_THEME: LocalPieceThemeDefinition = {
   id: 'chesscom-neo_angle',
   name: 'Neo Angle',
   author: 'Wolf Bōese (NeueDeutsche)',
@@ -328,29 +328,29 @@ export const NEO_ANGLE_THEME: LocalThemeDefinition = {
   assetSource: { type: 'files', files: NEO_ANGLE_FILES }
 };
 
-export const LOCAL_THEMES: readonly LocalThemeDefinition[] = [
-  ...CHESSCOM_THEMES,
-  ...CHESSCOM_COSMETIC_THEMES,
-  NEO_ANGLE_THEME
+export const LOCAL_PIECE_THEMES: readonly LocalPieceThemeDefinition[] = [
+  ...CHESSCOM_PIECE_THEMES,
+  ...CHESSCOM_COSMETIC_PIECE_THEMES,
+  NEO_ANGLE_PIECE_THEME
 ];
 
-export const RUNTIME_THEMES: readonly RuntimeThemeDefinition[] = [
-  ...OPEN_THEMES,
-  ...LOCAL_THEMES
+export const RUNTIME_PIECE_THEMES: readonly RuntimePieceThemeDefinition[] = [
+  ...OPEN_PIECE_THEMES,
+  ...LOCAL_PIECE_THEMES
 ];
 
-export const ALL_THEMES: readonly ThemeDefinition[] = [
-  BUILTIN_THEME,
-  ...RUNTIME_THEMES
+export const ALL_PIECE_THEMES: readonly PieceThemeDefinition[] = [
+  BUILTIN_PIECE_THEME,
+  ...RUNTIME_PIECE_THEMES
 ];
 
 /** True for an id that names one of the piece sets this build knows about. */
-export function isThemeId(value: string): boolean {
-  return ALL_THEMES.some((theme) => theme.id === value);
+export function isPieceThemeId(value: string): boolean {
+  return ALL_PIECE_THEMES.some((theme) => theme.id === value);
 }
 
-export function themeEntry(theme: Readonly<ThemeDefinition>, baseUrl?: string): ThemeCatalogEntry {
-  const metadata: ThemeMetadata = {
+export function pieceThemeEntry(theme: Readonly<PieceThemeDefinition>, baseUrl?: string): PieceThemeCatalogEntry {
+  const metadata: PieceThemeMetadata = {
     id: theme.id,
     name: theme.name,
     author: theme.author,
@@ -360,22 +360,22 @@ export function themeEntry(theme: Readonly<ThemeDefinition>, baseUrl?: string): 
     sourceUrl: theme.sourceUrl
   };
   if (theme.kind === 'open') {
-    return { ...metadata, kind: 'open', baseUrl: baseUrl ?? `/theme-assets/${theme.id}`, extension: theme.extension };
+    return { ...metadata, kind: 'open', baseUrl: baseUrl ?? `/piece-theme-assets/${theme.id}`, extension: theme.extension };
   }
   if (theme.kind === 'local') {
-    return { ...metadata, kind: 'local', baseUrl: baseUrl ?? `/theme-assets/${theme.id}`, extension: theme.extension };
+    return { ...metadata, kind: 'local', baseUrl: baseUrl ?? `/piece-theme-assets/${theme.id}`, extension: theme.extension };
   }
   return { ...metadata, kind: 'builtin' };
 }
 
 /** Catalog with only the always-available built-in set. */
-export function baseThemeCatalog(): ThemeCatalogResponse {
+export function basePieceThemeCatalog(): PieceThemeCatalogResponse {
   return {
-    themes: [themeEntry(BUILTIN_THEME)],
+    themes: [pieceThemeEntry(BUILTIN_PIECE_THEME)],
     status: {
       phase: 'disabled',
       ready: 0,
-      total: RUNTIME_THEMES.length,
+      total: RUNTIME_PIECE_THEMES.length,
       error: null
     }
   };

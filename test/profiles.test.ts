@@ -158,18 +158,18 @@ describe('ProfileStore accounts', () => {
       const alice = profiles.signup({ username: 'alice', password: 'correct horse' });
       const bob = profiles.signup({ username: 'bob', password: 'correct horse' });
 
-      expect(profiles.theme(alice.profile.id)).toBeNull();
-      expect(profiles.setTheme(alice.profile.id, 'kiwen-suwi')).toBe('kiwen-suwi');
-      expect(profiles.theme(alice.profile.id)).toBe('kiwen-suwi');
+      expect(profiles.pieceTheme(alice.profile.id)).toBeNull();
+      expect(profiles.setPieceTheme(alice.profile.id, 'kiwen-suwi')).toBe('kiwen-suwi');
+      expect(profiles.pieceTheme(alice.profile.id)).toBe('kiwen-suwi');
       // Another account keeps its own (unset) choice.
-      expect(profiles.theme(bob.profile.id)).toBeNull();
+      expect(profiles.pieceTheme(bob.profile.id)).toBeNull();
 
       reloaded = new ProfileStore({ dataDir: dir });
-      expect(reloaded.theme(alice.profile.id)).toBe('kiwen-suwi');
-      expect(reloaded.theme(bob.profile.id)).toBeNull();
+      expect(reloaded.pieceTheme(alice.profile.id)).toBe('kiwen-suwi');
+      expect(reloaded.pieceTheme(bob.profile.id)).toBeNull();
 
-      expect(reloaded.setTheme(alice.profile.id, null)).toBeNull();
-      expect(reloaded.theme(alice.profile.id)).toBeNull();
+      expect(reloaded.setPieceTheme(alice.profile.id, null)).toBeNull();
+      expect(reloaded.pieceTheme(alice.profile.id)).toBeNull();
     } finally {
       profiles.dispose();
       reloaded?.dispose();
@@ -289,6 +289,8 @@ describe('ProfileStore accounts', () => {
       expect(db.pragma('user_version', { simple: true })).toBe(7);
     } finally {
       db?.close();
+
+
       rmSync(dir, { recursive: true, force: true });
     }
   });
@@ -372,5 +374,55 @@ describe('ProfileStore accounts', () => {
     expect(() => store.join(created.game.id, 'black', 'Alice', 'human', alice.profile.id)).toThrow(
       /already holds the white seat/ui
     );
+  });
+
+  it('renames the piece-theme preference column without losing the choice', () => {
+    const dir = tempDir();
+    let db: ReturnType<typeof openDatabase> | null = null;
+    try {
+      // Version 6 stored the piece set in a plain `theme_id` column.
+      const seeded = new Database(path.join(dir, DATABASE_FILE));
+      seeded.exec(`
+        CREATE TABLE accounts (
+          id            TEXT PRIMARY KEY,
+          username      TEXT NOT NULL UNIQUE,
+          name          TEXT NOT NULL,
+          image_url     TEXT,
+          password_salt TEXT NOT NULL,
+          password_hash TEXT NOT NULL,
+          password_n    INTEGER NOT NULL,
+          password_r    INTEGER NOT NULL,
+          password_p    INTEGER NOT NULL,
+          created_at    INTEGER NOT NULL,
+          updated_at    INTEGER NOT NULL
+        );
+        CREATE TABLE account_preferences (
+          profile_id TEXT PRIMARY KEY,
+          theme_id   TEXT,
+          updated_at INTEGER NOT NULL
+        );
+        INSERT INTO accounts VALUES ('alice', 'alice', 'Alice', NULL, 'salt', 'hash', 1, 8, 1, 1, 1);
+        INSERT INTO account_preferences VALUES ('alice', 'kiwen-suwi', 1);
+        PRAGMA user_version = 6;
+      `);
+      seeded.close();
+
+      db = openDatabase(dir);
+      const columns = db
+        .prepare<[], { name: string }>('PRAGMA table_info(account_preferences)')
+        .all()
+        .map((column) => column.name);
+      expect(columns).toContain('piece_theme_id');
+      expect(columns).not.toContain('theme_id');
+
+      const row = db
+        .prepare<[], { piece_theme_id: string }>('SELECT piece_theme_id FROM account_preferences')
+        .get();
+      expect(row?.piece_theme_id).toBe('kiwen-suwi');
+      expect(db.pragma('user_version', { simple: true })).toBe(7);
+    } finally {
+      db?.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

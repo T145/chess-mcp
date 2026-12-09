@@ -37,13 +37,13 @@ const PASSWORD_MAX = 200;
 
 /** The display preferences an account can save, all optional. */
 interface StoredPreferenceValues {
-  readonly themeId: string | null;
+  readonly pieceThemeId: string | null;
   readonly boardThemeId: string | null;
   readonly boardBackgroundId: string | null;
 }
 
 const EMPTY_PREFERENCES: StoredPreferenceValues = {
-  themeId: null,
+  pieceThemeId: null,
   boardThemeId: null,
   boardBackgroundId: null
 };
@@ -203,16 +203,16 @@ export class ProfileStore {
   }
 
   /**
-   * The piece-set theme saved for an account, or null when it has none.
+   * The piece theme saved for an account, or null when it has none.
    */
-  theme(id: string): string | null {
-    return this.savedPreference(this.entry(id).profile.id).themeId;
+  pieceTheme(id: string): string | null {
+    return this.savedPreference(this.entry(id).profile.id).pieceThemeId;
   }
 
-  /** Save an account's piece-set theme; null clears the saved choice. */
-  setTheme(id: string, themeId: string | null): string | null {
-    this.savePreference(this.entry(id).profile.id, { themeId });
-    return themeId;
+  /** Save an account's piece theme; null clears the saved choice. */
+  setPieceTheme(id: string, pieceThemeId: string | null): string | null {
+    this.savePreference(this.entry(id).profile.id, { pieceThemeId });
+    return pieceThemeId;
   }
 
   /** The board theme saved for an account, or null when it has none. */
@@ -328,11 +328,11 @@ export class ProfileStore {
     for (const saved of this.storage.loadPreferences()) {
       if (!this.profiles.has(saved.profileId)) continue;
       const values: StoredPreferenceValues = {
-        themeId: saved.themeId,
+        pieceThemeId: saved.pieceThemeId,
         boardThemeId: saved.boardThemeId,
         boardBackgroundId: saved.boardBackgroundId
       };
-      if (values.themeId === null && values.boardThemeId === null && values.boardBackgroundId === null) {
+      if (values.pieceThemeId === null && values.boardThemeId === null && values.boardBackgroundId === null) {
         continue;
       }
       this.preferences.set(saved.profileId, values);
@@ -368,8 +368,8 @@ export type ProfileRoutes = Pick<
   | 'sessionProfile'
   | 'update'
   | 'rename'
-  | 'theme'
-  | 'setTheme'
+  | 'pieceTheme'
+  | 'setPieceTheme'
   | 'boardTheme'
   | 'setBoardTheme'
   | 'background'

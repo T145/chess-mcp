@@ -4,53 +4,53 @@ import { api } from './api';
 
 import { isRecord } from '../../../src/shared/guards';
 import {
-  BUILTIN_THEME,
-  baseThemeCatalog,
+  BUILTIN_PIECE_THEME as BUILTIN_PIECE_THEME_SOURCE,
+  basePieceThemeCatalog,
   pieceCode,
-  themeEntry,
-  type BuiltinCatalogEntry,
+  pieceThemeEntry,
+  type BuiltinPieceThemeEntry,
   type PieceColor,
   type PieceKind,
-  type ThemeCatalogEntry
-} from '../../../src/shared/themes';
+  type PieceThemeCatalogEntry
+} from '../../../src/shared/pieceThemes';
 
-export type { PieceCode, PieceColor, PieceKind, ThemeCatalogEntry } from '../../../src/shared/themes';
+export type { PieceCode, PieceColor, PieceKind, PieceThemeCatalogEntry } from '../../../src/shared/pieceThemes';
 
-export type PieceTheme = ThemeCatalogEntry;
-export type AssetPieceTheme = Exclude<ThemeCatalogEntry, { kind: 'builtin' }>;
-export type ReadonlyPieceTheme = Readonly<BuiltinCatalogEntry> | Readonly<AssetPieceTheme>;
+export type PieceTheme = PieceThemeCatalogEntry;
+export type AssetPieceTheme = Exclude<PieceThemeCatalogEntry, { kind: 'builtin' }>;
+export type ReadonlyPieceTheme = Readonly<BuiltinPieceThemeEntry> | Readonly<AssetPieceTheme>;
 
-const builtinEntry = themeEntry(BUILTIN_THEME);
-if (builtinEntry.kind !== 'builtin') throw new Error('Built-in theme metadata is invalid');
+const builtinEntry = pieceThemeEntry(BUILTIN_PIECE_THEME_SOURCE);
+if (builtinEntry.kind !== 'builtin') throw new Error('Built-in piece theme metadata is invalid');
 
-export const BUILTIN_PIECE_THEME: BuiltinCatalogEntry = builtinEntry;
+export const BUILTIN_PIECE_THEME: BuiltinPieceThemeEntry = builtinEntry;
 export const pieceKey = pieceCode;
 
 const STORAGE_KEY = 'chess-mcp:piece-theme';
-const DEFAULT_THEME_ID = BUILTIN_THEME.id;
+const DEFAULT_PIECE_THEME_ID = BUILTIN_PIECE_THEME.id;
 
-function sortThemes(themes: readonly ThemeCatalogEntry[]): ThemeCatalogEntry[] {
+function sortThemes(themes: readonly PieceThemeCatalogEntry[]): PieceThemeCatalogEntry[] {
   const builtin =
-    themes.find((theme) => theme.id === DEFAULT_THEME_ID) ?? BUILTIN_PIECE_THEME;
+    themes.find((theme) => theme.id === DEFAULT_PIECE_THEME_ID) ?? BUILTIN_PIECE_THEME;
   const rest = themes
-    .filter((theme) => theme.id !== DEFAULT_THEME_ID)
+    .filter((theme) => theme.id !== DEFAULT_PIECE_THEME_ID)
     .toSorted((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base', numeric: true }));
   return [builtin, ...rest];
 }
 
-const FALLBACK_THEMES = sortThemes(baseThemeCatalog().themes);
+const FALLBACK_THEMES = sortThemes(basePieceThemeCatalog().themes);
 
 function readStoredId(): string {
-  if (typeof window === 'undefined') return DEFAULT_THEME_ID;
+  if (typeof window === 'undefined') return DEFAULT_PIECE_THEME_ID;
   try {
-    return window.localStorage.getItem(STORAGE_KEY)?.trim() ?? DEFAULT_THEME_ID;
+    return window.localStorage.getItem(STORAGE_KEY)?.trim() ?? DEFAULT_PIECE_THEME_ID;
   } catch {
-    return DEFAULT_THEME_ID;
+    return DEFAULT_PIECE_THEME_ID;
   }
 }
 
 interface CatalogState {
-  themes: readonly ThemeCatalogEntry[];
+  themes: readonly PieceThemeCatalogEntry[];
   selectedId: string;
 }
 
@@ -72,11 +72,11 @@ function subscribe(listener: () => void): () => void {
   };
 }
 
-function getThemesSnapshot(): readonly ThemeCatalogEntry[] {
+function getPieceThemesSnapshot(): readonly PieceThemeCatalogEntry[] {
   return state.themes;
 }
 
-function getSelectedSnapshot(): ThemeCatalogEntry {
+function getSelectedSnapshot(): PieceThemeCatalogEntry {
   return (
     state.themes.find((theme) => theme.id === state.selectedId) ??
     state.themes[0] ??
@@ -84,25 +84,25 @@ function getSelectedSnapshot(): ThemeCatalogEntry {
   );
 }
 
-function getFallbackSnapshot(): readonly ThemeCatalogEntry[] {
+function getFallbackSnapshot(): readonly PieceThemeCatalogEntry[] {
   return FALLBACK_THEMES;
 }
 
-function getFallbackSelectedSnapshot(): ThemeCatalogEntry {
+function getFallbackSelectedSnapshot(): PieceThemeCatalogEntry {
   return BUILTIN_PIECE_THEME;
 }
 
-export function usePieceThemes(): readonly ThemeCatalogEntry[] {
-  return useSyncExternalStore(subscribe, getThemesSnapshot, getFallbackSnapshot);
+export function usePieceThemes(): readonly PieceThemeCatalogEntry[] {
+  return useSyncExternalStore(subscribe, getPieceThemesSnapshot, getFallbackSnapshot);
 }
 
-export function usePieceTheme(): ThemeCatalogEntry {
+export function usePieceTheme(): PieceThemeCatalogEntry {
   return useSyncExternalStore(subscribe, getSelectedSnapshot, getFallbackSelectedSnapshot);
 }
 
 export function isBuiltinPieceTheme(
   theme: ReadonlyPieceTheme
-): theme is Readonly<BuiltinCatalogEntry> {
+): theme is Readonly<BuiltinPieceThemeEntry> {
   return theme.kind === 'builtin';
 }
 
@@ -112,7 +112,7 @@ export function pieceUrl(theme: Readonly<AssetPieceTheme>, color: PieceColor, ki
   return `${theme.baseUrl}/${code}.${theme.extension}`;
 }
 
-function parseTheme(value: unknown): ThemeCatalogEntry | null {
+function parseTheme(value: unknown): PieceThemeCatalogEntry | null {
   if (!isRecord(value)) return null;
   const { id, name, author, license, licenseUrl, source, sourceUrl, kind } = value;
   if (
@@ -139,13 +139,13 @@ function parseTheme(value: unknown): ThemeCatalogEntry | null {
   return null;
 }
 
-function parseCatalog(value: unknown): ThemeCatalogEntry[] {
+function parseCatalog(value: unknown): PieceThemeCatalogEntry[] {
   if (!isRecord(value) || !Array.isArray(value.themes)) return [];
   const parsed = value.themes
     .map(parseTheme)
-    .filter((theme): theme is ThemeCatalogEntry => theme !== null);
+    .filter((theme): theme is PieceThemeCatalogEntry => theme !== null);
   if (parsed.length === 0) return [];
-  const hasBuiltin = parsed.some((theme) => theme.id === DEFAULT_THEME_ID);
+  const hasBuiltin = parsed.some((theme) => theme.id === DEFAULT_PIECE_THEME_ID);
   return hasBuiltin ? parsed : [BUILTIN_PIECE_THEME, ...parsed];
 }
 
@@ -155,13 +155,13 @@ let pendingLoad: Promise<void> | null = null;
  * Refresh the catalog from the server. The first paint uses only the built-in
  * theme; runtime sets appear as their files become available.
  */
-export function loadThemeCatalog(): Promise<void> {
+export function loadPieceThemeCatalog(): Promise<void> {
   if (typeof window === 'undefined') return Promise.resolve();
   if (pendingLoad) return pendingLoad;
 
   pendingLoad = (async () => {
     try {
-      const raw: unknown = await api.getThemes();
+      const raw: unknown = await api.getPieceThemes();
       const parsed = parseCatalog(raw);
       if (parsed.length === 0) return;
 
@@ -206,7 +206,7 @@ function applyThemeId(id: string): void {
 
 async function saveThemePreference(id: string): Promise<void> {
   try {
-    await api.updatePreferences({ themeId: id });
+    await api.updatePreferences({ pieceThemeId: id });
   } catch {
     // Signed out (401) or the server is unavailable; the local choice still applies.
   }
@@ -218,15 +218,15 @@ async function saveThemePreference(id: string): Promise<void> {
  * adopted so a fresh account keeps what the player already sees. Signed-out
  * visitors keep the localStorage-only behaviour.
  */
-export async function syncThemeWithAccount(): Promise<void> {
+export async function syncPieceThemeWithAccount(): Promise<void> {
   if (typeof window === 'undefined') return;
   try {
-    const { themeId } = await api.getPreferences();
-    if (themeId) {
-      applyThemeId(themeId);
+    const { pieceThemeId } = await api.getPreferences();
+    if (pieceThemeId) {
+      applyThemeId(pieceThemeId);
       return;
     }
-    await api.updatePreferences({ themeId: state.selectedId });
+    await api.updatePreferences({ pieceThemeId: state.selectedId });
   } catch {
     // Signed out or the server is unavailable; keep the local choice.
   }
@@ -235,11 +235,11 @@ export async function syncThemeWithAccount(): Promise<void> {
 if (typeof window !== 'undefined') {
   window.addEventListener('storage', (event) => {
     if (event.key !== STORAGE_KEY) return;
-    const selectedId = event.newValue?.trim() ?? DEFAULT_THEME_ID;
+    const selectedId = event.newValue?.trim() ?? DEFAULT_PIECE_THEME_ID;
     if (selectedId === state.selectedId) return;
     state = { ...state, selectedId };
     emit();
   });
 
-  void loadThemeCatalog();
+  void loadPieceThemeCatalog();
 }

@@ -168,16 +168,18 @@ The sidebar **Themes** page switches the piece set on every board and remembers 
 choice in `localStorage`. **Default** uses react-chessboard's built-in Cburnett pieces
 (CC BY-SA 3.0, via Wikimedia Commons).
 
-Theme management is centralized in `src/shared/themes.ts`, which defines the
+Piece themes are centralized in `src/shared/pieceThemes.ts`, which defines the
 built-in theme plus 78 runtime sets: 10 permissively licensed Lichess sets, 67
-Chess.com sets, and Neo Angle. The picker loads `/api/themes` and polls while
-the page is open, so server-managed sets appear as they become available.
+Chess.com sets, and Neo Angle. Every piece-theme identifier carries the name — the
+catalog types, `PieceThemeAssetService`, `/api/piece-themes`, `pieceThemeId` — so a
+`theme` on its own always means the board. The picker loads `/api/piece-themes` and
+polls while the page is open, so server-managed sets appear as they become available.
 
 All non-default sets are downloaded at runtime into
-`<data-dir>/themes/<theme-id>/` and served from `/theme-assets/...`. The download
-starts with the server when automatic downloads are enabled and runs alongside
-the Stockfish install hook. Passing `--no-engine-download` disables Stockfish,
-piece-theme, board-theme, opening-book, and puzzle downloads.
+`<data-dir>/piece-themes/<theme-id>/` and served from `/piece-theme-assets/...`. The
+download starts with the server when automatic downloads are enabled and runs
+alongside the Stockfish install hook. Passing `--no-engine-download` disables
+Stockfish, piece-theme, board-theme, opening-book, and puzzle downloads.
 
 Chess.com renders each piece at a size chosen by a URL path segment. The service
 requests the 300 px master render and falls back to 150 px for the one set that
@@ -970,8 +972,11 @@ Guest games still use the per-game seat token returned by create/join.
 | Method + path | Purpose |
 | --- | --- |
 | `GET /api/health` | Health and active game count |
-| `GET /api/themes` | Theme catalog plus local asset download status |
-| `GET /theme-assets/:themeId/:file` | Runtime theme piece images (`wK.svg` or `wK.png`) |
+| `GET /api/piece-themes` | Piece-theme catalog plus local asset download status |
+| `GET /piece-theme-assets/:pieceThemeId/:file` | Piece images for a runtime set (`wK.svg` or `wK.png`) |
+| `GET /api/boards` | Board and backdrop catalogs plus their download status |
+| `GET /board-assets/:boardId.png` | Square texture for a board |
+| `GET /background-assets/:backgroundId` | Drop backdrop drawn behind the board |
 | `GET /api/games` | Public game list |
 | `GET /api/auth/session` | Current signed-in profile, or `{ profile: null }` |
 | `POST /api/auth/signup` | Create an account `{ username, password, name? }`; sets the session cookie |

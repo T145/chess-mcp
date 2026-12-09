@@ -1,7 +1,7 @@
 import type { Express, Request, Response } from 'express';
 
 import { baseBoardCatalog } from '../../shared/boards.js';
-import { baseThemeCatalog } from '../../shared/themes.js';
+import { basePieceThemeCatalog } from '../../shared/pieceThemes.js';
 import {
   unavailableEngineStatus,
   unavailableOpeningsStatus,
@@ -40,9 +40,9 @@ function sendTextWithEtag(
   res.send(text);
 }
 
-/** Health, engine, themes, and the opening book/catalog. */
+/** Health, engine, piece themes, boards, and the opening book/catalog. */
 export function registerSystemRoutes(app: Express, ctx: Readonly<ServerContext>): void {
-  const { store, review, themes, boards, openings } = ctx;
+  const { store, review, pieceThemes, boards, openings } = ctx;
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true, games: store.list().length });
@@ -61,20 +61,20 @@ export function registerSystemRoutes(app: Express, ctx: Readonly<ServerContext>)
     res.status(202).json({ engine: review.engineStatus() });
   });
 
-  app.get('/api/themes', (_req, res) => {
-    res.json(themes?.catalog() ?? baseThemeCatalog());
+  app.get('/api/piece-themes', (_req, res) => {
+    res.json(pieceThemes?.catalog() ?? basePieceThemeCatalog());
   });
 
-  app.get('/theme-assets/:themeId/:file', (req, res) => {
-    const file = themes?.assetFile(req.params.themeId, req.params.file);
+  app.get('/piece-theme-assets/:pieceThemeId/:file', (req, res) => {
+    const file = pieceThemes?.assetFile(req.params.pieceThemeId, req.params.file);
     if (!file) {
-      res.status(404).json({ error: 'Theme asset not found' });
+      res.status(404).json({ error: 'Piece-theme asset not found' });
       return;
     }
     // `send` answers 404 for any dot-prefixed path segment unless told otherwise,
     // and the data directory decides the path: Linux defaults to
     // "~/.local/share/chess-mcp", while CHESS_MCP_DATA_DIR or XDG_DATA_HOME can
-    // put one on any platform. The path is built here from a known theme, piece
+    // put one on any platform. The path is built here from a known piece theme,
     // code, and extension — never from the request — so the dotfile filter
     // protects nothing, and the route is covered for every platform layout.
     res.sendFile(file, { dotfiles: 'allow' });

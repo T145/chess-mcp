@@ -9,14 +9,14 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/server/app.js';
 import { resolveDataDir } from '../src/shared/paths.js';
 import {
-  BUILTIN_THEME,
-  LOCAL_THEMES,
-  OPEN_THEMES,
+  BUILTIN_PIECE_THEME,
+  LOCAL_PIECE_THEMES,
+  OPEN_PIECE_THEMES,
   PIECE_CODES,
-  RUNTIME_THEMES
-} from '../src/shared/themes.js';
+  RUNTIME_PIECE_THEMES
+} from '../src/shared/pieceThemes.js';
 import { GameStore } from '../src/store.js';
-import { ThemeAssetService } from '../src/themes/service.js';
+import { PieceThemeAssetService } from '../src/pieceThemes/service.js';
 
 const createdDirs: string[] = [];
 
@@ -47,37 +47,37 @@ afterEach(() => {
 
 describe('theme catalog', () => {
   it('has unique ids and the expected sets', () => {
-    const ids = [BUILTIN_THEME, ...OPEN_THEMES, ...LOCAL_THEMES].map((theme) => theme.id);
+    const ids = [BUILTIN_PIECE_THEME, ...OPEN_PIECE_THEMES, ...LOCAL_PIECE_THEMES].map((theme) => theme.id);
     expect(new Set(ids).size).toBe(ids.length);
-    expect(OPEN_THEMES).toHaveLength(10);
-    expect(LOCAL_THEMES).toHaveLength(68);
-    expect(LOCAL_THEMES.some((theme) => theme.name === 'Classic')).toBe(false);
-    expect(LOCAL_THEMES.some((theme) => theme.name === 'Icy Sea')).toBe(false);
+    expect(OPEN_PIECE_THEMES).toHaveLength(10);
+    expect(LOCAL_PIECE_THEMES).toHaveLength(68);
+    expect(LOCAL_PIECE_THEMES.some((theme) => theme.name === 'Classic')).toBe(false);
+    expect(LOCAL_PIECE_THEMES.some((theme) => theme.name === 'Icy Sea')).toBe(false);
     // `chesskid` is the same art as `club`, so only one of the pair ships.
-    expect(LOCAL_THEMES.some((theme) => theme.name === 'Chesskid')).toBe(false);
-    expect(LOCAL_THEMES.some((theme) => theme.name === 'Club')).toBe(true);
-    expect(LOCAL_THEMES.some((theme) => theme.name === 'Neo Angle')).toBe(true);
-    expect(LOCAL_THEMES.some((theme) => theme.name === 'Band Class')).toBe(true);
-    expect(LOCAL_THEMES.some((theme) => theme.name === 'Endgame Heroes')).toBe(true);
-    expect(LOCAL_THEMES.some((theme) => theme.name === 'K-Pop')).toBe(true);
-    expect(LOCAL_THEMES.some((theme) => theme.name === 'Halloween 2025')).toBe(true);
-    expect(LOCAL_THEMES.some((theme) => theme.name === "Valentine's 2025")).toBe(true);
+    expect(LOCAL_PIECE_THEMES.some((theme) => theme.name === 'Chesskid')).toBe(false);
+    expect(LOCAL_PIECE_THEMES.some((theme) => theme.name === 'Club')).toBe(true);
+    expect(LOCAL_PIECE_THEMES.some((theme) => theme.name === 'Neo Angle')).toBe(true);
+    expect(LOCAL_PIECE_THEMES.some((theme) => theme.name === 'Band Class')).toBe(true);
+    expect(LOCAL_PIECE_THEMES.some((theme) => theme.name === 'Endgame Heroes')).toBe(true);
+    expect(LOCAL_PIECE_THEMES.some((theme) => theme.name === 'K-Pop')).toBe(true);
+    expect(LOCAL_PIECE_THEMES.some((theme) => theme.name === 'Halloween 2025')).toBe(true);
+    expect(LOCAL_PIECE_THEMES.some((theme) => theme.name === "Valentine's 2025")).toBe(true);
     // Seasonal ids that only republish NEO or NEO Angle, or ship half-built art,
     // stay out of the catalog rather than appearing as look-alike themes.
     for (const dropped of ['chesscom-pxaxj', 'chesscom-ejgfv', 'chesscom-8qetl', 'chesscom-b7rof']) {
-      expect(LOCAL_THEMES.some((theme) => theme.id === dropped)).toBe(false);
+      expect(LOCAL_PIECE_THEMES.some((theme) => theme.id === dropped)).toBe(false);
     }
-    expect(RUNTIME_THEMES).toHaveLength(78);
+    expect(RUNTIME_PIECE_THEMES).toHaveLength(78);
     expect(PIECE_CODES).toHaveLength(12);
   });
 });
 
-describe('ThemeAssetService', () => {
+describe('PieceThemeAssetService', () => {
   it('downloads the runtime sets once and exposes them in the catalog', async () => {
     const dir = tempDir();
     let requests = 0;
     const urls: string[] = [];
-    const service = new ThemeAssetService({
+    const service = new PieceThemeAssetService({
       dataDir: dir,
       fetchImpl: (input) => {
         requests += 1;
@@ -96,8 +96,8 @@ describe('ThemeAssetService', () => {
     const after = service.catalog();
     expect(after.themes).toHaveLength(79);
     expect(after.status.phase).toBe('ready');
-    expect(after.status.ready).toBe(RUNTIME_THEMES.length);
-    expect(requests).toBe(RUNTIME_THEMES.length * PIECE_CODES.length);
+    expect(after.status.ready).toBe(RUNTIME_PIECE_THEMES.length);
+    expect(requests).toBe(RUNTIME_PIECE_THEMES.length * PIECE_CODES.length);
 
     // The CDN path segment is the render size in pixels; 300 is the largest it
     // serves, so the pieces must not silently fall back to the 150 px set.
@@ -116,12 +116,12 @@ describe('ThemeAssetService', () => {
     expect(service.assetFile('chesscom-neo', '../evil.png')).toBeNull();
 
     await service.ensureAll();
-    expect(requests).toBe(RUNTIME_THEMES.length * PIECE_CODES.length);
+    expect(requests).toBe(RUNTIME_PIECE_THEMES.length * PIECE_CODES.length);
   });
 
   it('falls back to the smaller render when a set has no 300 px pieces', async () => {
     const urls: string[] = [];
-    const service = new ThemeAssetService({
+    const service = new PieceThemeAssetService({
       dataDir: tempDir(),
       fetchImpl: (input) => {
         const url = fetchUrl(input);
@@ -143,12 +143,12 @@ describe('ThemeAssetService', () => {
     expect(service.assetFile('chesscom-dark', 'wK.png')).not.toBeNull();
     const catalog = service.catalog();
     expect(catalog.status.phase).toBe('ready');
-    expect(catalog.status.ready).toBe(RUNTIME_THEMES.length);
+    expect(catalog.status.ready).toBe(RUNTIME_PIECE_THEMES.length);
   });
 
   it('falls back to the 150 px render when a cosmetic set answers 404', async () => {
     const urls: string[] = [];
-    const service = new ThemeAssetService({
+    const service = new PieceThemeAssetService({
       dataDir: tempDir(),
       fetchImpl: (input) => {
         const url = fetchUrl(input);
@@ -172,12 +172,12 @@ describe('ThemeAssetService', () => {
     );
     expect(tried300).toHaveLength(PIECE_CODES.length);
     expect(service.assetFile('chesscom-band-class', 'wN.png')).not.toBeNull();
-    expect(service.catalog().status.ready).toBe(RUNTIME_THEMES.length);
+    expect(service.catalog().status.ready).toBe(RUNTIME_PIECE_THEMES.length);
   });
 
   it('does nothing when downloads are disabled', async () => {
     let requests = 0;
-    const service = new ThemeAssetService({
+    const service = new PieceThemeAssetService({
       dataDir: tempDir(),
       enabled: false,
       fetchImpl: (input) => {
@@ -234,13 +234,13 @@ async function withThemeServer(
   dataDir: string,
   check: (base: string) => Promise<void>
 ): Promise<void> {
-  const service = new ThemeAssetService({
+  const service = new PieceThemeAssetService({
     dataDir,
     fetchImpl: (input) => fakeFetch(input)
   });
   await service.ensureAll();
 
-  const { app, mcpHandler } = createApp(new GameStore(), { themes: service });
+  const { app, mcpHandler } = createApp(new GameStore(), { pieceThemes: service });
   const server = createServer((req, res) => { app(req, res); });
   await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve); });
   const port = (server.address() as AddressInfo).port;
@@ -258,23 +258,23 @@ describe('theme asset route', () => {
   for (const [platform, segments] of DATA_DIR_SHAPES) {
     it(`serves runtime assets from a ${platform} data directory`, async () => {
       await withThemeServer(path.join(tempDir(), ...segments), async (base) => {
-        const catalog = (await (await fetch(`${base}/api/themes`)).json()) as {
+        const catalog = (await (await fetch(`${base}/api/piece-themes`)).json()) as {
           themes: unknown[];
         };
         expect(catalog.themes).toHaveLength(79);
 
-        const asset = await fetch(`${base}/theme-assets/chesscom-neo/wK.png`);
+        const asset = await fetch(`${base}/piece-theme-assets/chesscom-neo/wK.png`);
         expect(asset.status).toBe(200);
         expect(asset.headers.get('content-type')).toContain('image/png');
         expect((await asset.arrayBuffer()).byteLength).toBe(PNG.length);
 
-        const svg = await fetch(`${base}/theme-assets/chessnut/wK.svg`);
+        const svg = await fetch(`${base}/piece-theme-assets/chessnut/wK.svg`);
         expect(svg.status).toBe(200);
         expect(svg.headers.get('content-type')).toContain('image/svg+xml');
         expect(await svg.text()).toContain('<svg');
 
         // A request still cannot name a file outside the theme's own directory.
-        const missing = await fetch(`${base}/theme-assets/chesscom-neo/../../evil.png`);
+        const missing = await fetch(`${base}/piece-theme-assets/chesscom-neo/../../evil.png`);
         expect(missing.status).toBe(404);
       });
     });
@@ -282,19 +282,19 @@ describe('theme asset route', () => {
 
   it('answers 404 for a theme that is not installed', async () => {
     // Downloads disabled, so only the built-in theme exists on disk.
-    const service = new ThemeAssetService({
+    const service = new PieceThemeAssetService({
       dataDir: path.join(tempDir(), '.local', 'share', 'chess-mcp'),
       enabled: false
     });
-    const { app, mcpHandler } = createApp(new GameStore(), { themes: service });
+    const { app, mcpHandler } = createApp(new GameStore(), { pieceThemes: service });
     const server = createServer((req, res) => { app(req, res); });
     await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve); });
     const port = (server.address() as AddressInfo).port;
     const base = `http://127.0.0.1:${port}`;
 
     try {
-      expect((await fetch(`${base}/theme-assets/chesscom-neo/wK.png`)).status).toBe(404);
-      expect((await fetch(`${base}/theme-assets/not-a-theme/wK.png`)).status).toBe(404);
+      expect((await fetch(`${base}/piece-theme-assets/chesscom-neo/wK.png`)).status).toBe(404);
+      expect((await fetch(`${base}/piece-theme-assets/not-a-theme/wK.png`)).status).toBe(404);
     } finally {
       await mcpHandler.close();
       server.closeAllConnections();

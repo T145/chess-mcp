@@ -19,7 +19,7 @@ export interface StoredSession {
 /** One account's saved display preferences. */
 export interface StoredPreference {
   readonly profileId: string;
-  readonly themeId: string | null;
+  readonly pieceThemeId: string | null;
   readonly boardThemeId: string | null;
   readonly boardBackgroundId: string | null;
 }
@@ -47,7 +47,7 @@ interface SessionRow {
 
 interface PreferenceRow {
   profile_id: string;
-  theme_id: string | null;
+  piece_theme_id: string | null;
   board_theme_id: string | null;
   board_background_id: string | null;
 }
@@ -166,13 +166,13 @@ export class ProfileStorage {
   loadPreferences(): StoredPreference[] {
     const rows = this.db
       .prepare<[], PreferenceRow>(
-        `SELECT profile_id, theme_id, board_theme_id, board_background_id
+        `SELECT profile_id, piece_theme_id, board_theme_id, board_background_id
          FROM account_preferences`
       )
       .all();
     return rows.map((row) => ({
       profileId: row.profile_id,
-      themeId: row.theme_id,
+      pieceThemeId: row.piece_theme_id,
       boardThemeId: row.board_theme_id,
       boardBackgroundId: row.board_background_id
     }));
@@ -186,17 +186,17 @@ export class ProfileStorage {
     this.db
       .prepare<[string, string | null, string | null, string | null, number]>(
         `INSERT INTO account_preferences (
-           profile_id, theme_id, board_theme_id, board_background_id, updated_at
+           profile_id, piece_theme_id, board_theme_id, board_background_id, updated_at
          ) VALUES (?, ?, ?, ?, ?)
          ON CONFLICT(profile_id) DO UPDATE SET
-           theme_id = excluded.theme_id,
+           piece_theme_id = excluded.piece_theme_id,
            board_theme_id = excluded.board_theme_id,
            board_background_id = excluded.board_background_id,
            updated_at = excluded.updated_at`
       )
       .run(
         preference.profileId,
-        preference.themeId,
+        preference.pieceThemeId,
         preference.boardThemeId,
         preference.boardBackgroundId,
         Date.now()

@@ -77,7 +77,7 @@ export function createApp(store: Readonly<GameStore>, options: AppOptions = {}):
     store,
     profiles,
     review: options.review ?? null,
-    themes: options.themes ?? null,
+    pieceThemes: options.pieceThemes ?? null,
     boards: options.boards ?? null,
     openings: options.openings ?? null,
     puzzles: options.puzzles ?? null,

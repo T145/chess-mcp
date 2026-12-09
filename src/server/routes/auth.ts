@@ -3,7 +3,7 @@ import type { Express } from 'express';
 import { AuthError } from '../../authError.js';
 import { UserError } from '../../errors.js';
 import { isBackgroundId, isBoardThemeId } from '../../shared/boards.js';
-import { isThemeId } from '../../shared/themes.js';
+import { isPieceThemeId } from '../../shared/pieceThemes.js';
 import {
   parseBody,
   preferencesSchema,
@@ -56,7 +56,7 @@ export function registerAuthRoutes(app: Express, ctx: Readonly<ServerContext>): 
   app.get('/api/preferences', (req, res) => {
     const actor = requireSession(profiles, req);
     res.json({
-      themeId: profiles.theme(actor.id),
+      pieceThemeId: profiles.pieceTheme(actor.id),
       boardThemeId: profiles.boardTheme(actor.id),
       boardBackgroundId: profiles.background(actor.id)
     });
@@ -65,8 +65,8 @@ export function registerAuthRoutes(app: Express, ctx: Readonly<ServerContext>): 
   app.put('/api/preferences', (req, res) => {
     const actor = requireSession(profiles, req);
     const body = parseBody(preferencesSchema, req.body);
-    if (body.themeId !== undefined && body.themeId !== null && !isThemeId(body.themeId)) {
-      throw new UserError(`Unknown theme "${body.themeId}".`);
+    if (body.pieceThemeId !== undefined && body.pieceThemeId !== null && !isPieceThemeId(body.pieceThemeId)) {
+      throw new UserError(`Unknown piece theme "${body.pieceThemeId}".`);
     }
     if (
       body.boardThemeId !== undefined &&
@@ -83,14 +83,14 @@ export function registerAuthRoutes(app: Express, ctx: Readonly<ServerContext>): 
       throw new UserError(`Unknown board background "${body.boardBackgroundId}".`);
     }
 
-    if (body.themeId !== undefined) profiles.setTheme(actor.id, body.themeId);
+    if (body.pieceThemeId !== undefined) profiles.setPieceTheme(actor.id, body.pieceThemeId);
     if (body.boardThemeId !== undefined) profiles.setBoardTheme(actor.id, body.boardThemeId);
     if (body.boardBackgroundId !== undefined) {
       profiles.setBackground(actor.id, body.boardBackgroundId);
     }
 
     res.json({
-      themeId: profiles.theme(actor.id),
+      pieceThemeId: profiles.pieceTheme(actor.id),
       boardThemeId: profiles.boardTheme(actor.id),
       boardBackgroundId: profiles.background(actor.id)
     });

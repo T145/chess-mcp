@@ -24,7 +24,7 @@ export interface EngineManagerOptions {
     EngineInstaller,
     'asset' | 'targetPath' | 'isInstalled' | 'install'
   > | null;
-  /** Called when a managed Stockfish install begins, e.g. to warm theme assets. */
+  /** Called when a managed Stockfish install begins, e.g. to warm piece-theme and board assets. */
   readonly onInstallStart?: () => void | Promise<void>;
   /** Tests pass false and call start() themselves. */
   readonly autoStart?: boolean;

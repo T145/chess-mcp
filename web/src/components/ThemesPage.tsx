@@ -1,5 +1,5 @@
 import { BoardPicker } from './BoardPicker';
-import { ThemePicker } from './ThemePicker';
+import { PieceThemePicker } from './PieceThemePicker';
 
 export function ThemesPage() {
   return (
@@ -24,7 +24,7 @@ export function ThemesPage() {
         <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider text-muted">
           Piece sets
         </h2>
-        <ThemePicker />
+        <PieceThemePicker />
       </section>
     </div>
   );

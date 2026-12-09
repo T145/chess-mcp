@@ -34,7 +34,7 @@ CREATE INDEX IF NOT EXISTS sessions_expiry_idx ON sessions(expires_at);
 
 CREATE TABLE IF NOT EXISTS account_preferences (
   profile_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
-  theme_id   TEXT,
+  piece_theme_id   TEXT,
   board_theme_id TEXT,
   board_background_id TEXT,
   updated_at INTEGER NOT NULL
@@ -192,6 +192,15 @@ function addMissingColumns(db: Readonly<SqliteDatabase>): void {
     .prepare<[], { name: string }>('PRAGMA table_info(account_preferences)')
     .all()
     .map((column) => column.name);
+  // The piece theme used to be plain `theme_id`; rename it in place so the
+  // choice a player already saved survives the rename.
+  if (preferenceColumns.includes('theme_id') && !preferenceColumns.includes('piece_theme_id')) {
+    db.exec('ALTER TABLE account_preferences RENAME COLUMN theme_id TO piece_theme_id');
+    preferenceColumns[preferenceColumns.indexOf('theme_id')] = 'piece_theme_id';
+  }
+  if (preferenceColumns.length > 0 && !preferenceColumns.includes('piece_theme_id')) {
+    db.exec('ALTER TABLE account_preferences ADD COLUMN piece_theme_id TEXT');
+  }
   if (preferenceColumns.length > 0 && !preferenceColumns.includes('board_theme_id')) {
     db.exec('ALTER TABLE account_preferences ADD COLUMN board_theme_id TEXT');
   }

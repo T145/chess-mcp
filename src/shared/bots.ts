@@ -242,7 +242,12 @@ const KOIVISTO_OPTIONS: Readonly<Record<string, string>> = { Threads: '1', Hash:
 const UCI_TIME_CAP_MS = 2_000;
 /** Untimed games and CLI matches keep the old snappy 500 ms budget. */
 const UCI_UNTIMED_MS = 500;
-const KOIVISTO_SEARCH: BotSearchBudget = {
+/**
+ * The budget every engine that manages a clock itself uses: Koivisto,
+ * Stockfish, and the pinned NNUE engines below. It is one constant because the
+ * rationale is the same for all of them.
+ */
+const TIME_MANAGED_SEARCH: BotSearchBudget = {
   kind: 'movetime',
   movetimeMs: UCI_TIME_CAP_MS,
   untimedMs: UCI_UNTIMED_MS
@@ -258,7 +263,7 @@ const KOIVISTO: BotPreset = {
   source: 'https://github.com/Luecx/Koivisto',
   ratings: [],
   defaultRating: 0,
-  search: KOIVISTO_SEARCH,
+  search: TIME_MANAGED_SEARCH,
   bookPlies: 8,
   // Koivisto documents Hash, Threads, and SyzygyPath; the first two are sized
   // from the host and time control like Stockfish's documented values.
@@ -270,14 +275,14 @@ const KOIVISTO: BotPreset = {
       executable: KOIVISTO_WINDOWS.file,
       uciOptions: KOIVISTO_OPTIONS,
       assets: [KOIVISTO_WINDOWS],
-      search: KOIVISTO_SEARCH
+      search: TIME_MANAGED_SEARCH
     },
     {
       platforms: ['linux'],
       executable: KOIVISTO_LINUX.file,
       uciOptions: KOIVISTO_OPTIONS,
       assets: [KOIVISTO_LINUX],
-      search: KOIVISTO_SEARCH
+      search: TIME_MANAGED_SEARCH
     }
   ]
 };
@@ -297,11 +302,7 @@ const STOCKFISH: BotPreset = {
   // server shares the CPU with a second bot seat and the review engine.
   uciOptions: { 'Move Overhead': '50' },
   tuning: { threads: true, hash: true },
-  search: {
-    kind: 'movetime',
-    movetimeMs: UCI_TIME_CAP_MS,
-    untimedMs: UCI_UNTIMED_MS
-  },
+  search: TIME_MANAGED_SEARCH,
   bookPlies: 8,
   assets: []
 };
@@ -407,7 +408,240 @@ const LC0: BotPreset = {
   ]
 };
 
-export const BOT_PRESETS: readonly BotPreset[] = [MAIA3, FOURKU, KOIVISTO, STOCKFISH, LC0];
+/**
+ * Four pinned NNUE engines from the top of the CCRL/SPCC lists. Each upstream
+ * release embeds its network in the binary, so there is no separate model file
+ * to fetch. Windows and Linux get the AVX2 (x86-64-v3) build, the same target
+ * the Koivisto builds use; the macOS builds these projects publish are built
+ * for Apple Silicon, which is what the catalog can describe without asking the
+ * host for its CPU features.
+ */
+const RECKLESS_WINDOWS: BotAsset = {
+  file: 'reckless-windows-avx2.exe',
+  url: 'https://github.com/codedeliveryservice/Reckless/releases/download/v0.9.0/reckless-windows-avx2.exe',
+  bytes: 64_664_576,
+  sha256: 'b74ead5648cfa7a7a9f51d04566cf00f56dcf90dacd1252990906223bf1891b8'
+};
+
+const RECKLESS_LINUX: BotAsset = {
+  file: 'reckless-linux-avx2',
+  url: 'https://github.com/codedeliveryservice/Reckless/releases/download/v0.9.0/reckless-linux-avx2',
+  bytes: 65_004_440,
+  sha256: '09ba1634faaffec55d237a7efecfb27d5152f6f1400f24dd63af9bde00a054f6'
+};
+
+const RECKLESS_MACOS: BotAsset = {
+  file: 'reckless-macos',
+  url: 'https://github.com/codedeliveryservice/Reckless/releases/download/v0.9.0/reckless-macos',
+  bytes: 65_329_264,
+  sha256: 'b50eeea3519e7da0e583a255d9d9f86096c513384818e7f01b983c14026a6a0b'
+};
+
+const RECKLESS: BotPreset = {
+  id: 'reckless',
+  name: 'Reckless 0.9.0',
+  kind: 'binary',
+  style: 'Fast and forcing: a top-tier Rust NNUE that plays for the initiative',
+  ratingNote: 'Superhuman: SPCC 3833 and CCRL Blitz 3767, #2 on both lists',
+  license: 'AGPL-3.0',
+  source: 'https://github.com/codedeliveryservice/Reckless',
+  ratings: [],
+  defaultRating: 0,
+  search: TIME_MANAGED_SEARCH,
+  bookPlies: 8,
+  // Reckless documents Hash, Threads, MultiPV, and SyzygyPath; the first two
+  // are sized from the host and time control like Stockfish's values.
+  tuning: { threads: true, hash: true },
+  assets: [],
+  variants: [
+    {
+      platforms: ['win32'],
+      executable: RECKLESS_WINDOWS.file,
+      assets: [RECKLESS_WINDOWS],
+      search: TIME_MANAGED_SEARCH
+    },
+    {
+      platforms: ['linux'],
+      executable: RECKLESS_LINUX.file,
+      assets: [RECKLESS_LINUX],
+      search: TIME_MANAGED_SEARCH
+    },
+    {
+      platforms: ['darwin'],
+      executable: RECKLESS_MACOS.file,
+      assets: [RECKLESS_MACOS],
+      search: TIME_MANAGED_SEARCH
+    }
+  ]
+};
+
+const PLENTYCHESS_WINDOWS: BotAsset = {
+  file: 'PlentyChess-8.0.0-windows-avx2.exe',
+  url: 'https://github.com/Yoshie2000/PlentyChess/releases/download/b-v8.0.0/PlentyChess-8.0.0-windows-avx2.exe',
+  bytes: 53_943_296,
+  sha256: '64a3b305da9c17eab8d628f699d41149e0013ffd6d4cc10cceb5808d98a292e2'
+};
+
+const PLENTYCHESS_LINUX: BotAsset = {
+  file: 'PlentyChess-8.0.0-linux-avx2',
+  url: 'https://github.com/Yoshie2000/PlentyChess/releases/download/b-v8.0.0/PlentyChess-8.0.0-linux-avx2',
+  bytes: 53_608_928,
+  sha256: 'bd3e811ee696cb602d716c48601b3298dd1944624d71ed6f1e1db86c0f0980ee'
+};
+
+/** PlentyChess publishes a single macOS build, and it is the ARM (NEON) one. */
+const PLENTYCHESS_MACOS: BotAsset = {
+  file: 'PlentyChess-8.0.0-macos-neon',
+  url: 'https://github.com/Yoshie2000/PlentyChess/releases/download/b-v8.0.0/PlentyChess-8.0.0-macos-neon',
+  bytes: 53_909_160,
+  sha256: '50c626206b8cff74c11c830bf583560abb96f9ea6b3f0a3c490f98dc46770b21'
+};
+
+const PLENTYCHESS: BotPreset = {
+  id: 'plentychess',
+  name: 'PlentyChess 8.0.0',
+  kind: 'binary',
+  style: 'Threat-aware NNUE: deep positional play with very few weaknesses',
+  ratingNote: 'Superhuman: top three on SPCC (~3789) and CCRL 40/15 (~3642)',
+  license: 'GPL-3.0',
+  source: 'https://github.com/Yoshie2000/PlentyChess',
+  ratings: [],
+  defaultRating: 0,
+  search: TIME_MANAGED_SEARCH,
+  bookPlies: 8,
+  // PlentyChess documents Hash, Threads, MultiPV, and SyzygyPath.
+  tuning: { threads: true, hash: true },
+  assets: [],
+  variants: [
+    {
+      platforms: ['win32'],
+      executable: PLENTYCHESS_WINDOWS.file,
+      assets: [PLENTYCHESS_WINDOWS],
+      search: TIME_MANAGED_SEARCH
+    },
+    {
+      platforms: ['linux'],
+      executable: PLENTYCHESS_LINUX.file,
+      assets: [PLENTYCHESS_LINUX],
+      search: TIME_MANAGED_SEARCH
+    },
+    {
+      platforms: ['darwin'],
+      executable: PLENTYCHESS_MACOS.file,
+      assets: [PLENTYCHESS_MACOS],
+      search: TIME_MANAGED_SEARCH
+    }
+  ]
+};
+
+const PAWNOCCHIO_WINDOWS: BotAsset = {
+  file: 'pawnocchio-2.0.1-windows-x86_64_v3.exe',
+  url: 'https://github.com/JonathanHallstrom/pawnocchio/releases/download/v2.0.1/pawnocchio-2.0.1-windows-x86_64_v3.exe',
+  bytes: 70_415_872,
+  sha256: 'b43061a1fce6ae8eb83ddda3d16e19019aa4d76ade90a28cfb3120207a5a2187'
+};
+
+/** `x86_64_v3` is the AVX2 build; the plain `x86_64` one targets baseline CPUs. */
+const PAWNOCCHIO_LINUX: BotAsset = {
+  file: 'pawnocchio-2.0.1-linux-x86_64_v3',
+  url: 'https://github.com/JonathanHallstrom/pawnocchio/releases/download/v2.0.1/pawnocchio-2.0.1-linux-x86_64_v3',
+  bytes: 70_186_576,
+  sha256: '4c8b88c2d1f8140b738a3dbbfe65837dbe8c5ff0357f89b54031e003fa4b8fcd'
+};
+
+const PAWNOCCHIO_MACOS: BotAsset = {
+  file: 'pawnocchio-2.0.1-macos-aarch64-apple_m1',
+  url: 'https://github.com/JonathanHallstrom/pawnocchio/releases/download/v2.0.1/pawnocchio-2.0.1-macos-aarch64-apple_m1',
+  bytes: 70_109_848,
+  sha256: '712e3c97af34cd0aecf57bdad31c88310391fb5421eb496d0004ec7239e4d865'
+};
+
+const PAWNOCCHIO: BotPreset = {
+  id: 'pawnocchio',
+  name: 'pawnocchio 2.0.1',
+  kind: 'binary',
+  style: 'Concrete and tactical: a Zig NNUE engine that calculates forcing lines',
+  ratingNote: 'Superhuman: CCRL 40/15 3615 (#4) and CCRL Blitz 3752 (#5)',
+  license: 'GPL-3.0',
+  source: 'https://github.com/JonathanHallstrom/pawnocchio',
+  ratings: [],
+  defaultRating: 0,
+  search: TIME_MANAGED_SEARCH,
+  bookPlies: 8,
+  // pawnocchio documents Hash, Threads, "Move Overhead", and SyzygyPath.
+  tuning: { threads: true, hash: true },
+  assets: [],
+  variants: [
+    {
+      platforms: ['win32'],
+      executable: PAWNOCCHIO_WINDOWS.file,
+      assets: [PAWNOCCHIO_WINDOWS],
+      search: TIME_MANAGED_SEARCH
+    },
+    {
+      platforms: ['linux'],
+      executable: PAWNOCCHIO_LINUX.file,
+      assets: [PAWNOCCHIO_LINUX],
+      search: TIME_MANAGED_SEARCH
+    },
+    {
+      platforms: ['darwin'],
+      executable: PAWNOCCHIO_MACOS.file,
+      assets: [PAWNOCCHIO_MACOS],
+      search: TIME_MANAGED_SEARCH
+    }
+  ]
+};
+
+/**
+ * Integral ships Windows executables only: every release (v1 through v8) has
+ * `.exe` assets and nothing else, so the preset is offered on Windows alone.
+ * Its repository declares no license file, which the note states instead of
+ * guessing one.
+ */
+const INTEGRAL_WINDOWS: BotAsset = {
+  file: 'integral_avx2.exe',
+  url: 'https://github.com/aronpetko/integral/releases/download/v8/integral_avx2.exe',
+  bytes: 64_962_406,
+  sha256: 'a3830c6d159d90e45217306ac7c752f6d89a8f59d5b616b23070b72a15fe1894'
+};
+
+const INTEGRAL: BotPreset = {
+  id: 'integral',
+  name: 'Integral 8',
+  kind: 'binary',
+  style: 'Deep NNUE search: scales with threads and keeps the pressure on',
+  ratingNote: 'Superhuman: CCRL 40/15 3637 (#9) with 4 CPUs',
+  license: 'No license file (source available)',
+  source: 'https://github.com/aronpetko/integral',
+  ratings: [],
+  defaultRating: 0,
+  search: TIME_MANAGED_SEARCH,
+  bookPlies: 8,
+  // Integral documents Hash, Threads, MultiPV, MoveOverhead, and SyzygyPath.
+  tuning: { threads: true, hash: true },
+  assets: [],
+  variants: [
+    {
+      platforms: ['win32'],
+      executable: INTEGRAL_WINDOWS.file,
+      assets: [INTEGRAL_WINDOWS],
+      search: TIME_MANAGED_SEARCH
+    }
+  ]
+};
+
+export const BOT_PRESETS: readonly BotPreset[] = [
+  MAIA3,
+  FOURKU,
+  KOIVISTO,
+  STOCKFISH,
+  LC0,
+  RECKLESS,
+  PLENTYCHESS,
+  PAWNOCCHIO,
+  INTEGRAL
+];
 
 /** Preselected in the picker: the human-like engine with the widest ladder. */
 export const DEFAULT_BOT_PRESET: BotPreset = MAIA3;

@@ -48,7 +48,7 @@ jobs:
   test:
     name: test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -75,3 +75,10 @@ jobs:
 
       - name: Build
         run: pnpm run build
+
+      # The suite proves the catalog picks the right asset per platform; this
+      # downloads the actual build for this OS, verifies its pinned SHA-256, and
+      # makes it play a move. A renamed asset, a broken archive, or a binary that
+      # needs a CPU the runner does not have then fails CI instead of a user.
+      - name: Install and launch the bot builds
+        run: pnpm bots:check

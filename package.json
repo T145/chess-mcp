@@ -43,6 +43,7 @@
     "build:web": "tsc -p tsconfig.web.json && vite build",
     "start": "node dist/index.js",
     "bots": "tsx scripts/bots/cli.ts",
+    "bots:check": "tsx scripts/check-bot-builds.ts",
     "prepublishOnly": "pnpm run build",
     "lint": "oxlint --type-aware --deny-warnings --report-unused-disable-directives .",
     "lint:fix": "oxlint --type-aware --fix .",

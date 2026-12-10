@@ -414,13 +414,17 @@ Use `--no-bot-download` (or `CHESS_MCP_NO_BOT_DOWNLOAD=1`) to skip the bot
 downloads, or `--no-engine-download` to disable every automatic download.
 
 The installer only fetches builds that exist for the host: Windows and Linux
-get their native 4ku/Koivisto binaries, Maia runs through ONNX everywhere, and
-the browser picker hides presets with no build for that platform. On Windows,
-NVIDIA's driver is probed (both that `nvidia-smi` answers and that its version
-supports CUDA 12); when it does, the CUDA build and the CPU fallback are both
-installed. A broken driver or failed CUDA start falls back to the CPU build.
+get their native 4ku/Koivisto binaries plus the pinned AVX2 builds of Reckless,
+PlentyChess, pawnocchio, and Integral, Maia runs through ONNX everywhere, and
+the browser picker hides presets with no build for that platform. Integral
+publishes Windows executables only, and the macOS builds of Reckless,
+PlentyChess, and pawnocchio are Apple Silicon only, because those are the only
+macOS binaries upstream publishes. On Windows, NVIDIA's driver is probed (both
+that `nvidia-smi` answers and that its version supports CUDA 12); when it does,
+the CUDA build and the CPU fallback are both installed. A broken driver or
+failed CUDA start falls back to the CPU build.
 
-The catalog ships one human-like model and four engines:
+The catalog ships one human-like model and eight engines:
 
 | Preset | Style | Strength | Platforms | License |
 | --- | --- | --- | --- | --- |
@@ -429,6 +433,10 @@ The catalog ships one human-like model and four engines:
 | `koivisto` | Sharp, tactical NNUE | superhuman | Windows, Linux | GPL-3.0 |
 | `stockfish` | Universal reference engine | superhuman | Windows, macOS, Linux | GPL-3.0 |
 | `lc0` | AlphaZero-style MCTS (Leela Chess Zero, BT4) | full strength; GPU when available | Windows, macOS, Linux | GPL-3.0 |
+| `reckless` | Fast, forcing Rust NNUE | superhuman (SPCC #2) | Windows, macOS, Linux | AGPL-3.0 |
+| `plentychess` | Threat-aware NNUE, deep positional play | superhuman (SPCC top three) | Windows, macOS, Linux | GPL-3.0 |
+| `pawnocchio` | Concrete, tactical Zig NNUE | superhuman (CCRL #4–5) | Windows, macOS, Linux | GPL-3.0 |
+| `integral` | Deep NNUE search that scales with threads | superhuman (CCRL #9) | Windows | No license file (source available) |
 
 ### Seating a bot in the app
 
@@ -506,18 +514,28 @@ CPU fallback. The CPU fallback runs the same BT4 network and is correspondingly
 slow; it exists so the preset still works without a supported GPU. A bot-vs-bot
 game loads the network once per seat, so leave GPU memory for that mode.
 
+**Reckless, PlentyChess, pawnocchio, and Integral** are the other superhuman
+options, pinned to one release each: Reckless 0.9.0 (AGPL-3.0), PlentyChess
+8.0.0 (GPL-3.0), pawnocchio 2.0.1 (GPL-3.0), and Integral 8. Every release
+embeds its NNUE network in the binary, so there is no model file to fetch and
+the installer only downloads the one executable. Windows and Linux get the
+AVX2 (x86-64-v3) build, the same target the Koivisto builds use; the macOS
+builds those projects publish are Apple Silicon only. Integral's repository
+declares no license file and publishes Windows executables only, so it is
+offered on Windows alone and its license is stated as-is rather than guessed.
+
 ### How bots spend the clock
 
 In a timed game the engine is given the game clock, not just a fixed slice: the
 side-to-move's remaining time plus the increment (`wtime`/`btime`/`winc`/`binc`)
 and a per-move ceiling. The engine manages its own budget, so a 10+5 game gets
 much more thought than a 1+0 game, and the bot still cannot flag: the ceiling is
-also clamped to the remaining bank minus 100 ms. `stockfish` and `koivisto` use
-a 2-second ceiling, `lc0` 5 seconds, and `4ku` uses its clock-only protocol
-(exactly `wtime`/`btime`). Untimed games keep the snappy per-move budget
-(500 ms for `stockfish`/`koivisto`, 5 s for `lc0`). The 150–600 ms cosmetic pause
-between moves is reduced to at most 100 ms in timed games so it does not eat the
-bank.
+also clamped to the remaining bank minus 100 ms. `stockfish`, `koivisto`,
+`reckless`, `plentychess`, `pawnocchio`, and `integral` use a 2-second ceiling,
+`lc0` 5 seconds, and `4ku` uses its clock-only protocol (exactly
+`wtime`/`btime`). Untimed games keep the snappy per-move budget (500 ms for the
+time-managed engines, 5 s for `lc0`). The 150–600 ms cosmetic pause between
+moves is reduced to at most 100 ms in timed games so it does not eat the bank.
 
 Two Stockfish settings are derived from the host and the game's time control,
 using the engine's published guidance (its FAQ recommends leaving one or two
@@ -529,10 +547,11 @@ processors free, and gives hash sizes by time control):
 - **Hash** — 64 MB for bullet, 192 MB for blitz, 256 MB for rapid/daily, and
   128 MB when untimed. `Move Overhead` is raised to 50 ms from the default 10 ms
   for the same reason Stockfish's documentation gives: this is a loaded system,
-  not dedicated engine hardware. Koivisto documents the same Threads/Hash
-  options and is sized the same way. Leela's documented defaults (threads and
-  network cache per backend) are already supplied by its variants; Maia has no
-  search settings and 4ku accepts no options.
+  not dedicated engine hardware. Koivisto, Reckless, PlentyChess, pawnocchio,
+  and Integral document the same Threads/Hash options and are sized the same
+  way. Leela's documented defaults (threads and network cache per backend) are
+  already supplied by its variants; Maia has no search settings and 4ku accepts
+  no options.
 
 ### Seeds: no two bot games are scripted
 
@@ -554,8 +573,15 @@ size and SHA-256, verified before use, never bundled with the package.
   sf_19/stockfish.exe        managed Stockfish
   bots/4ku.exe               pinned Windows engine binaries
   bots/koivisto.exe
+  bots/reckless-windows-avx2.exe
+  bots/PlentyChess-8.0.0-windows-avx2.exe
+  bots/pawnocchio-2.0.1-windows-x86_64_v3.exe
+  bots/integral_avx2.exe
   bots/4ku-5.1-popcnt        pinned Linux binaries
   bots/Koivisto_9.0-linux-avx2-pgo
+  bots/reckless-linux-avx2
+  bots/PlentyChess-8.0.0-linux-avx2
+  bots/pawnocchio-2.0.1-linux-x86_64_v3
   bots/lc0-v0.32.1-windows-gpu-nvidia-cuda12/  Leela CUDA build (NVIDIA)
   bots/lc0-v0.32.1-windows-cpu-dnnl/           Leela CPU fallback (also no NVIDIA)
   bots/lc0-v0.32.0-macos_12.6.1               Leela macOS universal binary
@@ -582,6 +608,8 @@ pnpm bots install                    # engines, the Maia ONNX model, and the Lc0
 pnpm bots play --bot maia3 --rating 1500 --create black
 pnpm bots play --bot 4ku --game <id> --seat white --seed 42
 pnpm bots play --bot lc0 --create black
+pnpm bots play --bot reckless --create black
+pnpm bots match --white plentychess --black pawnocchio --games 10
 pnpm bots match --white maia3 --rating-white 1100 --black maia3 --rating-black 1900 --games 10
 ```
 
@@ -594,6 +622,12 @@ reproducible:
 Maia-3 1100 vs Maia-3 1900 (random seeds)  -> 0-1, checkmate in 25 moves
 the same two seeds twice                   -> identical 32-move game
 ```
+
+`pnpm bots:check` verifies the pinned builds themselves: it installs every
+engine this host can run, then starts each one and makes it play a move from the
+starting position. CI runs it on Windows, macOS, and Linux, so an asset that
+upstream renames, an archive that stops extracting, or a build that needs a CPU
+feature the runner lacks fails the build instead of a user's first game.
 
 `--book-plies <n>` overrides how long a bot follows the opening dataset, and
 `--engine <path>` points a preset at a local build (for Maia, an alternate ONNX
@@ -1157,6 +1191,7 @@ server.json           MCP Registry metadata: stdio + streamable-http package ent
 | `pnpm build` | Typecheck server and web, then build the SPA into `dist/web` |
 | `pnpm start` | Run the built server and SPA |
 | `pnpm bots list\|install\|play\|match` | Bots: install engines/Maia-3, play against a running app, or run bot-vs-bot locally (see [Local bots](#local-bots-maia-3-and-engines)) |
+| `pnpm bots:check` | Install the pinned bot builds for this host, then make each one play a move (CI runs it on Windows, macOS, and Linux) |
 | `pnpm lint` | Strict Oxlint; warnings and unused suppressions fail the run |
 | `pnpm lint:fix` | Apply Oxlint's safe fixes |
 | `pnpm typecheck` | Server, web, and test TypeScript checks |
@@ -1284,8 +1319,9 @@ checked in a headless browser, including a live WebSocket move update.
   `--no-bot-download` (or `CHESS_MCP_NO_BOT_DOWNLOAD=1`) or
   `--no-engine-download` is set. Maia-3 is ~300 MB; Lc0 adds its full BT4
   network (~365 MB) plus the platform build (Windows CUDA ~555 MB, Windows CPU
-  ~23 MB, macOS ~5 MB); 4ku and Koivisto are small. Each asset is pinned by byte
-  size and SHA-256 before it is used.
+  ~23 MB, macOS ~5 MB); 4ku and Koivisto are small; Reckless, PlentyChess,
+  pawnocchio, and Integral are ~65 MB each for the one build the host needs.
+  Each asset is pinned by byte size and SHA-256 before it is used.
 - Stockfish runs as a local child process. Only the configured path is executed;
   no part of an HTTP/MCP request can choose the binary.
 - The MCP server has no resources or prompts; all state is returned by tools.

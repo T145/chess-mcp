@@ -13,6 +13,7 @@ import {
   botDisplayName,
   findBotPreset,
   goTokens,
+  isPresetSupported,
   resolveBotRating,
   searchFor,
   selectBotVariant,
@@ -264,6 +265,60 @@ describe('bot catalog', () => {
     expect(variantsFor(preset('4ku'), 'darwin')).toHaveLength(0);
     expect(variantsFor(preset('koivisto'), 'linux')).toHaveLength(1);
     expect(selectBotVariant(preset('4ku'), 'darwin', { nvidia: false })).toBeNull();
+  });
+
+  it('pins the top-tier NNUE engines for every platform they publish', () => {
+    const noGpu = { nvidia: false };
+
+    const reckless = preset('reckless');
+    expect(reckless.kind).toBe('binary');
+    expect(reckless.license).toBe('AGPL-3.0');
+    expect(reckless.assets).toEqual([]);
+    expect(selectBotVariant(reckless, 'win32', noGpu)?.executable).toBe(
+      'reckless-windows-avx2.exe'
+    );
+    expect(selectBotVariant(reckless, 'linux', noGpu)?.executable).toBe('reckless-linux-avx2');
+    expect(selectBotVariant(reckless, 'darwin', noGpu)?.executable).toBe('reckless-macos');
+
+    const plenty = preset('plentychess');
+    expect(plenty.license).toBe('GPL-3.0');
+    expect(selectBotVariant(plenty, 'win32', noGpu)?.assets[0]?.bytes).toBe(53_943_296);
+    expect(selectBotVariant(plenty, 'linux', noGpu)?.executable).toBe(
+      'PlentyChess-8.0.0-linux-avx2'
+    );
+    expect(selectBotVariant(plenty, 'darwin', noGpu)?.executable).toBe(
+      'PlentyChess-8.0.0-macos-neon'
+    );
+
+    const pawnocchio = preset('pawnocchio');
+    expect(pawnocchio.license).toBe('GPL-3.0');
+    expect(selectBotVariant(pawnocchio, 'linux', noGpu)?.executable).toBe(
+      'pawnocchio-2.0.1-linux-x86_64_v3'
+    );
+    expect(selectBotVariant(pawnocchio, 'darwin', noGpu)?.executable).toBe(
+      'pawnocchio-2.0.1-macos-aarch64-apple_m1'
+    );
+
+    // Integral publishes Windows executables only, so it is not offered elsewhere.
+    expect(variantsFor(preset('integral'), 'win32')).toHaveLength(1);
+    expect(variantsFor(preset('integral'), 'linux')).toHaveLength(0);
+    expect(variantsFor(preset('integral'), 'darwin')).toHaveLength(0);
+    expect(isPresetSupported(preset('integral'), 'win32')).toBe(true);
+    expect(isPresetSupported(preset('integral'), 'linux')).toBe(false);
+  });
+
+  it('gives the pinned NNUE engines the clock budget and the documented tunables', () => {
+    for (const id of ['reckless', 'plentychess', 'pawnocchio', 'integral']) {
+      const engine = preset(id);
+      expect(engine.search).toEqual({ kind: 'movetime', movetimeMs: 2_000, untimedMs: 500 });
+      expect(goTokens(engine.search, null)).toEqual(['movetime', '500']);
+      expect(engine.tuning).toEqual({ threads: true, hash: true });
+      expect(engine.bookPlies).toBe(8);
+      const tuning = botTuningOptions(engine, null);
+      expect(tuning.Hash).toBe('128');
+      expect(Number(tuning.Threads)).toBeGreaterThanOrEqual(1);
+      expect(Number(tuning.Threads)).toBeLessThanOrEqual(8);
+    }
   });
 
   it('pins every downloaded asset by byte size and SHA-256', () => {

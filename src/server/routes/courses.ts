@@ -12,7 +12,21 @@ import {
   quizAnswerSchema,
   stepAttemptSchema
 } from '../schemas.js';
+import { sessionProfile, type CookieRequest } from '../session.js';
 import type { ServerContext } from '../types.js';
+
+/**
+ * Course progress belongs to the signed-in account; a signed-out browser keeps
+ * using the learner id it stores locally. The account id always wins so the same
+ * learner picks up their progress after signing in on another browser.
+ */
+function learnerIdFor(
+  ctx: Readonly<ServerContext>,
+  req: CookieRequest,
+  supplied: string
+): string {
+  return sessionProfile(ctx.profiles, req)?.id ?? supplied;
+}
 
 /** Course listing/authoring plus learner progress and play-through grading. */
 export function registerCourseRoutes(app: Express, ctx: Readonly<ServerContext>): void {
@@ -20,7 +34,8 @@ export function registerCourseRoutes(app: Express, ctx: Readonly<ServerContext>)
 
   app.get('/api/courses', (req, res) => {
     const all = courses.list();
-    const learnerId = typeof req.query.learnerId === 'string' ? req.query.learnerId : '';
+    const supplied = typeof req.query.learnerId === 'string' ? req.query.learnerId : '';
+    const learnerId = learnerIdFor(ctx, req, supplied);
     if (!learnerId) {
       res.json({ courses: all });
       return;
@@ -71,17 +86,19 @@ export function registerCourseRoutes(app: Express, ctx: Readonly<ServerContext>)
 
   app.get('/api/courses/:id/progress', (req, res) => {
     const course = courses.get(req.params.id);
-    const learnerId = typeof req.query.learnerId === 'string' ? req.query.learnerId : '';
+    const supplied = typeof req.query.learnerId === 'string' ? req.query.learnerId : '';
+    const learnerId = learnerIdFor(ctx, req, supplied);
     res.json({ progress: courseProgress.get(course.id, learnerId) });
   });
 
   app.post('/api/courses/:id/lessons/:lessonId/attempt', (req, res) => {
     const body = parseBody(stepAttemptSchema, req.body);
     const course = courses.get(req.params.id);
+    const learnerId = learnerIdFor(ctx, req, body.learnerId);
     const outcome = evaluateStep(course, req.params.lessonId, body.ply, body.move);
     const progress = outcome.accepted
-      ? courseProgress.recordStep(course.id, body.learnerId, req.params.lessonId, body.ply)
-      : courseProgress.get(course.id, body.learnerId);
+      ? courseProgress.recordStep(course.id, learnerId, req.params.lessonId, body.ply)
+      : courseProgress.get(course.id, learnerId);
     res.json({ ...outcome, progress });
   });
 
@@ -90,13 +107,9 @@ export function registerCourseRoutes(app: Express, ctx: Readonly<ServerContext>)
     const course = courses.get(req.params.id);
     const quiz = course.quizzes.find((candidate) => candidate.id === req.params.quizId);
     if (!quiz) throw new UserError(`Quiz not found: ${req.params.quizId}.`);
+    const learnerId = learnerIdFor(ctx, req, body.learnerId);
     const outcome = evaluateQuiz(quiz, body.answer);
-    const progress = courseProgress.recordQuiz(
-      course.id,
-      body.learnerId,
-      quiz.id,
-      outcome.correct
-    );
+    const progress = courseProgress.recordQuiz(course.id, learnerId, quiz.id, outcome.correct);
     res.json({ ...outcome, progress });
   });
 }

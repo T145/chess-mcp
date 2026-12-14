@@ -1,3 +1,5 @@
+import { getAccount } from './account';
+
 const LEARNER_KEY = 'chess-mcp:learner-id';
 const LEARNER_ID = /^[\w-]{1,64}$/u;
 
@@ -10,10 +12,17 @@ function generate(): string {
 }
 
 /**
- * A stable per-browser learner id, used to key course progress. It is local to
- * this machine, matching the app's account-free model.
+ * A stable course-progress learner id. A signed-in account uses its profile id,
+ * so progress follows the learner to any browser; a signed-out browser keeps a
+ * stable local id of its own.
  */
 export function getLearnerId(): string {
+  const account = getAccount();
+  return account ? account.id : browserLearnerId();
+}
+
+/** The anonymous, per-browser id used while no account is signed in. */
+function browserLearnerId(): string {
   if (cached) return cached;
   try {
     const existing = window.localStorage.getItem(LEARNER_KEY);

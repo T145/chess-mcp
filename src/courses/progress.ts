@@ -76,8 +76,9 @@ interface MutableCourseProgress {
 
 /**
  * Per-learner course progress (completed step keys and quiz attempt counts).
- * Rows live in SQLite (`course_progress`) and are cached in memory for fast
- * lookup; writes are write-through and failures never break course playback.
+ * A learner is the signed-in account's id, or the browser's own learner id while
+ * signed out. Rows live in SQLite (`course_progress`) and are cached in memory
+ * for fast lookup; writes are write-through and failures never break playback.
  */
 export class ProgressStore {
   private readonly files = new Map<string, ProgressFile>();

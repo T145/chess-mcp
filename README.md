@@ -111,7 +111,8 @@ in one SQLite database at `<data-dir>/chess-mcp.db`:
 - `accounts` stores usernames, scrypt password parameters, and name/timestamps;
 - `sessions` stores SHA-256 session-token hashes with an expiry index;
 - `courses` stores validated course snapshots and status;
-- `course_progress` stores per-learner step/quiz progress.
+- `course_progress` stores per-learner step/quiz progress, keyed by the
+  signed-in account or a browser's own id while signed out.
 
 The database runs in WAL mode with foreign keys enabled. Downloaded assets live
 beside it under `engine/` (the managed Stockfish build and `engine/bots/` for bot
@@ -781,13 +782,13 @@ On the course page:
   The author provides lesson history in `add_lesson` and course history with
   `set_course_history`.
 
-Progress is stored per learner in the SQLite `course_progress` table.
-A stable learner id lives in `localStorage`, so the same browser resumes where it
-left off; the selected lesson and ply are also remembered locally. Attempts are
-idempotent for steps and counted for quizzes. Classroom cards show **Start
-course**, then **Continue** once the course has any completed step or quiz
-attempt. Deleting a course (the trash icon on the course page) removes its
-progress as well.
+Progress belongs to the signed-in account in the SQLite `course_progress` table,
+so a learner picks up where they left off on any browser. Signed-out play keeps a
+stable learner id in `localStorage`; the selected lesson and ply are remembered
+locally for resuming. Attempts are idempotent for steps and counted for quizzes.
+Classroom cards show **Start course**, then **Continue** once the course has any
+completed step or quiz attempt. Deleting a course (the trash icon on the course
+page) removes its progress as well.
 
 ## Puzzles
 
@@ -1046,14 +1047,14 @@ Guest games still use the per-game seat token returned by create/join.
 | `GET /api/games/:id/review` | Review state, loading a saved review if present |
 | `POST /api/games/:id/review` | Start (or reuse) a review; `400` while the game is running |
 | `DELETE /api/games/:id` | Delete a game |
-| `GET /api/courses` | List courses; add `?learnerId=…` to include non-empty progress |
+| `GET /api/courses` | List courses; a signed-in account's progress is included automatically, or add `?learnerId=…` while signed out |
 | `POST /api/courses` | Create a human-authored course (`name`, `side`, optional `title`/`description`/`opening`) |
 | `GET /api/courses/:id` | Full course state |
 | `POST /api/courses/:id/publish` | Publish with the author token `{ token }` |
 | `DELETE /api/courses/:id` | Delete a course and its progress |
-| `GET /api/courses/:id/progress?learnerId=…` | Per-learner completed steps and quiz counts |
-| `POST /api/courses/:id/lessons/:lessonId/attempt` | Grade a step move `{ learnerId, ply, move }` |
-| `POST /api/courses/:id/quizzes/:quizId/answer` | Grade a quiz answer `{ learnerId, answer }` |
+| `GET /api/courses/:id/progress?learnerId=…` | Per-learner completed steps and quiz counts; the signed-in account wins, or pass `learnerId` while signed out |
+| `POST /api/courses/:id/lessons/:lessonId/attempt` | Grade a step move `{ learnerId, ply, move }`; `learnerId` is used only while signed out |
+| `POST /api/courses/:id/quizzes/:quizId/answer` | Grade a quiz answer `{ learnerId, answer }`; `learnerId` is used only while signed out |
 | `GET /ws` | WebSocket: `snapshot`, `game`, `deleted`, `review`, `engine`, `courses`, `course`, `course-deleted`, `course-progress`, `hello` |
 
 ## Architecture

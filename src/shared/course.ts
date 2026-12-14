@@ -140,7 +140,11 @@ export interface QuizAttemptSummary {
   readonly correct: number;
 }
 
-/** Per-learner progress. `completed` keys are `${lessonId}:${ply}`. */
+/**
+ * Per-learner progress. `completed` keys are `${lessonId}:${ply}`. The
+ * `learnerId` is the signed-in account's id, or the browser's anonymous id
+ * while signed out.
+ */
 export interface ProgressView {
   readonly courseId: string;
   readonly learnerId: string;
@@ -182,7 +186,10 @@ export interface CreateCourseResponse {
 
 export interface CourseListResponse {
   readonly courses: readonly PublicCourse[];
-  /** Present when the request includes a learnerId; only non-empty progress. */
+  /**
+   * Present when the request carries a learner identity — a signed-in account
+   * or a `learnerId` query — with only non-empty progress included.
+   */
   readonly progress?: Readonly<Record<string, CourseProgress>>;
 }
 
@@ -195,6 +202,7 @@ export interface CourseProgressResponse {
 }
 
 export interface StepAttemptRequest {
+  /** Browser learner id used while signed out; a signed-in account id wins. */
   readonly learnerId: string;
   /** The step's 1-based ply (the move about to be played). */
   readonly ply: number;
@@ -212,6 +220,7 @@ export interface StepAttemptResult {
 }
 
 export interface QuizAnswerRequest {
+  /** Browser learner id used while signed out; a signed-in account id wins. */
   readonly learnerId: string;
   /** Option id for choice quizzes; SAN/UCI/from-to for move quizzes. */
   readonly answer: CourseMoveInput;

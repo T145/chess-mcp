@@ -9,6 +9,7 @@ import type {
 } from '../../../src/shared/course';
 import { isStandardStart } from '../../../src/shared/openings';
 import type { MoveInput, MoveRecord } from '../../../src/shared/protocol';
+import type { StoredAccount } from '../lib/account';
 import { api } from '../lib/api';
 import { courseAuthorPrompt, getCourseToken } from '../lib/courseAuth';
 import { displayCourseTitle } from '../lib/courseDisplay';
@@ -70,7 +71,10 @@ function feedbackClass(kind: Feedback['kind']): string {
   return 'border-line bg-panel-2 text-muted';
 }
 
-export function CourseView({ courseId }: Readonly<{ courseId: string }>) {
+export function CourseView({
+  courseId,
+  account
+}: Readonly<{ courseId: string; account: StoredAccount | null }>) {
   const { courses, coursesLoaded } = useLive();
   const course = courses[courseId];
 
@@ -86,12 +90,15 @@ export function CourseView({ courseId }: Readonly<{ courseId: string }>) {
     );
   }
 
-  return <CourseSession key={course.id} course={course} />;
+  return <CourseSession key={course.id} course={course} account={account} />;
 }
 
-function CourseSession({ course }: Readonly<{ course: Course }>) {
+function CourseSession({
+  course,
+  account
+}: Readonly<{ course: Course; account: StoredAccount | null }>) {
   const { progress: liveProgress } = useLive();
-  const learnerId = useMemo(() => getLearnerId(), []);
+  const learnerId = useMemo(() => account?.id ?? getLearnerId(), [account?.id]);
   const progress = useMemo(
     () => liveProgress[course.id] ?? emptyProgress(course.id, learnerId),
     [course.id, learnerId, liveProgress]

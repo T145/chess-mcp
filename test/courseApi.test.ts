@@ -119,14 +119,22 @@ async function startServer(): Promise<TestServer> {
 async function post<T>(
   base: string,
   path: string,
-  body: unknown
-): Promise<{ status: number; body: T }> {
+  body: unknown,
+  cookie?: string
+): Promise<{ status: number; body: T; headers: Headers }> {
   const response = await fetch(`${base}${path}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      ...(cookie ? { Cookie: cookie } : {})
+    },
     body: JSON.stringify(body)
   });
-  return { status: response.status, body: (await response.json()) as T };
+  return {
+    status: response.status,
+    body: (await response.json()) as T,
+    headers: response.headers
+  };
 }
 
 function nextMessage(
@@ -282,6 +290,63 @@ describe('course HTTP API and WebSocket', () => {
       expect(server.progress.get(courseId, 'learner-1').completed).toEqual([]);
     } finally {
       socket.close();
+      await server.close();
+    }
+  });
+
+  it('stores course progress on the signed-in account', async () => {
+    const server = await startServer();
+    try {
+      const signup = await post<{ profile: { id: string; username: string } }>(
+        server.base,
+        '/api/auth/signup',
+        { username: 'alice', password: 'supersecret' }
+      );
+      expect(signup.status).toBe(201);
+      const cookie = (signup.headers.get('set-cookie') ?? '').split(';')[0];
+      expect(cookie).toContain('chess_mcp_session=');
+      const profileId = signup.body.profile.id;
+
+      const created = await post<CreateCourseResponse>(server.base, '/api/courses', {
+        name: 'Alice',
+        side: 'white',
+        opening: OPENING
+      });
+      const courseId = created.body.course.id;
+      server.courses.addLesson(courseId, created.body.token, lesson());
+
+      // A signed-in browser still sends its local learner id, but the account
+      // id takes precedence so progress follows the account.
+      const attempt = await post<StepAttemptResult>(
+        server.base,
+        `/api/courses/${courseId}/lessons/intro/attempt`,
+        { learnerId: 'browser-local', ply: 1, move: 'e4' },
+        cookie
+      );
+      expect(attempt.body.accepted).toBe(true);
+      expect(attempt.body.progress.learnerId).toBe(profileId);
+      expect(attempt.body.progress.completed).toEqual(['intro:1']);
+
+      // The same account on another browser reads its progress with no learner id.
+      const accountProgress = await fetch(`${server.base}/api/courses/${courseId}/progress`, {
+        headers: { Cookie: cookie }
+      });
+      const accountBody = (await accountProgress.json()) as CourseProgressResponse;
+      expect(accountBody.progress.completed).toEqual(['intro:1']);
+
+      const listed = await fetch(`${server.base}/api/courses`, {
+        headers: { Cookie: cookie }
+      });
+      const listedBody = (await listed.json()) as CourseListResponse;
+      expect(listedBody.progress?.[courseId]?.completed).toEqual(['intro:1']);
+
+      // The browser-local id did not receive a copy of the account's progress.
+      const anonymous = await fetch(
+        `${server.base}/api/courses/${courseId}/progress?learnerId=browser-local`
+      );
+      const anonymousBody = (await anonymous.json()) as CourseProgressResponse;
+      expect(anonymousBody.progress.completed).toEqual([]);
+    } finally {
       await server.close();
     }
   });

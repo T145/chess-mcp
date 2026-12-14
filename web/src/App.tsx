@@ -18,7 +18,7 @@ import {
   saveAccount,
   type StoredAccount
 } from './lib/account';
-import { startLive, useLive } from './lib/live';
+import { refreshCourses, startLive, useLive } from './lib/live';
 import { syncBoardWithAccount } from './lib/boardThemes';
 import { syncPieceThemeWithAccount } from './lib/pieceThemes';
 import { Link, usePathname } from './lib/router';
@@ -62,6 +62,8 @@ export function App() {
           clearAccount();
           setAccount(null);
         }
+        // Course progress follows the account, so reload it for this identity.
+        refreshCourses();
       } catch {
         // Keep the cached account when the server is briefly unavailable.
       }
@@ -102,6 +104,7 @@ export function App() {
       await api.signout();
       clearAccount();
       setAccount(null);
+      refreshCourses();
     } catch {
       setAccountOpen(true);
     } finally {
@@ -159,7 +162,11 @@ export function App() {
           {gameId ? (
             <GameView key={gameId.toLowerCase()} gameId={gameId.toLowerCase()} account={account} />
           ) : courseId ? (
-            <CourseView key={courseId.toLowerCase()} courseId={courseId.toLowerCase()} />
+            <CourseView
+              key={courseId.toLowerCase()}
+              courseId={courseId.toLowerCase()}
+              account={account}
+            />
           ) : classroom ? (
             <Classroom onNewCourse={() =>{  setNewCourseOpen(true); }} />
           ) : themesPage ? (
@@ -198,11 +205,13 @@ export function App() {
           account={account}
           onChange={(next) => {
             setAccount(next);
-            // A fresh sign-in should pick up that account's saved appearance.
+            // A fresh sign-in should pick up that account's saved appearance
+            // and its course progress.
             if (next) {
               void syncPieceThemeWithAccount();
               void syncBoardWithAccount();
             }
+            refreshCourses();
           }}
           onClose={() =>{  setAccountOpen(false); }}
         />

@@ -112,7 +112,8 @@ export function Classroom({ onNewCourse }: Readonly<{ onNewCourse: () => void }>
           </h1>
           <p className="mt-4 max-w-xl text-sm leading-6 text-muted sm:text-base">
             Pick an opening, give the authoring prompt to an agent, and practise the mainline,
-            side lines, and quizzes on a real board. Progress is saved per browser.
+            side lines, and quizzes on a real board. Progress is saved to your account, or to
+            this browser while signed out.
           </p>
         </div>
 

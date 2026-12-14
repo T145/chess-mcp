@@ -195,6 +195,60 @@ function connect(): void {
   });
 }
 
+function sameLearner(learnerId: string): boolean {
+  return getLearnerId() === learnerId;
+}
+
+/**
+ * Clear progress the moment the signed-in identity changes, before any network
+ * request resolves, so a previous account's progress never shows for the next
+ * learner even if the refresh fails.
+ */
+let currentLearnerId: string = getLearnerId();
+
+function syncLearnerIdentity(): void {
+  const learnerId = getLearnerId();
+  if (learnerId === currentLearnerId) return;
+  currentLearnerId = learnerId;
+  setState({ ...state, progress: {} });
+}
+
+/**
+ * Load the course list and the current learner's progress over HTTP. Called at
+ * startup and whenever the signed-in account changes, so a fresh sign-in (or
+ * sign-out) swaps the progress shown for the new learner. WebSocket updates
+ * still arrive live for the learner in view.
+ */
+export function refreshCourses(): void {
+  syncLearnerIdentity();
+  const learnerId = getLearnerId();
+  void api
+    .listCourses(learnerId)
+    .then(({ courses, progress }) => {
+      // The account switched while this request was in flight; its progress
+      // belongs to the old learner and must not overwrite the new one.
+      if (!sameLearner(learnerId)) return true;
+      const nextProgress: Record<string, CourseProgress> = {};
+      for (const entry of Object.values(progress ?? {})) {
+        if (entry.learnerId !== learnerId) continue;
+        const current = nextProgress[entry.courseId];
+        if (!current || current.updatedAt <= entry.updatedAt) {
+          nextProgress[entry.courseId] = entry;
+        }
+      }
+      setState({
+        ...state,
+        courses: state.coursesLoaded ? state.courses : courseMap(courses),
+        coursesLoaded: true,
+        progress: nextProgress
+      });
+      return true;
+    })
+    .catch(() => {
+      if (!state.coursesLoaded) setState({ ...state, coursesLoaded: true });
+    });
+}
+
 export function startLive(): void {
   if (started) return;
   started = true;
@@ -212,28 +266,7 @@ export function startLive(): void {
       if (!state.loaded) setState({ ...state, loaded: true });
     });
 
-  void api
-    .listCourses(getLearnerId())
-    .then(({ courses, progress }) => {
-      const nextProgress = { ...state.progress };
-      for (const entry of Object.values(progress ?? {})) {
-        if (entry.learnerId !== getLearnerId()) continue;
-        const current = nextProgress[entry.courseId];
-        if (!current || current.updatedAt <= entry.updatedAt) {
-          nextProgress[entry.courseId] = entry;
-        }
-      }
-      setState({
-        ...state,
-        courses: state.coursesLoaded ? state.courses : courseMap(courses),
-        coursesLoaded: true,
-        progress: nextProgress
-      });
-      return true;
-    })
-    .catch(() => {
-      if (!state.coursesLoaded) setState({ ...state, coursesLoaded: true });
-    });
+  refreshCourses();
 
   void api
     .getEngine()

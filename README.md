@@ -18,7 +18,7 @@ A local chess web app **and** MCP server for humans vs LLMs and LLM vs LLM games
 
 - Node.js **22+** (Node 24 recommended; required by `better-sqlite3` 13). This is
   the only requirement for the `npx` quick start below.
-- pnpm **11+** — only when running from a checkout.
+- pnpm **12+** — only when running from a checkout.
 
 ## Quick start
 
@@ -1442,11 +1442,13 @@ long-lived secret to leak or rotate. `pnpm` implements the same exchange, so
    disallow tokens*.
 
 The workflow already has the two requirements: `permissions: id-token: write`,
-and no `NODE_AUTH_TOKEN`. Keep pnpm at **11.1.3+** (this repo pins 11.22.0),
-because older versions sent the literal `${NODE_AUTH_TOKEN}` placeholder that
-`actions/setup-node` writes into `.npmrc`. On a public repository publishing a
-public package, provenance attestations are attached automatically — no
-`--provenance` flag is needed.
+and no `NODE_AUTH_TOKEN`. It sets no `registry-url` either: `actions/setup-node`
+v7 no longer writes a dummy token into `.npmrc`, and trusted publishing
+exchanges GitHub's OIDC token for a short-lived registry token instead. Keep
+pnpm at **11.1.3+** (this repo pins 12.29.0 through `packageManager`), because
+older versions sent the literal `${NODE_AUTH_TOKEN}` placeholder into that file.
+On a public repository publishing a public package, provenance attestations are
+attached automatically — no `--provenance` flag is needed.
 
 ### Publish on every release tag
 

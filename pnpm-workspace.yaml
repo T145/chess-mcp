@@ -1,10 +1,9 @@
-# pnpm 11 build-script approval and release-age policy.
+# pnpm 12 build-script approval and release-age policy.
 allowBuilds:
   better-sqlite3: true
   esbuild: true
   onnxruntime-node: false
 minimumReleaseAgeExclude:
-  - vite@8.4.0
   - '@oxlint-tsgolint/darwin-arm64@7.0.2009'
   - '@oxlint-tsgolint/darwin-x64@7.0.2009'
   - '@oxlint-tsgolint/linux-arm64@7.0.2009'

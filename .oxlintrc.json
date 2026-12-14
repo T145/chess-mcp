@@ -146,16 +146,16 @@
       "files": [
         "src/**/*.ts",
         "test/**/*.ts",
-        "scripts/**/*.ts"
+        "scripts/**/*.ts",
+        "web/test/**/*.ts",
+        "web/test/**/*.tsx"
       ],
       "rules": {
         "no-console": "off"
       }
     },
     {
-      "files": [
-        "test/**/*.ts"
-      ],
+      "files": ["test/**/*.ts", "web/test/**/*.ts", "web/test/**/*.tsx"],
       "rules": {
         "typescript/no-non-null-assertion": "off",
         "typescript/no-unsafe-type-assertion": "off",

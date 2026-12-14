@@ -13,7 +13,7 @@ function tempDir(): string {
   return mkdtempSync(path.join(tmpdir(), 'chess-mcp-profiles-'));
 }
 
-describe('ProfileStore accounts', () => {
+describe('ProfileStore accounts', { tags: ['integration'] }, () => {
   it('signs up, hashes the password, and starts a session', () => {
     const dir = tempDir();
     const profiles = new ProfileStore({ dataDir: dir });

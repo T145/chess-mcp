@@ -144,7 +144,7 @@ function qb2Review(beforeMate: number, afterMate: number) {
   });
 }
 
-describe('review classification', () => {
+describe('review classification', { tags: ['unit'] }, () => {
   it('labels the engine’s top move as best', () => {
     const review = oneMove('e4', 20, 20, 'e2e4');
     expect(review.moves[0]?.quality).toBe('best');

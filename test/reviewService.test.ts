@@ -94,7 +94,7 @@ function finishedGame(store: Readonly<GameStore>): string {
   return created.game.id;
 }
 
-describe('ReviewService', () => {
+describe('ReviewService', { tags: ['integration'] }, () => {
   it('analyzes a finished game, reports progress, and persists the review', async () => {
     const dir = tempDir();
     const store = new GameStore({ dataDir: dir, autoTick: false });

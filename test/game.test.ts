@@ -34,7 +34,7 @@ function timedGame(overrides: Partial<ClockConfig> = {}, now = 0): Game {
   });
 }
 
-describe('Game rules', () => {
+describe('Game rules', { tags: ['unit'] }, () => {
   it('detects Fool’s mate and records SAN', () => {
     const game = makeGame();
     game.applyMove('f3');
@@ -211,7 +211,7 @@ describe('Game rules', () => {
   });
 });
 
-describe('Game clock', () => {
+describe('Game clock', { tags: ['unit'] }, () => {
   it('starts both sides at the base time and runs the side to move', () => {
     const game = timedGame({}, 1_000);
 

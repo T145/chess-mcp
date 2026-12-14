@@ -107,7 +107,7 @@ function fakeRoutes(overrides: Partial<PuzzleRoutes> = {}): {
   return { routes, retries: () => retries };
 }
 
-describe('puzzle API', () => {
+describe('puzzle API', { tags: ['integration'] }, () => {
   it('serves status, filters next, checks moves, and retries installs', async () => {
     let seen: Readonly<PuzzleQuery> | undefined;
     const fake = fakeRoutes({

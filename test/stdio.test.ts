@@ -7,7 +7,7 @@ import { GameStore } from '../src/store.js';
 import { VERSION } from '../src/version.js';
 import { textOf } from './mcpResult.js';
 
-describe('stdio MCP transport', () => {
+describe('stdio MCP transport', { tags: ['unit'] }, () => {
   it('serves the game tools against the same store as the web app', async () => {
     const store = new GameStore();
     const [serverSide, clientSide] = InMemoryTransport.createLinkedPair();

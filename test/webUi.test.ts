@@ -67,7 +67,7 @@ afterEach(() => {
   }
 });
 
-describe('built web UI', () => {
+describe('built web UI', { tags: ['integration'] }, () => {
   for (const [label, segments] of INSTALL_ROOTS) {
     it(`serves the SPA from ${label} install directory`, async () => {
       const webDist = path.join(tempDir(), ...segments);

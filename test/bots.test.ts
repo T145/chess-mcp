@@ -86,7 +86,7 @@ function queuedSession(
   };
 }
 
-describe('board history', () => {
+describe('board history', { tags: ['unit'] }, () => {
   it('returns the positions before the current one, oldest first, capped', () => {
     const chess = new Chess();
     const sans: string[] = [];
@@ -111,7 +111,7 @@ describe('board history', () => {
   });
 });
 
-describe('bot catalog', () => {
+describe('bot catalog', { tags: ['unit'] }, () => {
   it('exposes the Maia-3 ladder and defaults to 1500', () => {
     const maia = preset('maia3');
     expect(maia.ratings).toContain(600);
@@ -341,7 +341,7 @@ describe('bot catalog', () => {
   });
 });
 
-describe('seeded randomness', () => {
+describe('seeded randomness', { tags: ['unit'] }, () => {
   it('repeats exactly for a seed and differs across seeds', () => {
     const first = seededRandom(42);
     const second = seededRandom(42);
@@ -362,7 +362,7 @@ describe('seeded randomness', () => {
   });
 });
 
-describe('policy sampling', () => {
+describe('policy sampling', { tags: ['unit'] }, () => {
   it('samples by weight and rejects empty or zero-mass policies', () => {
     const moves = new Map([
       ['e2e4', 0.5],
@@ -387,7 +387,7 @@ describe('policy sampling', () => {
   });
 });
 
-describe('bot seats', () => {
+describe('bot seats', { tags: ['unit'] }, () => {
   it('seats a bot with a public label and a private seed', () => {
     const { store, gameId } = seatedGame();
     const game = store.getPublic(gameId);
@@ -446,7 +446,7 @@ describe('bot seats', () => {
   });
 });
 
-describe('bot driver', () => {
+describe('bot driver', { tags: ['unit'] }, () => {
   it('answers a human move and stops when the game ends', async () => {
     const store = new GameStore({ autoTick: false });
     const created = store.create({ as: 'white', name: 'Human', kind: 'human' });
@@ -556,7 +556,7 @@ describe('bot driver', () => {
 
 
 
-describe('bot driver context', () => {
+describe('bot driver context', { tags: ['unit'] }, () => {
   it('passes the board history and ply to the session', async () => {
     const store = new GameStore({ autoTick: false });
     const created = store.create({ as: 'white', name: 'Human', kind: 'human' });

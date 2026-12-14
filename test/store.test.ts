@@ -8,7 +8,7 @@ function seatedGame(store: Readonly<GameStore>) {
   return { id: white.game.id, whiteToken: white.token ?? '', blackToken: black.token };
 }
 
-describe('GameStore', () => {
+describe('GameStore', { tags: ['unit'] }, () => {
   it('creates a game with a short id, a claimed seat, and a token', () => {
     const store = new GameStore();
     const created = store.create({ as: 'white', name: '  Alice  ', kind: 'human' });

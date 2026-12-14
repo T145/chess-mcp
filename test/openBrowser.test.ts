@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { browserCommand, openInBrowser } from '../src/openBrowser.js';
 
-describe('browser launcher', () => {
+describe('browser launcher', { tags: ['unit'] }, () => {
   it('uses start with an empty window title on Windows', () => {
     expect(browserCommand('http://127.0.0.1:6464/', 'win32')).toEqual({
       command: 'cmd',

@@ -45,7 +45,7 @@ afterEach(() => {
   }
 });
 
-describe('theme catalog', () => {
+describe('theme catalog', { tags: ['integration'] }, () => {
   it('has unique ids and the expected sets', () => {
     const ids = [BUILTIN_PIECE_THEME, ...OPEN_PIECE_THEMES, ...LOCAL_PIECE_THEMES].map((theme) => theme.id);
     expect(new Set(ids).size).toBe(ids.length);
@@ -72,7 +72,7 @@ describe('theme catalog', () => {
   });
 });
 
-describe('PieceThemeAssetService', () => {
+describe('PieceThemeAssetService', { tags: ['integration'] }, () => {
   it('downloads the runtime sets once and exposes them in the catalog', async () => {
     const dir = tempDir();
     let requests = 0;
@@ -254,7 +254,7 @@ async function withThemeServer(
   }
 }
 
-describe('theme asset route', () => {
+describe('theme asset route', { tags: ['integration'] }, () => {
   for (const [platform, segments] of DATA_DIR_SHAPES) {
     it(`serves runtime assets from a ${platform} data directory`, async () => {
       await withThemeServer(path.join(tempDir(), ...segments), async (base) => {

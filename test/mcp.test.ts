@@ -71,7 +71,7 @@ async function createSeatedGame(a: ToolCaller, b: ToolCaller) {
   return { gameId, whiteToken, blackToken };
 }
 
-describe('MCP tools', () => {
+describe('MCP tools', { tags: ['integration'] }, () => {
   it('signs up and reuses its session token across games', async () => {
     const harness = setup();
     try {

@@ -73,7 +73,7 @@ function seededCourse() {
   return { store, id: created.course.id, token: created.token };
 }
 
-describe('course session grading', () => {
+describe('course session grading', { tags: ['integration'] }, () => {
   it('accepts the expected move in SAN, UCI, or from/to form', () => {
     const { store, id } = seededCourse();
     const course = store.get(id);
@@ -155,7 +155,7 @@ describe('course session grading', () => {
   });
 });
 
-describe('ProgressStore', () => {
+describe('ProgressStore', { tags: ['integration'] }, () => {
   it('records steps and quiz attempts idempotently and persists them', () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'chess-mcp-progress-'));
     const progress = new ProgressStore({ dataDir: dir });

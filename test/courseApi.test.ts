@@ -182,7 +182,7 @@ async function openSocket(url: string): Promise<WebSocket> {
   return socket;
 }
 
-describe('course HTTP API and WebSocket', () => {
+describe('course HTTP API and WebSocket', { tags: ['integration'] }, () => {
   it('creates, plays, grades, publishes, and deletes a course', async () => {
     const server = await startServer();
     const socket = await openSocket(server.wsUrl);

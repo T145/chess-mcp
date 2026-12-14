@@ -47,7 +47,7 @@ function samplePuzzle(): StoredPuzzle {
   if (!puzzle) throw new Error('sample row did not convert');
   return puzzle;
 }
-describe('ELO exchange', () => {
+describe('ELO exchange', { tags: ['integration'] }, () => {
   it('scores equal ratings as a coin flip', () => {
     expect(expectedScore(1200, 1200)).toBeCloseTo(0.5, 10);
     expect(expectedScore(1200, 1760)).toBeCloseTo(0.0383, 3);
@@ -93,7 +93,7 @@ describe('ELO exchange', () => {
   });
 });
 
-describe('PuzzleRatingStore', () => {
+describe('PuzzleRatingStore', { tags: ['integration'] }, () => {
   it('rates wins and losses and never rates the same puzzle twice', () => {
     const dir = tempDir();
     const profiles = new ProfileStore({ dataDir: dir });
@@ -268,7 +268,7 @@ function fakePuzzles(accountRating: PuzzleRating | null): {
   return { routes, seen, skips };
 }
 
-describe('PuzzleService rating', () => {
+describe('PuzzleService rating', { tags: ['integration'] }, () => {
   it('leaves anonymous attempts unrated and rates signed-in outcomes once', () => {
     const dir = tempDir();
     const storage = new PuzzleStorage(dir);
@@ -355,7 +355,7 @@ describe('PuzzleService rating', () => {
 
 
 
-describe('PuzzleProgressStore', () => {
+describe('PuzzleProgressStore', { tags: ['integration'] }, () => {
   it('keeps account progress across reopen, scopes anonymous progress, and cascades', () => {
     const dir = tempDir();
     const profiles = new ProfileStore({ dataDir: dir });
@@ -398,7 +398,7 @@ describe('PuzzleProgressStore', () => {
   });
 });
 
-describe('PuzzleService move order', () => {
+describe('PuzzleService move order', { tags: ['integration'] }, () => {
   it('refuses a move from a step the solver never reached', () => {
     const dir = tempDir();
     const storage = new PuzzleStorage(dir);
@@ -430,7 +430,7 @@ describe('PuzzleService move order', () => {
   });
 });
 
-describe('puzzle selection', () => {
+describe('puzzle selection', { tags: ['integration'] }, () => {
   it('serves unrated puzzles first and repeats only once the pool is spent', () => {
     const dir = tempDir();
     const storage = new PuzzleStorage(dir);
@@ -467,7 +467,7 @@ describe('puzzle selection', () => {
   });
 });
 
-describe('puzzle rating failures', () => {
+describe('puzzle rating failures', { tags: ['integration'] }, () => {
   it('treats every puzzle as unrated when the service has no rating store', () => {
     const dir = tempDir();
     const storage = new PuzzleStorage(dir);
@@ -490,7 +490,7 @@ describe('puzzle rating failures', () => {
   });
 });
 
-describe('puzzle rating failures', () => {
+describe('puzzle rating failures', { tags: ['integration'] }, () => {
   it('logs and swallows a rating failure instead of failing the move', () => {
     const dir = tempDir();
     const storage = new PuzzleStorage(dir);
@@ -529,7 +529,7 @@ describe('puzzle rating failures', () => {
   });
 });
 
-describe('puzzle rating API', () => {
+describe('puzzle rating API', { tags: ['integration'] }, () => {
   it('keeps anonymous play unrated and serves signed-in rating flows', async () => {
     const fake = fakePuzzles({ rating: 1456, games: 12 });
     const server = await startServer({ puzzles: fake.routes });

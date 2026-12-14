@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { fitSquare } from '../src/shared/layout.js';
 
-describe('fitSquare', () => {
+describe('fitSquare', { tags: ['unit'] }, () => {
   it('fits the width when the box is wider than it is tall', () => {
     expect(fitSquare(800, 600)).toBe(600);
   });

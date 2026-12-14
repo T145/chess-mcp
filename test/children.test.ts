@@ -23,7 +23,7 @@ afterEach(() => {
   }
 });
 
-describe('child process reaper', () => {
+describe('child process reaper', { tags: ['integration'] }, () => {
   it('kills a tracked child so no engine outlives the server', async () => {
     const child = slowChild();
     trackChild(child);

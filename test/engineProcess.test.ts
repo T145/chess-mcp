@@ -103,7 +103,7 @@ function fakeEngine(handshake: Handshake): FakeEngine {
   };
 }
 
-describe.skipIf(process.platform === 'win32')('fake engine fixture', () => {
+describe.skipIf(process.platform === 'win32')('fake engine fixture', { tags: ['integration'] }, () => {
   it('breaks its stdin without aborting on the closed descriptor', async () => {
     const fixture = fakeEngine('closed-stdin');
     const child = spawn(fixture.command, [], { stdio: ['pipe', 'pipe', 'ignore'] });
@@ -140,7 +140,7 @@ describe.skipIf(process.platform === 'win32')('fake engine fixture', () => {
   });
 });
 
-describe.skipIf(process.platform === 'win32')('review engine lifecycle', () => {
+describe.skipIf(process.platform === 'win32')('review engine lifecycle', { tags: ['integration'] }, () => {
   it('says quit so Stockfish stops itself', async () => {
     const fixture = fakeEngine('live');
     const engine = await UciEngine.start(fixture.command, { timeoutMs: 15_000 });
@@ -181,7 +181,7 @@ describe.skipIf(process.platform === 'win32')('review engine lifecycle', () => {
   });
 });
 
-describe.skipIf(process.platform === 'win32')('bot engine lifecycle', () => {
+describe.skipIf(process.platform === 'win32')('bot engine lifecycle', { tags: ['integration'] }, () => {
   it('says quit so a seated bot releases its engine', async () => {
     const fixture = fakeEngine('live');
     const engine = await BotEngine.start({ command: fixture.command });

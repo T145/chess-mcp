@@ -21,7 +21,7 @@ const SOURCE = {
   ].join('\n')
 };
 
-describe('opening catalog', () => {
+describe('opening catalog', { tags: ['unit'] }, () => {
   it('derives one line per named opening with canonical SAN', () => {
     const catalog = buildOpeningCatalog([SOURCE]);
     expect(catalog).toHaveLength(2);

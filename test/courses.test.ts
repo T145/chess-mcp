@@ -63,7 +63,7 @@ function newStore(): CourseStore {
   return new CourseStore();
 }
 
-describe('CourseStore', () => {
+describe('CourseStore', { tags: ['integration'] }, () => {
   it('creates, fills, and publishes a course with validated moves', () => {
     const store = newStore();
     const created = store.create({

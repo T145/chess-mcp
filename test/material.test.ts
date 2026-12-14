@@ -4,7 +4,7 @@ import { readMaterial } from '../src/shared/material.js';
 
 const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
-describe('readMaterial', () => {
+describe('readMaterial', { tags: ['unit'] }, () => {
   it('reports no captures at the start of a game', () => {
     const material = readMaterial(START_FEN);
 

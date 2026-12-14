@@ -129,7 +129,7 @@ async function openSocket(url: string): Promise<WebSocket> {
   return socket;
 }
 
-describe('HTTP API and WebSocket', () => {
+describe('HTTP API and WebSocket', { tags: ['integration'] }, () => {
   it('reports health', async () => {
     const server = await startServer();
     try {

@@ -31,7 +31,7 @@ function samplePuzzle(): StoredPuzzle {
   return puzzle;
 }
 
-describe('Lichess puzzle rows', () => {
+describe('Lichess puzzle rows', { tags: ['integration'] }, () => {
   it('parses a CSV row and rejects the header', () => {
     const row = parseLichessCsvLine(SAMPLE);
     expect(row).not.toBeNull();
@@ -54,7 +54,7 @@ describe('Lichess puzzle rows', () => {
   });
 });
 
-describe('puzzle attempts', () => {
+describe('puzzle attempts', { tags: ['integration'] }, () => {
   it('rejects a wrong move without advancing', () => {
     const result = attemptPuzzle(samplePuzzle(), 'h2h4', 0);
     expect(result.correct).toBe(false);
@@ -77,7 +77,7 @@ describe('puzzle attempts', () => {
   });
 });
 
-describe('PuzzleStorage', () => {
+describe('PuzzleStorage', { tags: ['integration'] }, () => {
   it('stores, filters, and falls back to the whole index', () => {
     const dir = mkdtempSync(path.join(os.tmpdir(), 'chess-mcp-puzzles-'));
     const storage = new PuzzleStorage(dir);
@@ -109,7 +109,7 @@ describe('PuzzleStorage', () => {
   });
 });
 
-describe('puzzle import', () => {
+describe('puzzle import', { tags: ['integration'] }, () => {
   it('decompresses the CSV, samples rows, and stores them', async () => {
     const dir = mkdtempSync(path.join(os.tmpdir(), 'chess-mcp-puzzle-import-'));
     const storage = new PuzzleStorage(dir);
@@ -138,7 +138,7 @@ describe('puzzle import', () => {
   });
 });
 
-describe('PuzzleInstaller', () => {
+describe('PuzzleInstaller', { tags: ['integration'] }, () => {
   it('streams a download, records its digest, and reports installed', async () => {
     const dir = mkdtempSync(path.join(os.tmpdir(), 'chess-mcp-puzzle-install-'));
     try {
@@ -246,7 +246,7 @@ function fakeServer(
   return { fetchImpl, ranges, requests };
 }
 
-describe('PuzzleInstaller ranged download', () => {
+describe('PuzzleInstaller ranged download', { tags: ['integration'] }, () => {
   const release = {
     ...LICHESS_PUZZLE_RELEASE,
     url: 'https://example.com/puzzle.csv.zst',
@@ -417,7 +417,7 @@ describe('PuzzleInstaller ranged download', () => {
   });
 });
 
-describe('PuzzleService', () => {
+describe('PuzzleService', { tags: ['integration'] }, () => {
   it('imports a preinstalled export and serves/checks puzzles', async () => {
     const dir = mkdtempSync(path.join(os.tmpdir(), 'chess-mcp-puzzle-service-'));
     let service: PuzzleService | null = null;

@@ -11,7 +11,7 @@ import {
   toClockConfig
 } from '../src/shared/timeControl.js';
 
-describe('time control presets', () => {
+describe('time control presets', { tags: ['unit'] }, () => {
   it('mirrors the ranked categories and options', () => {
     const byCategory: Record<string, string[]> = {};
     for (const category of TIME_CONTROL_CATEGORIES) {
@@ -42,7 +42,7 @@ describe('time control presets', () => {
   });
 });
 
-describe('clock helpers', () => {
+describe('clock helpers', { tags: ['unit'] }, () => {
   const clock: GameClock = {
     category: 'blitz',
     label: '3 + 2',

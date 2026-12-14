@@ -13,7 +13,7 @@ import { parseBestMove, parseInfoLine, assertSearchableFen } from '../src/engine
 import { illegalPositionReason } from '../src/shared/moves.js';
 import { materialBalance } from '../src/shared/material.js';
 
-describe('UCI parsing', () => {
+describe('UCI parsing', { tags: ['unit'] }, () => {
   it('parses a cp line with a principal variation', () => {
     const info = parseInfoLine(
       'info depth 14 seldepth 20 multipv 1 score cp 34 nodes 1200 nps 50000 pv e2e4 e7e5 g1f3'
@@ -50,7 +50,7 @@ describe('UCI parsing', () => {
   });
 });
 
-describe('release selection', () => {
+describe('release selection', { tags: ['unit'] }, () => {
   it('pins universal assets per platform', () => {
     expect(selectReleaseAsset('win32', 'x64')?.file).toBe(
       'stockfish-windows-x86-64-universal.zip'
@@ -78,7 +78,7 @@ describe('release selection', () => {
   });
 });
 
-describe('engine location', () => {
+describe('engine location', { tags: ['unit'] }, () => {
   it('rejects archive paths that escape the target directory', () => {
     expect(isSafeArchivePath('stockfish/stockfish-linux')).toBe(true);
     expect(isSafeArchivePath('../outside')).toBe(false);
@@ -116,7 +116,7 @@ describe('engine location', () => {
   });
 });
 
-describe('illegalPositionReason', () => {
+describe('illegalPositionReason', { tags: ['unit'] }, () => {
   const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
   const FOUR_KNIGHTS = 'r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/2NP1N2/PPP2PPP/R1BQK2R w KQkq - 2 6';
   /** 33 pieces: the g8-knight is still home, so Black has three knights. */
@@ -155,7 +155,7 @@ describe('illegalPositionReason', () => {
   });
 });
 
-describe('materialBalance', () => {
+describe('materialBalance', { tags: ['unit'] }, () => {
   it('reports White material from the FEN alone', () => {
     expect(materialBalance('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1')).toBe(0);
     expect(materialBalance('rnb1kbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1')).toBe(9);

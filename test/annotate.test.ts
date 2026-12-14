@@ -77,7 +77,7 @@ function bookFor(fens: readonly string[]): OpeningBook {
   ]);
 }
 
-describe('annotateWithBook', () => {
+describe('annotateWithBook', { tags: ['unit'] }, () => {
   it('turns engine labels into book labels and records the base verdict', () => {
     const { review, fens, moves } = reviewWithoutBook();
     expect(review.moves.map((move) => move.quality)).toEqual(['best', 'best', 'best']);

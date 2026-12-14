@@ -44,7 +44,7 @@ function bookOf(entries: ReadonlyArray<readonly [string, OpeningInfo | null]>): 
   return new Map(entries);
 }
 
-describe('opening book positions', () => {
+describe('opening book positions', { tags: ['unit'] }, () => {
   it('normalizes FENs to their position key', () => {
     expect(normalizeFen(START)).toBe('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -');
     expect(normalizeFen('not a fen')).toBeNull();
@@ -136,7 +136,7 @@ describe('opening book positions', () => {
   });
 });
 
-describe('opening book construction', () => {
+describe('opening book construction', { tags: ['unit'] }, () => {
   const sources = [
     {
       name: 'a.tsv',
@@ -186,7 +186,7 @@ describe('opening book construction', () => {
   });
 });
 
-describe('book continuations', () => {
+describe('book continuations', { tags: ['unit'] }, () => {
   const afterE4 = replay(['e4']);
   const afterE4E5 = replay(['e4', 'e5']);
   const afterE4C5 = replay(['e4', 'c5']);
@@ -231,7 +231,7 @@ describe('book continuations', () => {
   });
 });
 
-describe('book deviation', () => {
+describe('book deviation', { tags: ['unit'] }, () => {
   it('reports the first ply that leaves the book', () => {
     expect(firstBookDeviationPly([])).toBeNull();
     expect(firstBookDeviationPly([{ book: true, opening: null }])).toBeNull();
@@ -247,7 +247,7 @@ describe('book deviation', () => {
   });
 });
 
-describe('opening deep links', () => {
+describe('opening deep links', { tags: ['unit'] }, () => {
   it('builds a Lichess analysis URL from a FEN', () => {
     expect(lichessAnalysisUrl('8/8/8/8/8/8/8/K6k w - - 0 1')).toBe(
       'https://lichess.org/analysis/standard/8/8/8/8/8/8/8/K6k_w_-_-_0_1'
@@ -277,7 +277,7 @@ describe('opening deep links', () => {
   });
 });
 
-describe('formatSanLine', () => {
+describe('formatSanLine', { tags: ['unit'] }, () => {
   it('numbers White-first and Black-first movetext like PGN', () => {
     expect(formatSanLine(['e4', 'e5', 'Nf3'])).toBe('1. e4 e5 2. Nf3');
     // Black moved first: "1..." then the reply is move 2, as in a PGN variation.

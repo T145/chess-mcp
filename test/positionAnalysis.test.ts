@@ -63,7 +63,7 @@ function line(patch: Readonly<Partial<RawEngineLine>> = {}): RawEngineLine {
   return { multipv: 1, cp: -39, mate: null, pv: [], depth: 16, bound: false, ...patch };
 }
 
-describe('analyzePosition', () => {
+describe('analyzePosition', { tags: ['unit'] }, () => {
   it('describes a finished position instead of searching it', async () => {
     const engine = fakeEngine();
 

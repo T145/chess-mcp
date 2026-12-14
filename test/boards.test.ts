@@ -47,7 +47,7 @@ afterEach(() => {
   }
 });
 
-describe('board catalog', () => {
+describe('board catalog', { tags: ['integration'] }, () => {
   it('exposes distinct boards and backdrops with provenance', () => {
     expect(BOARD_THEMES.length).toBeGreaterThan(20);
     expect(BOARD_BACKGROUNDS.length).toBeGreaterThan(40);
@@ -82,7 +82,7 @@ describe('board catalog', () => {
 });
 
 
-describe('BoardAssetService', () => {
+describe('BoardAssetService', { tags: ['integration'] }, () => {
   it('downloads textures and backdrops once, then serves them', async () => {
     const dir = tempDir();
     const urls: string[] = [];
@@ -162,7 +162,7 @@ describe('BoardAssetService', () => {
   });
 });
 
-describe('board routes', () => {
+describe('board routes', { tags: ['integration'] }, () => {
   it('serves the catalog, textures and backdrops', async () => {
     const service = new BoardAssetService({ dataDir: tempDir(), fetchImpl: fakeFetch });
     await service.ensureAll();
@@ -206,7 +206,7 @@ describe('board routes', () => {
 });
 
 
-describe('drop boards', () => {
+describe('drop boards', { tags: ['integration'] }, () => {
   it('ships a board render per drop, with sampled square colours', () => {
     expect(DROP_BOARDS.length).toBeGreaterThan(40);
     const named = DROP_BOARDS.map((board) => board.name);

@@ -54,7 +54,7 @@ afterEach(() => {
   }
 });
 
-describe('resolveDataDir', () => {
+describe('resolveDataDir', { tags: ['integration'] }, () => {
   it('uses the Saved Games folder on Windows', () => {
     const dir = resolveDataDir({
       platform: 'win32',
@@ -99,7 +99,7 @@ describe('resolveDataDir', () => {
   });
 });
 
-describe('GameStorage', () => {
+describe('GameStorage', { tags: ['integration'] }, () => {
   it('saves, reloads, and removes games in SQLite', () => {
     const dir = tempDir();
     const store = gameStore(dir);

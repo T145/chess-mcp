@@ -68,7 +68,7 @@ function fakeFetch(overrides: Readonly<Record<string, string>> = {}): FetchLike 
   });
 }
 
-describe('openings installer', () => {
+describe('openings installer', { tags: ['integration'] }, () => {
   it('downloads, verifies, and installs the source files', async () => {
     const fetchImpl = fakeFetch();
     const installer = new OpeningsInstaller({
@@ -113,7 +113,7 @@ describe('openings installer', () => {
   });
 });
 
-describe('opening service', () => {
+describe('opening service', { tags: ['integration'] }, () => {
   it('installs the data, builds the book once, and serves it with a stable ETag', async () => {
     const dataDir = tempDir();
     const installer = new OpeningsInstaller({

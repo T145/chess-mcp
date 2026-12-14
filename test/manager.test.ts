@@ -65,7 +65,7 @@ function fakeManager(
   });
 }
 
-describe('EngineManager install hook', () => {
+describe('EngineManager install hook', { tags: ['integration'] }, () => {
   it('runs the hook when a managed engine install begins', async () => {
     let hooks = 0;
     const session: EngineSession = {
@@ -101,7 +101,7 @@ describe('EngineManager install hook', () => {
   });
 });
 
-describe('EngineManager session recovery', () => {
+describe('EngineManager session recovery', { tags: ['integration'] }, () => {
   it('resolves a replacement engine when the live session has exited', async () => {
     const { sessions, createSession } = fakeCreateSession();
     const manager = fakeManager(createSession);

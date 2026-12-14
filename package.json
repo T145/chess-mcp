@@ -54,6 +54,8 @@
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "test:unit": "vitest run --tags-filter=unit",
+    "test:component": "vitest run --tags-filter=component",
+    "test:integration": "vitest run --tags-filter=integration",
     "test:watch": "vitest",
     "openings:check": "tsx scripts/check-openings.ts",
     "reviews:relabel": "tsx scripts/relabel-reviews.ts",

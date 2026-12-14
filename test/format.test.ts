@@ -23,7 +23,7 @@ const RAPID: ClockConfig = {
   incrementMs: 5_000
 };
 
-describe('MCP text formatting', () => {
+describe('MCP text formatting', { tags: ['unit'] }, () => {
   it('shows the clock in game state and list lines', () => {
     const timed = game(RAPID);
     const state = formatState(timed, { includePgn: false });

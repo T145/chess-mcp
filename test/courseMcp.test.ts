@@ -139,7 +139,7 @@ async function setup(engine: PositionEngine | null = FAKE_ENGINE): Promise<Harne
   };
 }
 
-describe('course MCP endpoint', () => {
+describe('course MCP endpoint', { tags: ['integration'] }, () => {
   it('publishes a tool list that is disjoint from the game endpoint', async () => {
     const harness = await setup();
     try {

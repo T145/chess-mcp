@@ -21,7 +21,7 @@ afterEach(() => {
   }
 });
 
-describe('EngineInstaller', () => {
+describe('EngineInstaller', { tags: ['integration'] }, () => {
   it('reuses an existing managed binary without downloading', async () => {
     const dir = tempDir();
     let fetches = 0;

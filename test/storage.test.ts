@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { GameStorage, parseSnapshot, resolveDataDir } from '../src/storage.js';
 import { openDatabase, type SqliteDatabase } from '../src/database.js';
@@ -38,6 +38,31 @@ function sqlite(dir: string): SqliteDatabase {
     }
   });
   return db;
+}
+
+interface CapturedWarnings {
+  readonly messages: string[];
+  readonly causes: unknown[];
+  readonly restore: () => void;
+}
+
+/**
+ * Collect the warnings the store emits when it skips something it cannot read.
+ * The skip is the behaviour under test, so those warnings are asserted here
+ * instead of being left to scroll past in the runner's stderr.
+ */
+function captureWarnings(): CapturedWarnings {
+  const messages: string[] = [];
+  const causes: unknown[] = [];
+  const spy = vi.spyOn(console, 'warn').mockImplementation((message: unknown, cause?: unknown) => {
+    messages.push(String(message));
+    if (cause !== undefined) causes.push(cause);
+  });
+  return {
+    messages,
+    causes,
+    restore: () => { spy.mockRestore(); }
+  };
 }
 
 afterEach(() => {
@@ -230,8 +255,20 @@ describe('GameStorage', { tags: ['integration'] }, () => {
       'INSERT INTO games (id, snapshot, created_at, updated_at) VALUES (?, ?, ?, ?)'
     ).run('wrongshape', JSON.stringify({ version: 99 }), 1, 1);
 
+    // The skip is the behaviour under test, so its warning is asserted rather
+    // than allowed to print while the suite runs.
+    const warnings = captureWarnings();
     const loaded = storeDb.load();
+    warnings.restore();
+
     expect(loaded.map((snapshot) => snapshot.id)).toEqual([created.game.id]);
+    expect(warnings.messages).toContain('Ignoring saved game with an invalid format: wrongshape');
+    expect(
+      warnings.messages.some((message) =>
+        message.startsWith('Ignoring unreadable saved game broken')
+      )
+    ).toBe(true);
+    expect(warnings.causes.some((cause) => cause instanceof SyntaxError)).toBe(true);
     expect(parseSnapshot({ version: 99 })).toBeNull();
     expect(parseSnapshot(null)).toBeNull();
   });
@@ -291,11 +328,17 @@ describe('GameStorage', { tags: ['integration'] }, () => {
     storeDb.saveReview({ ...review, classifier: 2 });
     expect(storeDb.loadReview(review.gameId)?.classifier).toBe(2);
 
+    // A summary that no longer parses is skipped, with a warning naming the game.
+    const warnings = captureWarnings();
     db.prepare<[string, string]>('UPDATE reviews SET summary = ? WHERE game_id = ?').run(
       '{"version":1}',
       review.gameId
     );
     expect(storeDb.loadReview(review.gameId)).toBeNull();
+    warnings.restore();
+    expect(warnings.messages).toContain(
+      `Ignoring saved review with an invalid format: ${review.gameId}`
+    );
 
     storeDb.saveReview(review);
     storeDb.removeReview(review.gameId);

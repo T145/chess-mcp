@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.web.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "tsBuildInfoFile": ".cache/tsconfig.webtest.tsbuildinfo"
+  },
+  "include": ["web/**/*.ts", "web/**/*.tsx", "test/web/**/*.ts", "src/shared/**/*.ts"],
+  "exclude": ["node_modules", "dist"]
+}

@@ -1,3 +1,5 @@
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -42,8 +44,15 @@ interface FakeEngine {
 const HANDSHAKE_BRANCHES: Readonly<Record<Handshake, string>> = {
   live: "    process.stdout.write('readyok\\n');",
   'closed-stdin': [
-    '    process.stdin.pause();',
+    // Removing the readline handle before closing fd 0 is what keeps libuv from
+    // asserting when it next polls the closed descriptor (Node 25 aborts, and
+    // systemd records a core the desktop surfaces as a crash). Closing fd 0
+    // afterwards is what makes the parent's writes fail with EPIPE.
+    '    process.stdin.destroy();',
     '    try { closeSync(0); } catch { /* the descriptor is already gone */ }',
+    // Stay alive like a wedged engine, so the parent sees EPIPE on its next
+    // write rather than an exit it already detected.
+    '    setTimeout(() => {}, 10_000);',
     "    process.stdout.write('readyok\\n');"
   ].join('\n'),
   // Flush before exiting, so the handshake still reaches the server.
@@ -93,6 +102,43 @@ function fakeEngine(handshake: Handshake): FakeEngine {
     quitRecorded: () => (existsSync(marker) ? readFileSync(marker, 'utf8') : null)
   };
 }
+
+describe.skipIf(process.platform === 'win32')('fake engine fixture', () => {
+  it('breaks its stdin without aborting on the closed descriptor', async () => {
+    const fixture = fakeEngine('closed-stdin');
+    const child = spawn(fixture.command, [], { stdio: ['pipe', 'pipe', 'ignore'] });
+    try {
+      const readyok = new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(() => {
+          reject(new Error('the fake engine never answered isready'));
+        }, 3_000);
+        let output = '';
+        child.stdout.on('data', (chunk: Readonly<Buffer>) => {
+          output += chunk.toString();
+          if (output.includes('readyok')) {
+            clearTimeout(timer);
+            resolve();
+          }
+        });
+      });
+      child.stdin.write('uci\nisready\n');
+      await readyok;
+
+      // The fixture has now closed fd 0. Libuv aborts the process if it is still
+      // polling that descriptor; the abort lands within a few loop iterations,
+      // which showed up as a SIGABRT core (and an OS crash notice) even though
+      // the tests themselves passed. The fixed fixture stays alive on a timer.
+      await new Promise((resolve) => { setTimeout(resolve, 500); });
+      expect(child.exitCode).toBeNull();
+      expect(child.signalCode).toBeNull();
+    } finally {
+      if (child.exitCode === null && child.signalCode === null) {
+        child.kill('SIGTERM');
+        await once(child, 'exit');
+      }
+    }
+  });
+});
 
 describe.skipIf(process.platform === 'win32')('review engine lifecycle', () => {
   it('says quit so Stockfish stops itself', async () => {

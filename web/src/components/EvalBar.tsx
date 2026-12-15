@@ -1,5 +1,13 @@
 import { formatEval, winProbability } from '../../../src/shared/eval';
 
+/**
+ * Width of the bar and of the label under it, in pixels. The board reserves
+ * exactly this much beside it, so the label can never widen the column and
+ * squeeze the board — an eval that grows a digit used to shrink the board by a
+ * few pixels mid-review.
+ */
+export const EVAL_BAR_WIDTH = 34;
+
 interface EvalBarProps {
   /** White-POV evaluation in centipawns. */
   cp: number;
@@ -18,7 +26,7 @@ export function EvalBar({ cp, orientation, height }: Readonly<EvalBarProps>) {
   return (
     <div
       className="flex shrink-0 flex-col items-center"
-      style={{ height }}
+      style={{ height, width: EVAL_BAR_WIDTH }}
       title={`Evaluation ${label}`}
     >
       <div
@@ -33,7 +41,9 @@ export function EvalBar({ cp, orientation, height }: Readonly<EvalBarProps>) {
         />
         <div className="absolute inset-x-0 top-1/2 h-px bg-accent/70" aria-hidden />
       </div>
-      <span className="mt-0.5 font-mono text-[9px] font-bold leading-none text-ink">{label}</span>
+      <span className="mt-0.5 w-full text-center font-mono text-[9px] font-bold leading-none text-ink">
+        {label}
+      </span>
     </div>
   );
 }

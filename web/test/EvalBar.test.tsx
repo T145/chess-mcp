@@ -1,7 +1,7 @@
 import { render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
-import { EvalBar } from '../src/components/EvalBar';
+import { EvalBar, EVAL_BAR_WIDTH } from '../src/components/EvalBar';
 
 /** The percentage a bar paints, read back from its inline style. */
 function fillPercent(style: string | null): number {
@@ -15,6 +15,20 @@ describe('the evaluation bar', { tags: ['component'] }, () => {
 
     expect(container.textContent).toBe('+1.20');
     expect(container.firstElementChild?.getAttribute('title')).toBe('Evaluation +1.20');
+  });
+
+  it('keeps one width whatever the label says', () => {
+    // The board reserves EVAL_BAR_WIDTH for the bar; a wider label would push the
+    // board narrower, which is what used to make it shrink mid-review.
+    const { container, rerender } = render(<EvalBar cp={120} orientation="white" height={100} />);
+    const width = (): string | null =>
+      (container.firstElementChild as HTMLElement | null)?.style.width ?? null;
+
+    expect(width()).toBe(`${EVAL_BAR_WIDTH}px`);
+
+    rerender(<EvalBar cp={-9_800} orientation="white" height={100} />);
+    expect(container.textContent).toBe('-98.00');
+    expect(width()).toBe(`${EVAL_BAR_WIDTH}px`);
   });
 
   it('reserves the label height inside the bar', () => {

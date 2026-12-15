@@ -30,7 +30,7 @@ import { Board } from './Board';
 import { CopyButton } from './CopyButton';
 import { DeleteButton } from './DeleteButton';
 import { Dialog } from './Dialog';
-import { EvalBar } from './EvalBar';
+import { EvalBar, EVAL_BAR_WIDTH } from './EvalBar';
 import {
   FlipIcon,
   FlagIcon,
@@ -50,7 +50,8 @@ import { ErrorBanner, NotFoundState, ViewSkeleton } from './ViewState';
 
 type SidePanelTab = 'moves' | 'review' | 'info';
 
-const EVAL_BAR_WIDTH = 28;
+/** Gap between the eval bar and the board, reserved with the bar when fitting. */
+const EVAL_BAR_GAP = 6;
 
 function DetailRow({ label, value, mono = false }: Readonly<{ label: string; value: string; mono?: boolean }>) {
   return (
@@ -123,8 +124,11 @@ function GameSession({
   const [topCardRef, topCardHeight] = useMeasuredHeight();
   const [bottomCardRef, bottomCardHeight] = useMeasuredHeight();
   const pinnedToViewport = useMediaQuery('(min-width: 64rem)');
+  // The reserve is everything the board shares its row and column with, so the
+  // fitted size is what actually remains: the eval bar and its gap beside the
+  // board, and the two player cards above and below it.
   const { ref: boardSlotRef, size: boardSize } = useFitSquare(
-    evalCp === null ? 0 : EVAL_BAR_WIDTH,
+    evalCp === null ? 0 : EVAL_BAR_WIDTH + EVAL_BAR_GAP,
     pinnedToViewport ? topCardHeight + bottomCardHeight : 0
   );
 
@@ -399,7 +403,9 @@ function GameSession({
   const evalVisible = evalCp !== null;
   const boardFrameStyle = boardSize > 0 ? { width: boardSize } : undefined;
   const groupStyle =
-    boardSize > 0 ? { width: boardSize + (evalVisible ? EVAL_BAR_WIDTH : 0) } : undefined;
+    boardSize > 0
+      ? { width: boardSize + (evalVisible ? EVAL_BAR_WIDTH + EVAL_BAR_GAP : 0) }
+      : undefined;
   const hasAgent = game.seats.white.kind === 'llm' || game.seats.black.kind === 'llm';
   const botGame = game.seats.white.kind === 'bot' && game.seats.black.kind === 'bot';
   const courseButtonHint =
@@ -483,11 +489,15 @@ function GameSession({
                   isYou={mySeat === topColor}
                 />
               </div>
-              <div className="flex w-full items-center justify-center gap-1.5">
+              <div
+                className="flex w-full items-center justify-center"
+                style={{ gap: EVAL_BAR_GAP }}
+              >
                 {evalCp !== null && boardSize > 0 && (
                   <EvalBar cp={evalCp} orientation={orientation} height={boardSize} />
                 )}
-                <div className="w-full" style={boardFrameStyle}>
+                {/* Never let flexbox squeeze the board: its width is the fitted size. */}
+                <div className="w-full shrink-0" style={boardFrameStyle}>
                   <Board
                     game={game}
                     orientation={orientation}

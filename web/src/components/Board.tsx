@@ -1,6 +1,6 @@
 import { Chess, SQUARES, type Square } from 'chess.js';
 import { Chessboard, getRelativeCoords } from 'react-chessboard';
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 
 import type {
   MoveInput,
@@ -11,6 +11,7 @@ import type {
 import { createPieceRenderers, PieceImage } from '../lib/pieceRenderers';
 import { useBoardTheme } from '../lib/boardThemes';
 import { usePieceTheme } from '../lib/pieceThemes';
+import { badgePosition } from '../lib/boardGeometry';
 import { QUALITY_STYLES } from '../lib/review';
 import { MoveBadge } from './MoveBadge';
 
@@ -86,11 +87,6 @@ const ARROW_HEAD_LENGTH = 0.36;
 const ARROW_HEAD_HALF_WIDTH = 0.26;
 const ARROW_STEM_WIDTH = 0.2;
 
-/** Chess.com draws the review badge centred at 95% / 5% of the destination square. */
-const BADGE_SIZE_RATIO = 0.3;
-const BADGE_X_RATIO = 0.95;
-const BADGE_Y_RATIO = 0.05;
-
 /**
  * Build a clean arrow with a stem that stops at the triangle's base. Drawing
  * the head separately avoids react-chessboard's marker/stem overlap. Knight
@@ -160,34 +156,6 @@ function isSquare(value: string): value is Square {
   return SQUARE_SET.has(value);
 }
 
-interface BadgePosition {
-  left: number;
-  top: number;
-  size: number;
-}
-
-/**
- * Position the badge over the destination square's top-right corner, the way
- * Chess.com does: centred at 95% / 5% of the square, then kept inside the board.
- */
-function badgePosition(
-  orientation: 'white' | 'black',
-  square: string
-): BadgePosition | null {
-  if (!SQUARE_NAME.test(square)) return null;
-  const center = getRelativeCoords(orientation, BOARD_VIEWBOX, BOARD_COLUMNS, BOARD_ROWS, square);
-  const size = SQUARE_SIZE * BADGE_SIZE_RATIO;
-  const left = center.x - SQUARE_SIZE / 2 + SQUARE_SIZE * BADGE_X_RATIO - size / 2;
-  const top = center.y - SQUARE_SIZE / 2 + SQUARE_SIZE * BADGE_Y_RATIO - size / 2;
-  const clamp = (value: number): number =>
-    Math.max(0, Math.min(BOARD_VIEWBOX - size, value));
-  return {
-    left: (clamp(left) / BOARD_VIEWBOX) * 100,
-    top: (clamp(top) / BOARD_VIEWBOX) * 100,
-    size: (size / BOARD_VIEWBOX) * 100
-  };
-}
-
 function kingSquare(chess: Readonly<Chess>, color: 'w' | 'b'): string | null {
   for (const row of chess.board()) {
     for (const piece of row) {
@@ -216,14 +184,37 @@ export function Board({
   const [pendingPromotion, setPendingPromotion] = useState<PendingPromotion | null>(null);
   const promotionDialog = useRef<HTMLDialogElement>(null);
   const [positionFen, setPositionFen] = useState(fen);
+  const shellRef = useRef<HTMLDivElement>(null);
+  // The badge and the arrows are placed in board pixels, so the board's pixel
+  // size has to be known here instead of delegated to CSS percentages.
+  const [boardPixels, setBoardPixels] = useState(0);
+  useLayoutEffect(() => {
+    const element = shellRef.current;
+    if (!element) return () => {};
+    const measure = (width: number): void => {
+      const next = Math.round(width);
+      setBoardPixels((current) => (current === next ? current : next));
+    };
+    measure(element.getBoundingClientRect().width);
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (entry) measure(entry.contentRect.width);
+    });
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+    };
+  }, []);
   const pieceTheme = usePieceTheme();
   const boardTheme = useBoardTheme();
   const textureUrl = boardTheme.textureUrl;
   const pieces = useMemo(() => createPieceRenderers(pieceTheme), [pieceTheme]);
   const badge = useMemo(
     () =>
-      moveQuality && lastMove ? badgePosition(orientation, lastMove.to) : null,
-    [lastMove, moveQuality, orientation]
+      moveQuality && lastMove && boardPixels > 0
+        ? badgePosition(orientation, lastMove.to, boardPixels)
+        : null,
+    [boardPixels, lastMove, moveQuality, orientation]
   );
 
   // Adjust transient UI state during render when the server position changes.
@@ -382,45 +373,47 @@ export function Board({
   const arrowColor = bookMove ? BOOK_ARROW_COLOR : ARROW_COLOR;
 
   return (
-    <div className="board-shell relative">
-      <Chessboard
-        options={{
-          position: fen,
-          boardOrientation: orientation,
-          pieces,
-          allowDragging: canMove && !pendingPromotion,
-          canDragPiece: ({ piece }) =>
-            canMove && !pendingPromotion && piece.pieceType.startsWith(chess.turn()),
-          onPieceDrop,
-          onSquareClick,
-          squareStyles,
-          // A texture already paints the squares, so let it show through.
-          lightSquareStyle: { backgroundColor: textureUrl ? 'transparent' : boardTheme.light },
-          darkSquareStyle: { backgroundColor: textureUrl ? 'transparent' : boardTheme.dark },
-          dropSquareStyle: { boxShadow: 'inset 0 0 0 3px rgba(255,255,255,0.55)' },
-          animationDurationInMs: 180,
-          showAnimations: true,
-          showNotation: true,
-          boardStyle: {
-            borderRadius: 0,
-            ...(textureUrl
-              ? { backgroundImage: `url(${textureUrl})`, backgroundSize: 'cover' }
-              : {})
-          },
-          allowDrawingArrows: false
-        }}
-      />
+    <div className="relative">
+      <div ref={shellRef} className="board-shell">
+        <Chessboard
+          options={{
+            position: fen,
+            boardOrientation: orientation,
+            pieces,
+            allowDragging: canMove && !pendingPromotion,
+            canDragPiece: ({ piece }) =>
+              canMove && !pendingPromotion && piece.pieceType.startsWith(chess.turn()),
+            onPieceDrop,
+            onSquareClick,
+            squareStyles,
+            // A texture already paints the squares, so let it show through.
+            lightSquareStyle: { backgroundColor: textureUrl ? 'transparent' : boardTheme.light },
+            darkSquareStyle: { backgroundColor: textureUrl ? 'transparent' : boardTheme.dark },
+            dropSquareStyle: { boxShadow: 'inset 0 0 0 3px rgba(255,255,255,0.55)' },
+            animationDurationInMs: 180,
+            showAnimations: true,
+            showNotation: true,
+            boardStyle: {
+              borderRadius: 0,
+              ...(textureUrl
+                ? { backgroundImage: `url(${textureUrl})`, backgroundSize: 'cover' }
+                : {})
+            },
+            allowDrawingArrows: false
+          }}
+        />
+      </div>
       {badge && moveQuality && (
         <div
-          className="pointer-events-none absolute z-20"
+          className="pointer-events-none absolute z-20 flex"
           style={{
-            left: `${badge.left}%`,
-            top: `${badge.top}%`,
-            width: `${badge.size}%`,
-            height: `${badge.size}%`
+            left: badge.left,
+            top: badge.top,
+            width: badge.size,
+            height: badge.size
           }}
         >
-          <MoveBadge quality={moveQuality} size="100%" className="h-full w-full" />
+          <MoveBadge quality={moveQuality} size={badge.size} className="h-full w-full" />
         </div>
       )}
       {arrowShape && (

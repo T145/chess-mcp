@@ -20,7 +20,9 @@ export function useFitSquare(reserve = 0, reserveHeight = 0) {
     const element = ref.current;
     if (!element) return () => {};
     const measure = (width: number, height: number): void => {
-      const next = fitSquare(width, height, reserve, reserveHeight);
+      // Reserves are measured boxes, so they arrive with fractions. Rounding them
+      // up keeps a card that grows by a hair from resizing the board by a pixel.
+      const next = fitSquare(width, height, Math.ceil(reserve), Math.ceil(reserveHeight));
       setSize((current) => (Math.abs(current - next) > 1 ? next : current));
     };
     const bounds = element.getBoundingClientRect();

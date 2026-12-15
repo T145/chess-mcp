@@ -2,6 +2,7 @@ import { Chess, SQUARES } from 'chess.js';
 import type { PieceSymbol, Square } from 'chess.js';
 
 import { MATE_CP, accuracyFromWinDrop, winProbability } from '../shared/eval.js';
+import { materialOffer } from '../shared/exchange.js';
 import {
   MATERIAL_VALUES,
   materialBalance,
@@ -43,7 +44,7 @@ export interface ReviewInput {
  * stale cache (for example, one produced before the sacrifice check was fixed)
  * is re-analysed instead of being shown with superseded labels.
  */
-export const REVIEW_CLASSIFIER_VERSION = 2;
+export const REVIEW_CLASSIFIER_VERSION = 3;
 
 export const REVIEW_THRESHOLDS = {
   /** Win-probability drop thresholds, in percentage points. */
@@ -63,6 +64,10 @@ export const REVIEW_THRESHOLDS = {
   brilliantWinFloor: 55,
   /** A move is not brilliant when the mover was already completely winning. */
   brilliantWinCeiling: 90,
+  /** Distinct captures the opponent needs on the offered material to be ingenious. */
+  ingeniousWays: 2,
+  /** Material (in pawns) that has to be on offer for an ingenious move: a piece. */
+  ingeniousMaterial: 3,
   /** A missed win: the mover was winning and stays clearly better afterwards. */
   missWinFloor: 80,
   missKeepFloor: 60,
@@ -76,6 +81,7 @@ export const REVIEW_THRESHOLDS = {
 export function emptyCounts(): Record<MoveQuality, number> {
   return {
     book: 0,
+    ingenious: 0,
     brilliant: 0,
     great: 0,
     best: 0,
@@ -134,6 +140,21 @@ function matePliesForMover(
 
 function playedUci(move: Readonly<MoveRecord>): string {
   return `${move.from}${move.to}${move.promotion ?? ''}`;
+}
+
+/** The move at `index` plus the positions either side of it, or null off the end. */
+interface MoveFrames {
+  readonly move: MoveRecord;
+  readonly beforeFen: string;
+  readonly afterFen: string;
+}
+
+function moveFrames(input: ReviewInput, index: number): MoveFrames | null {
+  const move = input.moves[index];
+  const beforeFen = input.fens[index];
+  const afterFen = input.fens[index + 1];
+  if (!move || !beforeFen || !afterFen) return null;
+  return { move, beforeFen, afterFen };
 }
 
 const SQUARE_SET = new Set<string>(SQUARES);
@@ -195,10 +216,9 @@ function countPiece(
  * no intermediate FENs are built or parsed.
  */
 function isSacrifice(input: ReviewInput, index: number): boolean {
-  const move = input.moves[index];
-  const beforeFen = input.fens[index];
-  const afterFen = input.fens[index + 1];
-  if (!move || !beforeFen || !afterFen) return false;
+  const frames = moveFrames(input, index);
+  if (!frames) return false;
+  const { move, beforeFen, afterFen } = frames;
 
   const analysis = input.analyses[index + 1];
   const line = lineAt(analysis, 1) ?? analysis?.lines[0];
@@ -253,6 +273,33 @@ function isSacrifice(input: ReviewInput, index: number): boolean {
     before - lead >= threshold &&
     NON_PAWN_PIECES.some((piece) => pieces[piece] < beforePieces[piece])
   );
+}
+
+/**
+ * An "ingenious" move is the top tier of brilliant: the best (or nearly best)
+ * move leaves the mover's material on offer in more than one way. Chess.com's
+ * Brilliant badge only asks for a sound piece sacrifice; the most-Brilliant-move
+ * survey looks for the moves where the opponent can take the offered material in
+ * two, three, or more different ways and still be worse — the Frank Marshall
+ * `Qg3` shape, or a knight that three pieces can capture on the same square.
+ *
+ * Exposure is measured statically with {@link materialOffer}, not from the
+ * engine's reply line, so the label survives a sacrifice the engine wins back a
+ * move later. The move also has to *create* the exposure: a piece that was
+ * already hanging (escaping a fork, say) is not an offer.
+ */
+function isIngenious(input: ReviewInput, index: number): boolean {
+  const frames = moveFrames(input, index);
+  if (!frames) return false;
+  const { move, beforeFen, afterFen } = frames;
+
+  const minimumLoss = REVIEW_THRESHOLDS.brilliantSacrifice;
+  const after = materialOffer(afterFen, move.color, minimumLoss);
+  if (after.ways < REVIEW_THRESHOLDS.ingeniousWays) return false;
+  if (after.material < REVIEW_THRESHOLDS.ingeniousMaterial) return false;
+
+  const before = materialOffer(beforeFen, move.color, minimumLoss);
+  return after.ways > before.ways;
 }
 
 function round1(value: number): number {
@@ -325,12 +372,15 @@ export function buildReview(input: ReviewInput): ReviewSummary {
         : 0;
 
     const nearlyBest = isBest || winDrop <= REVIEW_THRESHOLDS.brilliantBestSlack;
-    const brilliant =
+    // Brilliant and ingenious share the same "sound and still winnable" frame;
+    // only the sacrifice test differs.
+    const sacrificeFrame =
       nearlyBest &&
       !forced &&
       winBefore <= REVIEW_THRESHOLDS.brilliantWinCeiling &&
-      winAfter >= REVIEW_THRESHOLDS.brilliantWinFloor &&
-      isSacrifice(input, index);
+      winAfter >= REVIEW_THRESHOLDS.brilliantWinFloor;
+    const brilliant = sacrificeFrame && isSacrifice(input, index);
+    const ingenious = sacrificeFrame && isIngenious(input, index);
     const missedMate =
       beforeMover >= MATE_CP - 100 && afterMover < MATE_CP - 100;
 
@@ -372,6 +422,7 @@ export function buildReview(input: ReviewInput): ReviewSummary {
     if (forced) quality = 'forced';
     else if (miss) quality = 'miss';
     else if (!isBest && missedMate) quality = afterMover <= 0 ? 'blunder' : 'mistake';
+    else if (ingenious) quality = 'ingenious';
     else if (brilliant) quality = 'brilliant';
     else if (isBest && gap >= REVIEW_THRESHOLDS.greatGap) quality = 'great';
     else if (isBest) quality = 'best';

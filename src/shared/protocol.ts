@@ -198,6 +198,7 @@ export interface OpeningInfo {
 /** Move labels produced by the review engine, best-to-worst display order. */
 export const MOVE_QUALITIES = [
   'book',
+  'ingenious',
   'brilliant',
   'great',
   'best',

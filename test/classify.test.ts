@@ -6,6 +6,7 @@ import type { PositionEval, RawEngineLine } from '../src/engine/uci.js';
 import type { Color, GameStatus, MoveRecord } from '../src/shared/protocol.js';
 import { MATE_CP, winProbability } from '../src/shared/eval.js';
 import { normalizeFen } from '../src/shared/openings.js';
+import { SAMPLE_GAMES, moverOf, type SampleGame } from './sampleGames.js';
 
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 const PLAYING: GameStatus = { phase: 'playing', winner: null, reason: '' };
@@ -136,6 +137,64 @@ function qb2Review(beforeMate: number, afterMate: number) {
     moves: [{ san: 'Qb2', from: 'b1', to: 'b2', color: 'white' }],
     fens: [fen0, fen1],
     analyses: [mateEvaluation(fen0, beforeMate, 'b1b7'), mateEvaluation(fen1, afterMate, 'a8a7')],
+    finalStatus: PLAYING,
+    engineName: 'Fakefish',
+    depth: 14,
+    durationMs: 1,
+    now: 1
+  });
+}
+
+interface SampleReviewOptions {
+  /** Override the engine's choice for the celebrated position. */
+  readonly bestMoveUci?: string;
+  /** Override the evaluation before the celebrated move (White's point of view). */
+  readonly cpBeforeWhite?: number;
+  /** Override the evaluation after the celebrated move (White's point of view). */
+  readonly cpAfterWhite?: number;
+}
+
+/**
+ * Review a reference game up to and including its celebrated move, with the fake
+ * engine calling that move its own top choice and reporting the game's
+ * evaluation. The ply before the sacrifice is the position under test.
+ */
+function sampleReview(
+  game: Readonly<SampleGame>,
+  options: Readonly<SampleReviewOptions> = {}
+) {
+  const sans = [...game.moves];
+  const celebratedSan = sans.pop();
+  if (celebratedSan === undefined) throw new Error(`Sample game ${game.id} has no moves.`);
+
+  const chess = new Chess();
+  const fens = [chess.fen()];
+  const moves: MoveRecord[] = [];
+  for (const san of sans) {
+    moves.push(record(chess.move(san)));
+    fens.push(chess.fen());
+  }
+
+  const index = moves.length;
+  const celebrated = record(chess.move(celebratedSan));
+  moves.push(celebrated);
+  fens.push(chess.fen());
+
+  const uci = `${celebrated.from}${celebrated.to}${celebrated.promotion ?? ''}`;
+  const analyses = fens.map((fen, ply) => {
+    if (ply === index) {
+      return evaluation(fen, options.cpBeforeWhite ?? game.cpWhite, options.bestMoveUci ?? uci);
+    }
+    if (ply === index + 1) return evaluation(fen, options.cpAfterWhite ?? game.cpWhite, null);
+    return evaluation(fen, 0, null);
+  });
+
+  return buildReview({
+    gameId: game.id,
+    initialFen: fens[0] ?? START,
+    moves,
+    fens,
+    analyses,
     finalStatus: PLAYING,
     engineName: 'Fakefish',
     depth: 14,
@@ -465,3 +524,69 @@ describe('review classification', { tags: ['unit'] }, () => {
     ).toThrow(/does not match/u);
   });
 });
+
+describe('ingenious classification', { tags: ['unit'] }, () => {
+  it('labels the reference sacrifices from the most-Brilliant-move survey', () => {
+    const labelled = SAMPLE_GAMES.map((game) => {
+      const review = sampleReview(game);
+      // The fixture is only meaningful while the celebrated move is the last ply.
+      expect(game.moves).toHaveLength(game.ply);
+      expect(review.counts[moverOf(game)].ingenious).toBe(1);
+      return `${game.id} ${game.move}: ${review.moves.at(-1)?.quality}`;
+    });
+
+    expect(labelled).toEqual(SAMPLE_GAMES.map((game) => `${game.id} ${game.move}: ingenious`));
+  });
+
+  it('keeps a one-way sacrifice brilliant instead of ingenious', () => {
+    // Qh5 hangs the queen to a single pawn: a sacrifice, but not a multi-way offer.
+    const review = brilliantCandidate({
+      fen: '4k3/8/6p1/8/8/8/4Q3/4K3 w - - 0 1',
+      san: 'Qh5',
+      cpBefore: 200,
+      cpAfter: 200,
+      replyPv: ['g6h5']
+    });
+
+    expect(review.moves[0]?.quality).toBe('brilliant');
+  });
+
+  it('does not upgrade a move that offers less than the position already did', () => {
+    // The rook returns from a7, so the position after Kh3 offers fewer captures
+    // than it did before the move.
+    const review = brilliantCandidate({
+      fen: '1Qn5/R2B1pk1/6p1/3p2r1/2pPp2p/1nP1P3/5PK1/8 w - - 0 37',
+      san: 'Kh3',
+      cpBefore: 150,
+      cpAfter: 180,
+      replyPv: ['c8a7', 'b8a7', 'b3d2', 'd7e6', 'g5f5', 'e6f5']
+    });
+
+    expect(review.moves[0]?.quality).toBe('brilliant');
+  });
+
+  it('never labels a move that throws the advantage away ingenious', () => {
+    // The same knight sacrifice, but the engine rates the result as equal.
+    const review = sampleReview(SAMPLE_GAMES[0], { cpAfterWhite: 0 });
+
+    expect(review.moves.at(-1)?.quality).not.toBe('ingenious');
+  });
+
+  it('never labels an already-completely-winning move ingenious', () => {
+    // A move played from a winning position is not a brilliancy, however much
+    // material it leaves on the board.
+    const review = sampleReview(SAMPLE_GAMES[0], { cpBeforeWhite: 1_500, cpAfterWhite: 1_500 });
+
+    expect(review.moves.at(-1)?.quality).not.toBe('ingenious');
+  });
+
+  it('only uses the label when the game is decided by it, not by an early ply', () => {
+    // Every move of a reference game is reviewed, but only the sacrifice is
+    // ingenious: nothing else offers material in more than one way.
+    const review = sampleReview(SAMPLE_GAMES[0]);
+
+    expect(review.moves.filter((move) => move.quality === 'ingenious')).toHaveLength(1);
+    expect(review.moves.at(-1)?.ply).toBe(SAMPLE_GAMES[0].ply);
+  });
+});
+

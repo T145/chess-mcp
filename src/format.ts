@@ -108,6 +108,7 @@ function plyLabel(ply: number, color: Color): string {
 
 const QUALITY_LABELS = {
   book: 'book',
+  ingenious: 'ingenious',
   brilliant: 'brilliant',
   great: 'great',
   best: 'best',
@@ -140,7 +141,9 @@ export function formatReview(review: ReviewSummary): string {
   ];
 
   const moments = review.moves.filter((move) =>
-    ['brilliant', 'great', 'inaccuracy', 'mistake', 'miss', 'blunder'].includes(move.quality)
+    ['ingenious', 'brilliant', 'great', 'inaccuracy', 'mistake', 'miss', 'blunder'].includes(
+      move.quality
+    )
   );
   if (moments.length > 0) {
     lines.push('', 'Key moments:');

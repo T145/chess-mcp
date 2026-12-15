@@ -1,3 +1,7 @@
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
 import { describe, expect, it } from 'vitest';
 
 import { MOVE_QUALITIES } from '../../src/shared/protocol.js';
@@ -10,6 +14,8 @@ import {
 } from '../../web/src/lib/review.js';
 import { moveReview, reviewSummary } from './fixtures.js';
 
+const BADGE_DIR = fileURLToPath(new URL('../../web/public/badges/', import.meta.url));
+
 describe('review badges', { tags: ['unit'] }, () => {
   it('has a label and a mirrored badge for every quality the server can send', () => {
     for (const quality of MOVE_QUALITIES) {
@@ -18,6 +24,13 @@ describe('review badges', { tags: ['unit'] }, () => {
       expect(style.badge).toMatch(/^classification-.+\.svg$/u);
       expect(badgeUrl(quality)).toBe(`${BADGE_ROOT}/${style.badge}`);
     }
+  });
+
+  it('ships the artwork every style points at', () => {
+    const missing = MOVE_QUALITIES.filter(
+      (quality) => !existsSync(path.join(BADGE_DIR, QUALITY_STYLES[quality].badge))
+    );
+    expect(missing).toEqual([]);
   });
 
   it('marks only the four qualities that turn the evaluation graph', () => {

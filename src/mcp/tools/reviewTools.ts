@@ -17,7 +17,8 @@ export function registerReviewTools(server: McpServer, ctx: Readonly<McpContext>
       title: 'Review a finished game',
       description:
         'Run Stockfish analysis on a finished game and return accuracy, move labels ' +
-        '(brilliant/great/best/excellent/good/inaccuracy/mistake/blunder), and key moments. ' +
+        '(ingenious/brilliant/great/best/excellent/good/inaccuracy/mistake/blunder), ' +
+        'and key moments. ' +
         'Waits for the engine to finish installing if the first-run download is in progress.',
       inputSchema: z.object({
         game_id: GAME_ID,

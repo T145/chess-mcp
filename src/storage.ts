@@ -286,6 +286,7 @@ function parseQualityCounts(value: unknown): Record<MoveQuality, number> | null 
   if (!isRecord(value)) return null;
   const counts: Record<MoveQuality, number> = {
     book: 0,
+    ingenious: 0,
     brilliant: 0,
     great: 0,
     best: 0,

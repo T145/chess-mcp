@@ -26,6 +26,14 @@ export const QUALITY_STYLES: Record<MoveQuality, QualityStyle> = {
     badge: 'classification-brilliant.svg',
     highlight: 'rgba(27, 172, 166, 0.8)'
   },
+  ingenious: {
+    symbol: '✦',
+    label: 'Ingenious',
+    className: 'text-violet-300',
+    // The one badge that is this project's own artwork rather than Chess.com's.
+    badge: 'classification-ingenious.svg',
+    highlight: 'rgba(139, 92, 246, 0.8)'
+  },
   great: {
     symbol: '!',
     label: 'Great',

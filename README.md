@@ -860,8 +860,8 @@ When a game ends, the server analyses every position with Stockfish and stores a
 review alongside the game. Open the **Review** tab on the game page (or call the
 `review_game` MCP tool) to see:
 
-- accuracy for both players, plus counts of book / brilliant / great / best /
-  excellent / good / inaccuracy / mistake / miss / blunder moves;
+- accuracy for both players, plus counts of book / ingenious / brilliant / great /
+  best / excellent / good / inaccuracy / mistake / miss / blunder moves;
 - the opening name and ECO code when the game followed known theory;
 - an evaluation graph and a **vertical eval bar to the left of the board**;
 - move badges plus the complete annotated move list; click any move (or use the
@@ -894,8 +894,9 @@ fetched from the official release (or supplied by you) into your data directory.
 The project itself stays Apache-2.0.
 
 Analysis uses depth 14 and MultiPV 2 by default, one review at a time. Labels are
-heuristic (win-probability loss, only-move detection, and a sacrifice check for
-brilliant moves) rather than a clone of Chess.com's proprietary algorithm. A
+heuristic (win-probability loss, only-move detection, a sacrifice check for
+brilliant moves, and static exchange evaluation for ingenious ones) rather than a
+clone of Chess.com's proprietary algorithm. A
 **miss** is a non-best move that lets a winning advantage slip while the mover
 stays clearly better, or that loses a forced mate / delays a quick mate by
 several plies without giving up the win.
@@ -913,6 +914,43 @@ has no rating for most seats, so the exchange threshold applies to everyone.
 Reviews record the classifier version and are re-analysed on demand when it is
 older than the running code, because move labels cannot be derived from stored
 engine data.
+
+### Ingenious
+
+**Ingenious** is the tier above brilliant, for the moves that leave a whole board
+hanging. It comes from [wintrcat's survey of the most brilliant moves ever played
+on Lichess](https://www.youtube.com/watch?v=IGqTGLFjFnk), which classified all 41
+billion moves in the evaluated Lichess archive with
+[`wintrchess-lib`](https://github.com/WintrCat/wintrchess-lib) and ranked the
+brilliant ones by a brilliancy score: how much material the sacrifice gives up,
+times how many ways the opponent can take it. The archetype is Frank Marshall's
+`23.Qg3!!`, where the queen can be captured three different ways and every one of
+them loses.
+
+A move is labelled ingenious when it is the best (or nearly best) move in the
+same frame brilliant uses — not forced, at most 90% win probability before it, at
+least 55% after it — and, measured statically with
+[static exchange evaluation](https://www.chessprogramming.org/Static_Exchange_Evaluation),
+the mover's material is on offer in **at least two ways** (a capturing move the
+opponent can make onto a piece worth at least an exchange), for **at least a
+piece** of total material, and the move **created** that exposure: a piece that
+was already hanging, or a fork the mover could not escape anyway, is not an
+offer. Because the check reads the position rather than the engine's reply line,
+it also catches sacrifices the brilliant rule misses, such as a knight the engine
+gives up only to win a rook back a move later.
+
+The reference set lives in `test/sampleGames.ts`: the five games the video walks
+through, as public Lichess games, with the move each one is famous for. Every one
+of them is labelled ingenious by the classifier, and a quiet one-way sacrifice
+stays merely brilliant:
+
+| Game | Move | Material the move leaves on offer |
+| --- | --- | --- |
+| [fdqudly3](https://lichess.org/fdqudly3) | 28.Nf5 | the knight in 3 ways, the d5 rook in 3, the queen, the other rook — 8 ways, 19 points |
+| [EwVfHAMD](https://lichess.org/EwVfHAMD) | 22.g3 | the d8 knight in 3 ways, the f3 knight in 2, the queen, the rook — 7 ways, 14 points |
+| [jbTCWYmG](https://lichess.org/jbTCWYmG) | 31...Qc1 | the queen in 2 ways, the e5 knight in 2, the d3 rook — 5 ways, 17 points |
+| [rKvRe1BT](https://lichess.org/rKvRe1BT) | 25.Rc1 | the b2 rook in 2 ways, the f8 knight in 2, the queen, the c1 rook — 6 ways, 16 points |
+| [HbqvW63j](https://lichess.org/HbqvW63j) | 30...Qxc5 | the queen in 3 ways, the g2 rook in 2 — 5 ways, 14 points |
 
 ### Opening book
 
@@ -959,12 +997,15 @@ saved review at once.
 The move labels in the web app use Chess.com's published 18×18 classification
 badge SVGs, mirrored from
 `https://www.chess.com/bundles/web/images/color-icons/` into
-`web/public/badges/` so reviews render without a network connection. All 12
-classification assets are included — the eleven used by the app (book, brilliant,
-great find, best, excellent, good, inaccuracy, mistake, miss, blunder, forced) plus
-the unused missed-win. The UI falls back to its own glyph if an asset is
-missing. Badge artwork remains Chess.com's, is not covered by this project's
-Apache-2.0 license, and is bundled for local use only.
+`web/public/badges/` so reviews render without a network connection. Thirteen
+assets are bundled — the twelve used by the app (book, brilliant, great find,
+best, excellent, good, inaccuracy, mistake, miss, blunder, forced, and ingenious)
+plus the unused missed-win. Chess.com has no ingenious badge, so
+`classification-ingenious.svg` is our own artwork (a violet spark) and is covered
+by this project's license like the rest of the source. The UI falls back to its
+own glyph if an asset is missing. The remaining badge artwork stays Chess.com's,
+is not covered by this project's Apache-2.0 license, and is bundled for local use
+only.
 
 ## MCP tools
 
@@ -1263,7 +1304,10 @@ The repository ships with:
   corrupt-row tolerance, deletion.
 - Review tests: UCI parsing, release selection, checksum/size rejection,
   win-probability bands, brilliant/great detection, mate scores, auto-start on
-  game end, engine-unavailable failures, persistence and reuse.
+  game end, engine-unavailable failures, persistence and reuse; plus static
+  exchange evaluation, the material-on-offer summary, and the ingenious label
+  measured against the five reference games the most-Brilliant-move survey
+  showcases.
 - MCP tests: two in-process clients sign up/sign in, create/join/play,
   `wait_for_move` resolves on the opponent's move, sessions work across games,
   and errors are `isError`.

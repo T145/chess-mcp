@@ -291,6 +291,7 @@ describe('GameStorage', { tags: ['integration'] }, () => {
       counts: {
         white: {
           book: 0,
+          ingenious: 0,
           brilliant: 0,
           great: 0,
           best: 0,
@@ -304,6 +305,7 @@ describe('GameStorage', { tags: ['integration'] }, () => {
         },
         black: {
           book: 0,
+          ingenious: 0,
           brilliant: 0,
           great: 0,
           best: 0,
@@ -327,6 +329,28 @@ describe('GameStorage', { tags: ['integration'] }, () => {
     // The heuristics version rides along so stale caches can be re-analysed.
     storeDb.saveReview({ ...review, classifier: 2 });
     expect(storeDb.loadReview(review.gameId)?.classifier).toBe(2);
+
+    // A review saved before a label existed simply has no key for it and reads
+    // back as zero, so adding "ingenious" never invalidates older reviews.
+    const legacyCounts = {
+      book: 0,
+      brilliant: 1,
+      great: 0,
+      best: 3,
+      excellent: 0,
+      good: 0,
+      inaccuracy: 0,
+      mistake: 0,
+      miss: 0,
+      blunder: 0,
+      forced: 0
+    };
+    db.prepare<[string, string]>('UPDATE reviews SET summary = ? WHERE game_id = ?').run(
+      JSON.stringify({ ...review, counts: { white: legacyCounts, black: legacyCounts } }),
+      review.gameId
+    );
+    expect(storeDb.loadReview(review.gameId)?.counts.white.ingenious).toBe(0);
+    expect(storeDb.loadReview(review.gameId)?.counts.white.brilliant).toBe(1);
 
     // A summary that no longer parses is skipped, with a warning naming the game.
     const warnings = captureWarnings();

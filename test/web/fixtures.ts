@@ -83,6 +83,7 @@ export function moveReview(overrides: Readonly<Partial<MoveReview>> = {}): MoveR
 
 const NO_COUNTS: Readonly<Record<MoveQuality, number>> = {
   book: 0,
+  ingenious: 0,
   brilliant: 0,
   great: 0,
   best: 0,

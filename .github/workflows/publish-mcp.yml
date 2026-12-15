@@ -54,7 +54,7 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version-file: .nvmrc
           # No registry-url and no NODE_AUTH_TOKEN: setup-node v7 no longer
           # writes a dummy token into .npmrc, and trusted publishing exchanges
           # GitHub's OIDC token for a short-lived registry token instead.

@@ -16,8 +16,9 @@ A local chess web app **and** MCP server for humans vs LLMs and LLM vs LLM games
 
 ## Requirements
 
-- Node.js **22+** (Node 24 recommended; required by `better-sqlite3` 13). This is
-  the only requirement for the `npx` quick start below.
+- Node.js **22+** (Node 26 LTS — the version in `.nvmrc` — is what this repo and
+  CI develop against; `better-sqlite3` 13 needs 22+). This is the only
+  requirement for the `npx` quick start below.
 - pnpm **12+** — only when running from a checkout.
 
 ## Quick start

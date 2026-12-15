@@ -22,7 +22,14 @@ export function useFitSquare(reserve = 0, reserveHeight = 0) {
     const measure = (width: number, height: number): void => {
       // Reserves are measured boxes, so they arrive with fractions. Rounding them
       // up keeps a card that grows by a hair from resizing the board by a pixel.
-      const next = fitSquare(width, height, Math.ceil(reserve), Math.ceil(reserveHeight));
+      // The device pixel ratio keeps each cell on whole physical pixels.
+      const next = fitSquare(
+        width,
+        height,
+        Math.ceil(reserve),
+        Math.ceil(reserveHeight),
+        window.devicePixelRatio
+      );
       setSize((current) => (Math.abs(current - next) > 1 ? next : current));
     };
     const bounds = element.getBoundingClientRect();

@@ -192,8 +192,7 @@ export function Board({
     const element = shellRef.current;
     if (!element) return () => {};
     const measure = (width: number): void => {
-      const next = Math.round(width);
-      setBoardPixels((current) => (current === next ? current : next));
+      setBoardPixels((current) => (Math.abs(current - width) < 0.01 ? current : width));
     };
     measure(element.getBoundingClientRect().width);
     const observer = new ResizeObserver((entries) => {
@@ -212,7 +211,7 @@ export function Board({
   const badge = useMemo(
     () =>
       moveQuality && lastMove && boardPixels > 0
-        ? badgePosition(orientation, lastMove.to, boardPixels)
+        ? badgePosition(orientation, lastMove.to, boardPixels, window.devicePixelRatio)
         : null,
     [boardPixels, lastMove, moveQuality, orientation]
   );
@@ -413,7 +412,7 @@ export function Board({
             height: badge.size
           }}
         >
-          <MoveBadge quality={moveQuality} size={badge.size} className="h-full w-full" />
+          <MoveBadge quality={moveQuality} size="100%" className="h-full w-full" />
         </div>
       )}
       {arrowShape && (

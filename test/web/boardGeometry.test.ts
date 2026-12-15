@@ -18,6 +18,20 @@ describe('the review badge position', { tags: ['unit'] }, () => {
     }
   });
 
+  it('lands on whole device pixels on a scaled display', () => {
+    // 125% scaling: the board is 697.6 CSS px, which is 872 device pixels - 109
+    // per cell - so the badge is 33 device pixels on a whole-pixel offset.
+    const board = 697.6;
+    const badge = badgePosition('white', 'f8', board, 1.25);
+    expect(badge).not.toBeNull();
+    if (!badge) return;
+    for (const value of [badge.left, badge.top, badge.size]) {
+      expect(Number.isInteger(Math.round(value * 1.25))).toBe(true);
+      expect(Math.abs(value * 1.25 - Math.round(value * 1.25))).toBeLessThan(1e-6);
+    }
+    expect(Math.round(badge.size * 1.25)).toBe(33);
+  });
+
   it('sits on the destination square, above and to the right of its centre', () => {
     // f8 is the sixth file, eighth rank: cell (5, 0) counting from the top-left,
     // so the badge is centred at 95% across and 5% down, then clamped to the edge.

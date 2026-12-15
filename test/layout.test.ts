@@ -30,6 +30,20 @@ describe('fitSquare', { tags: ['unit'] }, () => {
     expect(fitSquare(999, 999)).toBe(992);
   });
 
+  it('keeps every cell on a whole device pixel', () => {
+    // At 125% scaling, 1000 CSS px is 1250 device pixels: 156 cells fit, so the
+    // board is 998.4 CSS px and each cell is exactly 156 physical pixels.
+    const board = fitSquare(1000, 1000, 0, 0, 1.25);
+    expect(board).toBe(998.4);
+    expect(Number.isInteger(board * 1.25)).toBe(true);
+    expect((board * 1.25) / BOARD_CELLS).toBe(156);
+
+    // A 2x panel divides evenly: 1000 CSS px is 2000 device px, or 250 a cell.
+    expect(fitSquare(1000, 1000, 0, 0, 2)).toBe(1000);
+    // 150% scaling fits 187 cells into its 1500 device pixels.
+    expect(fitSquare(1000, 1000, 0, 0, 1.5)).toBeCloseTo(997.333_3, 4);
+  });
+
   it('returns 0 when the reserves use up the box', () => {
     expect(fitSquare(100, 100, 100, 0)).toBe(0);
     expect(fitSquare(100, 100, 0, 120)).toBe(0);

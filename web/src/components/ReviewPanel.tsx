@@ -16,6 +16,7 @@ import {
   isEvalMarkerQuality,
   QUALITY_STYLES
 } from '../lib/review';
+import { MissPreview } from './MissPreview';
 import { MoveBadge } from './MoveBadge';
 import { OpeningLabel } from './OpeningLabel';
 
@@ -25,6 +26,8 @@ interface ReviewPanelProps {
   engine: EngineStatus | null;
   busy: boolean;
   selectedPly: number | null;
+  selectedPreviewStep: number | null;
+  onSelectPreviewStep: (step: number) => void;
   onStart: () => void;
   onRetryInstall: () => void;
   onSelectPly: (ply: number | null) => void;
@@ -255,12 +258,18 @@ function ReviewMoveCell({
 
 /** The complete game, annotated with review labels; click any move to inspect it. */
 function ReviewMoveList({
+  game,
   review,
   selectedPly,
+  selectedPreviewStep,
+  onSelectPreviewStep,
   onSelectPly
 }: Readonly<{
+  game: PublicGame;
   review: ReviewSummary;
   selectedPly: number | null;
+  selectedPreviewStep: number | null;
+  onSelectPreviewStep: (step: number) => void;
   onSelectPly: (ply: number | null) => void;
 }>) {
   const listRef = useRef<HTMLDivElement>(null);
@@ -268,7 +277,9 @@ function ReviewMoveList({
   useEffect(() => {
     if (selectedPly === null) return;
     const active = listRef.current?.querySelector('[data-active="true"]');
-    active?.scrollIntoView({ block: 'nearest' });
+    // Start the miss row at the top so the explanation beneath it is visible
+    // instead of being scrolled just out of view.
+    active?.scrollIntoView({ block: 'start' });
   }, [selectedPly]);
 
   const rows: Array<{ number: number; white: MoveReview | undefined; black: MoveReview | undefined }> =
@@ -286,24 +297,37 @@ function ReviewMoveList({
       ref={listRef}
       className="scroll-thin max-h-64 overflow-y-auto rounded-lg border border-line bg-panel-2/60 p-1"
     >
-      {rows.map((row) => (
-        <div
-          key={row.number}
-          className="grid grid-cols-[2rem_1fr_1fr] items-center gap-1 rounded px-1 py-0.5"
-        >
-          <span className="text-[11px] text-muted">{row.number}.</span>
-          <ReviewMoveCell
-            move={row.white}
-            selected={row.white?.ply === selectedPly}
-            onSelect={onSelectPly}
-          />
-          <ReviewMoveCell
-            move={row.black}
-            selected={row.black?.ply === selectedPly}
-            onSelect={onSelectPly}
-          />
-        </div>
-      ))}
+      {rows.map((row) => {
+        const miss = [row.white, row.black].find(
+          (move) => move?.ply === selectedPly && move.quality === 'miss'
+        );
+        return (
+          <div key={row.number}>
+            <div className="grid grid-cols-[2rem_1fr_1fr] items-center gap-1 rounded px-1 py-0.5">
+              <span className="text-[11px] text-muted">{row.number}.</span>
+              <ReviewMoveCell
+                move={row.white}
+                selected={row.white?.ply === selectedPly}
+                onSelect={onSelectPly}
+              />
+              <ReviewMoveCell
+                move={row.black}
+                selected={row.black?.ply === selectedPly}
+                onSelect={onSelectPly}
+              />
+            </div>
+            {miss ? (
+              <MissPreview
+                game={game}
+                move={miss}
+                className="mt-1"
+                selectedStep={selectedPreviewStep}
+                onSelectStep={onSelectPreviewStep}
+              />
+            ) : null}
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -314,6 +338,8 @@ export function ReviewPanel({
   engine,
   busy,
   selectedPly,
+  selectedPreviewStep,
+  onSelectPreviewStep,
   onStart,
   onRetryInstall,
   onSelectPly
@@ -354,7 +380,14 @@ export function ReviewPanel({
             <h2 className="text-[11px] font-bold uppercase tracking-wider">Moves</h2>
             <span className="text-[10px] text-muted">{review.moves.length} plies</span>
           </div>
-          <ReviewMoveList review={review} selectedPly={selectedPly} onSelectPly={onSelectPly} />
+          <ReviewMoveList
+            game={game}
+            review={review}
+            selectedPly={selectedPly}
+            selectedPreviewStep={selectedPreviewStep}
+            onSelectPreviewStep={onSelectPreviewStep}
+            onSelectPly={onSelectPly}
+          />
         </section>
 
         <p className="border-t border-line pt-2 text-[10px] text-muted">

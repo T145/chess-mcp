@@ -7,12 +7,25 @@ import { describe, expect, it } from 'vitest';
 import { MOVE_QUALITIES } from '../../src/shared/protocol.js';
 import {
   badgeUrl,
+  bestLineMoves,
+  bestLineRows,
   bestMoveArrow,
   BADGE_ROOT,
   isEvalMarkerQuality,
   QUALITY_STYLES
 } from '../../web/src/lib/review.js';
 import { moveReview, reviewSummary } from './fixtures.js';
+
+const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+
+/** The readable SAN-pair view used by the numbering assertions below. */
+function sanPairs(fen: string, pv: readonly string[], ply: number) {
+  return bestLineRows(fen, pv, ply).map((row) => ({
+    number: row.number,
+    white: row.white?.san ?? null,
+    black: row.black?.san ?? null
+  }));
+}
 
 const BADGE_DIR = fileURLToPath(new URL('../../web/public/badges/', import.meta.url));
 
@@ -38,6 +51,45 @@ describe('review badges', { tags: ['unit'] }, () => {
     expect(isEvalMarkerQuality('blunder')).toBe(true);
     expect(isEvalMarkerQuality('best')).toBe(false);
     expect(isEvalMarkerQuality('forced')).toBe(false);
+  });
+});
+
+describe('best-line variation preview', { tags: ['unit'] }, () => {
+  it('turns a white-to-move PV into numbered SAN pairs', () => {
+    expect(sanPairs(START, ['e2e4', 'e7e5', 'g1f3', 'b8c6'], 1)).toEqual([
+      { number: 1, white: 'e4', black: 'e5' },
+      { number: 2, white: 'Nf3', black: 'Nc6' }
+    ]);
+  });
+
+  it('opens with the black move when the reviewed move is Black', () => {
+    const fen = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1';
+    expect(sanPairs(fen, ['e7e5', 'g1f3', 'b8c6'], 2)).toEqual([
+      { number: 1, white: null, black: 'e5' },
+      { number: 2, white: 'Nf3', black: 'Nc6' }
+    ]);
+  });
+
+  it('stops at the first malformed or illegal move instead of inventing SAN', () => {
+    expect(sanPairs(START, ['e2e4', 'zz99', 'g1f3'], 1)).toEqual([
+      { number: 1, white: 'e4', black: null }
+    ]);
+    expect(sanPairs(START, [], 1)).toEqual([]);
+  });
+
+  it('carries the resulting FEN and side for board previews', () => {
+    const moves = bestLineMoves(START, ['e2e4', 'e7e5']);
+
+    expect(moves).toHaveLength(2);
+    expect(moves[0]).toMatchObject({
+      san: 'e4',
+      from: 'e2',
+      to: 'e4',
+      color: 'white',
+      promotion: null
+    });
+    expect(moves[0]?.fen.split(' ')[1]).toBe('b');
+    expect(moves[1]?.fen.split(' ')[1]).toBe('w');
   });
 });
 

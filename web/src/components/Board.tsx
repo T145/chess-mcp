@@ -29,6 +29,8 @@ interface BoardProps {
   readonly lastMove?: MoveRecord | null;
   /** Review mode: draw a green arrow to the engine's recommended move. */
   readonly bestMove?: { readonly from: string; readonly to: string } | null;
+  /** Preview mode: veils the board while walking an engine variation. */
+  readonly previewMode?: boolean;
   /** Review mode: Chess.com-style badge and square colours for this move. */
   readonly moveQuality?: MoveQuality | null;
   /**
@@ -174,6 +176,7 @@ export function Board({
   position,
   lastMove: lastMoveOverride,
   bestMove,
+  previewMode = false,
   moveQuality = null,
   bookMove = null
 }: BoardProps) {
@@ -402,6 +405,12 @@ export function Board({
           }}
         />
       </div>
+      {previewMode && (
+        <div
+          className="pointer-events-none absolute inset-0 z-10 rounded-md bg-white/15"
+          aria-hidden
+        />
+      )}
       {badge && moveQuality && (
         <div
           className="pointer-events-none absolute z-20 flex"

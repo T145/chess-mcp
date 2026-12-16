@@ -11,6 +11,14 @@ import { readMaterial } from '../../../src/shared/material';
 import { bookForMoves, bookMoveFor, deepestOpening, fenAfterPly, firstBookDeviationPly, lastBookPly } from '../../../src/shared/openings';
 import { describeTimeControl, remainingMs } from '../../../src/shared/timeControl';
 import { api } from '../lib/api';
+import {
+  GAME_MODE,
+  buildPreviewLine,
+  createPreviewMode,
+  resolveBoardView,
+  reviewMode,
+  type BoardMode
+} from '../lib/boardMode';
 import { saveCourseToken } from '../lib/courseAuth';
 import { courseFromGame } from '../lib/gameCourse';
 import { mergeCourse, mergeEngine, mergeGame, mergeReview, removeGame, useLive } from '../lib/live';
@@ -43,6 +51,7 @@ import {
 import { InvitePanel } from './InvitePanel';
 import { MoveControls } from './MoveControls';
 import { MoveList } from './MoveList';
+import { MissPreview } from './MissPreview';
 import { OpeningLabel } from './OpeningLabel';
 import { PanelTabs, type PanelTab } from './PanelTabs';
 import { PlayerCard } from './PlayerCard';
@@ -101,6 +110,8 @@ function GameSession({
   const reviewState = reviews[gameId] ?? null;
   const review = reviewState?.review ?? null;
   const [selectedPly, setSelectedPly] = useState<number | null>(null);
+  /** 1-based move in the selected miss's engine line shown on the board. */
+  const [previewStep, setPreviewStep] = useState<number | null>(null);
   // With no explicit selection, annotate the final move (as Chess.com does).
   const reviewPly = selectedPly ?? (review ? review.moves.length : null);
   const [reviewBusy, setReviewBusy] = useState(false);
@@ -147,7 +158,23 @@ function GameSession({
 
   const mySeat = identity?.seat ?? null;
   const hotseat = game.seats.white.kind === 'open' && game.seats.black.kind === 'open';
-  const isReviewing = selectedPly !== null;
+  const selectedReviewMove =
+    selectedPly === null ? null : (review?.moves[selectedPly - 1] ?? null);
+  const selectedMiss = selectedReviewMove?.quality === 'miss' ? selectedReviewMove : null;
+  const previewLine = useMemo(
+    () => (selectedMiss === null ? [] : buildPreviewLine(game, selectedMiss)),
+    [game, selectedMiss]
+  );
+  const boardMode = useMemo<BoardMode>(() => {
+    if (selectedMiss && previewStep !== null) {
+      const preview = createPreviewMode(selectedMiss, previewLine, previewStep);
+      if (preview) return preview;
+    }
+    return selectedPly === null ? GAME_MODE : reviewMode(selectedPly);
+  }, [previewLine, previewStep, selectedMiss, selectedPly]);
+  const boardView = useMemo(() => resolveBoardView(game, boardMode), [boardMode, game]);
+  const previewing = boardMode.kind === 'preview';
+  const isReviewing = boardMode.kind !== 'game';
   const canMove =
     game.status.phase === 'playing' &&
     !isReviewing &&
@@ -164,19 +191,9 @@ function GameSession({
     if (loaded) return loaded;
     return account?.id === id ? account : null;
   };
-  const displayFen = useMemo(
-    () => (isReviewing ? fenAtPly(game, selectedPly) : game.fen),
-    [game, isReviewing, selectedPly]
-  );
-  const displayMoves = useMemo(
-    () => (isReviewing ? game.moves.slice(0, selectedPly) : game.moves),
-    [game.moves, isReviewing, selectedPly]
-  );
-  const displayLastMove = isReviewing
-    ? selectedPly > 0
-      ? (game.moves[selectedPly - 1] ?? null)
-      : null
-    : game.lastMove;
+  const displayFen = boardView.fen;
+  const displayMoves = boardView.moves;
+  const displayLastMove = boardView.lastMove;
   const material = useMemo(
     () => readMaterial(displayFen, displayMoves),
     [displayFen, displayMoves]
@@ -280,7 +297,7 @@ function GameSession({
   const displayClockMs = (color: Color): number | null => {
     const gameClock = game.clock;
     if (!gameClock) return null;
-    if (!isReviewing) return remainingMs(gameClock, color, now);
+    if (!isReviewing || selectedPly === null) return remainingMs(gameClock, color, now);
     if (selectedPly === 0) return gameClock.baseMs;
     const snapshot = game.moves[selectedPly - 1]?.clocks;
     if (!snapshot) return remainingMs(gameClock, color, now);
@@ -357,6 +374,12 @@ function GameSession({
 
   const selectPly = useCallback((ply: number | null): void => {
     setSelectedPly(ply);
+    setPreviewStep(null);
+  }, []);
+
+  /** Toggle a variation move on the board; selecting it again exits preview. */
+  const selectPreviewStep = useCallback((step: number): void => {
+    setPreviewStep((current) => (current === step ? null : step));
   }, []);
 
   const deleteGame = useCallback((): void => {
@@ -452,6 +475,7 @@ function GameSession({
             Reviewing · exit
           </button>
         )}
+        {previewing && <span className="chip chip-llm">Preview line</span>}
         <div className="ml-auto flex items-center gap-1">
           {canSwapColors && (
             <button
@@ -514,9 +538,10 @@ function GameSession({
                     orientation={orientation}
                     canMove={canMove && !busy}
                     onMove={makeMove}
-                    bestMove={bestArrow}
-                    bookMove={bookArrow}
-                    moveQuality={displayedQuality}
+                    bestMove={previewing ? null : bestArrow}
+                    bookMove={previewing ? null : bookArrow}
+                    moveQuality={previewing ? null : displayedQuality}
+                    previewMode={previewing}
                     {...(isReviewing
                       ? { position: displayFen, lastMove: displayLastMove }
                       : {})}
@@ -622,6 +647,16 @@ function GameSession({
                   selectedPly={selectedPly}
                   onSelectPly={game.status.phase === 'playing' ? undefined : selectPly}
                 />
+                {selectedMiss ? (
+                  <div className="shrink-0 border-t border-line px-2 py-1.5">
+                    <MissPreview
+                      game={game}
+                      move={selectedMiss}
+                      selectedStep={previewStep}
+                      onSelectStep={selectPreviewStep}
+                    />
+                  </div>
+                ) : null}
               </div>
             ) : tab === 'review' && game.status.phase !== 'playing' ? (
               <ReviewPanel
@@ -630,6 +665,8 @@ function GameSession({
                 engine={engine}
                 busy={reviewBusy}
                 selectedPly={selectedPly}
+                selectedPreviewStep={previewStep}
+                onSelectPreviewStep={selectPreviewStep}
                 onStart={analyzeGame}
                 onRetryInstall={retryEngine}
                 onSelectPly={selectPly}
@@ -724,8 +761,9 @@ function GameSession({
             ) : (
               <MoveControls
                 total={game.moves.length}
-                selectedPly={selectedPly}
+                mode={boardMode}
                 onSelectPly={selectPly}
+                onPreviewStep={setPreviewStep}
               />
             )}
 

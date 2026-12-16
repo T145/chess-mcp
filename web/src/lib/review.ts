@@ -1,4 +1,6 @@
-import type { MoveQuality, ReviewSummary } from '../../../src/shared/protocol';
+import { Chess } from 'chess.js';
+
+import type { Color, MoveQuality, ReviewSummary } from '../../../src/shared/protocol';
 
 export interface QualityStyle {
   symbol: string;
@@ -128,6 +130,94 @@ export const EVAL_MARKER_COLORS: Record<EvalMarkerQuality, string> = {
 
 export function isEvalMarkerQuality(quality: MoveQuality): quality is EvalMarkerQuality {
   return EVAL_MARKER_QUALITIES.some((marker) => marker === quality);
+}
+
+/** One move from the engine's principal variation. */
+export interface VariationMove {
+  readonly san: string;
+  readonly from: string;
+  readonly to: string;
+  readonly color: Color;
+  readonly promotion: string | null;
+  /** FEN after this move, used to walk the board through the line. */
+  readonly fen: string;
+}
+
+/** A numbered move pair cell, with the step index into the variation. */
+export interface VariationCell extends VariationMove {
+  /** 1-based index in the variation; selecting it shows the board after it. */
+  readonly step: number;
+}
+
+export interface VariationRow {
+  readonly number: number;
+  readonly white: VariationCell | null;
+  readonly black: VariationCell | null;
+}
+
+/** Convert the engine's UCI principal variation into moves and resulting FENs. */
+export function bestLineMoves(fen: string, pv: readonly string[]): VariationMove[] {
+  if (pv.length === 0) return [];
+  const chess = new Chess(fen);
+  const moves: VariationMove[] = [];
+  for (const uci of pv) {
+    const match = /^([a-h][1-8])([a-h][1-8])([qrbn])?$/ui.exec(uci);
+    if (!match?.[1] || !match[2]) break;
+    try {
+      const played = chess.move({
+        from: match[1],
+        to: match[2],
+        promotion:
+          match[3] === 'q' || match[3] === 'r' || match[3] === 'b' || match[3] === 'n'
+            ? match[3]
+            : undefined
+      });
+      moves.push({
+        san: played.san,
+        from: played.from,
+        to: played.to,
+        color: played.color === 'w' ? 'white' : 'black',
+        promotion: played.promotion ?? null,
+        fen: chess.fen()
+      });
+    } catch {
+      break;
+    }
+  }
+  return moves;
+}
+
+/** Number the variation into the same two-column rows as the move list. */
+export function bestLineRows(
+  fen: string,
+  pv: readonly string[],
+  ply: number
+): VariationRow[] {
+  const moves = bestLineMoves(fen, pv);
+  if (moves.length === 0) return [];
+
+  const rows: VariationRow[] = [];
+  const firstNumber = Math.ceil(ply / 2);
+  let index = 0;
+  let number = firstNumber;
+  if (ply % 2 === 0) {
+    const first = moves[0];
+    rows.push({ number, white: null, black: first ? { ...first, step: 1 } : null });
+    index = 1;
+    number += 1;
+  }
+  while (index < moves.length) {
+    const white = moves[index];
+    const black = moves[index + 1];
+    rows.push({
+      number,
+      white: white ? { ...white, step: index + 1 } : null,
+      black: black ? { ...black, step: index + 2 } : null
+    });
+    index += 2;
+    number += 1;
+  }
+  return rows;
 }
 
 const BAD_QUALITIES: ReadonlySet<MoveQuality> = new Set(EVAL_MARKER_QUALITIES);

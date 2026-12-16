@@ -565,6 +565,24 @@ describe('ingenious classification', { tags: ['unit'] }, () => {
     expect(review.moves[0]?.quality).toBe('brilliant');
   });
 
+  it('does not call an equal recapture ingenious (4.Nxc6 in a recent Maia game)', () => {
+    // 1.e4 e5 2.Nf3 Bb4 3.Nxe5 Nc6 4.Nxc6: the knight captures a knight and is
+    // recaptured, so two pawns can take it but White has not sacrificed anything.
+    const position = new Chess();
+    for (const san of ['e4', 'e5', 'Nf3', 'Bb4', 'Nxe5', 'Nc6']) position.move(san);
+
+    const review = brilliantCandidate({
+      fen: position.fen(),
+      san: 'Nxc6',
+      cpBefore: 275,
+      cpAfter: 274,
+      replyPv: ['b7c6', 'c2c3', 'b4e7', 'd2d4', 'g8f6', 'e8g8']
+    });
+
+    expect(review.moves[0]?.quality).not.toBe('ingenious');
+    expect(review.counts.white.ingenious).toBe(0);
+  });
+
   it('never labels a move that throws the advantage away ingenious', () => {
     // The same knight sacrifice, but the engine rates the result as equal.
     const review = sampleReview(SAMPLE_GAMES[0], { cpAfterWhite: 0 });

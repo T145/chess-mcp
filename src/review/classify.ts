@@ -44,7 +44,7 @@ export interface ReviewInput {
  * stale cache (for example, one produced before the sacrifice check was fixed)
  * is re-analysed instead of being shown with superseded labels.
  */
-export const REVIEW_CLASSIFIER_VERSION = 3;
+export const REVIEW_CLASSIFIER_VERSION = 4;
 
 export const REVIEW_THRESHOLDS = {
   /** Win-probability drop thresholds, in percentage points. */
@@ -286,7 +286,9 @@ function isSacrifice(input: ReviewInput, index: number): boolean {
  * Exposure is measured statically with {@link materialOffer}, not from the
  * engine's reply line, so the label survives a sacrifice the engine wins back a
  * move later. The move also has to *create* the exposure: a piece that was
- * already hanging (escaping a fork, say) is not an offer.
+ * already hanging (escaping a fork, say) is not an offer. Finally, material the
+ * move itself captured is discounted, so an equal recapture is a trade rather
+ * than an ingenious sacrifice.
  */
 function isIngenious(input: ReviewInput, index: number): boolean {
   const frames = moveFrames(input, index);
@@ -297,6 +299,14 @@ function isIngenious(input: ReviewInput, index: number): boolean {
   const after = materialOffer(afterFen, move.color, minimumLoss);
   if (after.ways < REVIEW_THRESHOLDS.ingeniousWays) return false;
   if (after.material < REVIEW_THRESHOLDS.ingeniousMaterial) return false;
+
+  // Discount material the move just captured. An equal recapture (Nxc6 dxc6)
+  // leaves a piece on offer but has not sacrificed anything: the gain and the
+  // offer cancel out. A quiet sacrifice or a smaller capture that hangs a piece
+  // still leaves a positive net offer.
+  const sign = move.color === 'white' ? 1 : -1;
+  const materialGained = sign * (materialBalance(afterFen) - materialBalance(beforeFen));
+  if (after.material - materialGained < minimumLoss) return false;
 
   const before = materialOffer(beforeFen, move.color, minimumLoss);
   return after.ways > before.ways;

@@ -7,7 +7,7 @@ export type SqliteDatabase = Database.Database;
 
 export const DATABASE_FILE = 'chess-mcp.db';
 
-const SCHEMA_VERSION = 7;
+const SCHEMA_VERSION = 8;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS accounts (
@@ -39,6 +39,21 @@ CREATE TABLE IF NOT EXISTS account_preferences (
   board_background_id TEXT,
   updated_at INTEGER NOT NULL
 );
+
+-- Linked Chess.com / Lichess accounts. The platform's rating and avatar are
+-- cached so a profile read does not have to wait on a remote API.
+CREATE TABLE IF NOT EXISTS profile_links (
+  profile_id  TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  platform    TEXT NOT NULL,
+  username    TEXT NOT NULL,
+  rating      INTEGER,
+  rating_type TEXT,
+  avatar_url  TEXT,
+  linked_at   INTEGER NOT NULL,
+  updated_at  INTEGER NOT NULL,
+  PRIMARY KEY (profile_id, platform)
+);
+CREATE INDEX IF NOT EXISTS profile_links_profile_idx ON profile_links(profile_id);
 
 CREATE TABLE IF NOT EXISTS games (
   id         TEXT PRIMARY KEY,

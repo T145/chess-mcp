@@ -1,6 +1,7 @@
 import { useState } from 'react';
 
 import type { Color, PublicGame } from '../../../src/shared/protocol';
+import type { StoredAccount } from '../lib/account';
 import { api } from '../lib/api';
 import { BRAND_MARK } from '../lib/brand';
 import { errorMessage } from '../lib/errors';
@@ -20,7 +21,8 @@ import {
   seatLabel
 } from '../lib/status';
 import { describeTimeControl } from '../../../src/shared/timeControl';
-import { ChevronRightIcon, CrownIcon, PlusIcon, SwapIcon } from './Icons';
+import { ChevronRightIcon, CrownIcon, HistoryIcon, PlusIcon, SwapIcon } from './Icons';
+import { ImportGamesDialog } from './ImportGamesDialog';
 
 function SeatRow({ game, color }: Readonly<{ game: PublicGame; color: Color }>) {
   const seat = game.seats[color];
@@ -138,10 +140,21 @@ function GameCard({ game, onJoin, onSwap, busy }: Readonly<GameCardProps>) {
   );
 }
 
-export function Lobby({ onNewGame }: Readonly<{ onNewGame: () => void }>) {
+const NOOP = (): void => {};
+
+interface GamesProps {
+  readonly onNewGame: () => void;
+  /** The signed-in account; signed-out visitors can still start a game. */
+  readonly account?: StoredAccount | null;
+  /** Open the account dialog from the import menu's sign-in/link prompt. */
+  readonly onOpenAccount?: () => void;
+}
+
+export function Games({ onNewGame, account = null, onOpenAccount = NOOP }: Readonly<GamesProps>) {
   const { games } = useLive();
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
 
   const sorted = Object.values(games).toSorted((a, b) => b.updatedAt - a.updatedAt);
 
@@ -195,6 +208,14 @@ export function Lobby({ onNewGame }: Readonly<{ onNewGame: () => void }>) {
             <PlusIcon className="h-4 w-4" />
             New game
           </button>
+          <button
+            type="button"
+            className="btn btn-secondary h-10 px-4"
+            onClick={() =>{  setImportOpen(true); }}
+          >
+            <HistoryIcon className="h-4 w-4" />
+            Import games
+          </button>
         </div>
       </section>
 
@@ -243,6 +264,18 @@ export function Lobby({ onNewGame }: Readonly<{ onNewGame: () => void }>) {
           </div>
         )}
       </section>
+
+      {importOpen && (
+        <ImportGamesDialog
+          open
+          account={account}
+          onClose={() =>{  setImportOpen(false); }}
+          onOpenAccount={() => {
+            setImportOpen(false);
+            onOpenAccount();
+          }}
+        />
+      )}
     </div>
   );
 }

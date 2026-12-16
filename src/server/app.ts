@@ -8,6 +8,7 @@ import { ProgressStore } from '../courses/progress.js';
 import { CourseStore } from '../courses/store.js';
 import { UserError } from '../errors.js';
 import { createMcpServer } from '../mcp.js';
+import { PlatformService } from '../profiles/platforms.js';
 import { ProfileStore } from '../profiles/store.js';
 import type { GameStore } from '../store.js';
 import { registerAuthRoutes } from './routes/auth.js';
@@ -46,8 +47,9 @@ export function createApp(store: Readonly<GameStore>, options: AppOptions = {}):
   const app = createMcpExpressApp();
 
   const profiles = options.profiles ?? new ProfileStore();
+  const platforms = options.platforms ?? new PlatformService({ profiles, store });
   const mcpHandler = createMcpHandler(() =>
-    createMcpServer(store, options.review ?? null, profiles)
+    createMcpServer(store, options.review ?? null, profiles, platforms)
   );
   const nodeHandler = toNodeHandler(mcpHandler);
 
@@ -76,6 +78,7 @@ export function createApp(store: Readonly<GameStore>, options: AppOptions = {}):
   const ctx: ServerContext = {
     store,
     profiles,
+    platforms,
     review: options.review ?? null,
     pieceThemes: options.pieceThemes ?? null,
     boards: options.boards ?? null,

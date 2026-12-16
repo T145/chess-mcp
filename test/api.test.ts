@@ -783,4 +783,25 @@ describe('HTTP API and WebSocket', { tags: ['integration'] }, () => {
       await server.close();
     }
   });
+
+  it('serves a profile summary without the game list for player cards', async () => {
+    const server = await startServer();
+    try {
+      const created = await fetch(`${server.base}/api/auth/signup`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: 'alice', password: 'correct horse', name: 'Alice' })
+      });
+      const { profile } = (await created.json()) as { profile: PublicProfile };
+
+      const response = await fetch(`${server.base}/api/profiles/${profile.id}/summary`);
+      expect(response.status).toBe(200);
+      const summary = (await response.json()) as { profile: PublicProfile; games?: unknown };
+      expect(summary.profile.id).toBe(profile.id);
+      expect(summary.profile.username).toBe('alice');
+      expect(summary.games).toBeUndefined();
+    } finally {
+      await server.close();
+    }
+  });
 });

@@ -66,17 +66,97 @@ export interface BotSeatInfo extends PublicBotSeat {
  * password hash never leaves the server. `username` is absent on legacy
  * token-only profiles created before accounts existed.
  */
+/**
+ * External chess services an account can link. Ratings and avatars are fetched
+ * from the platform's public API and cached on the link.
+ */
+export type ChessPlatform = 'chesscom' | 'lichess';
+
+/** A linked Chess.com or Lichess account and the profile data read from it. */
+export interface ProfileLink {
+  readonly platform: ChessPlatform;
+  readonly username: string;
+  /** Best published rating among the standard time controls; null when unrated. */
+  readonly rating: number | null;
+  /** Time control the rating belongs to, e.g. "blitz". */
+  readonly ratingType: string | null;
+  /** Platform avatar; null when the platform does not publish one. */
+  readonly avatarUrl: string | null;
+  readonly linkedAt: number;
+  readonly updatedAt: number;
+}
+
 export interface PublicProfile {
   readonly id: string;
   readonly username?: string;
   readonly name: string;
   /**
    * Avatar image: an `https:` URL or an uploaded `data:image/...` payload.
-   * Null when the account has no picture, in which case the UI shows an initial.
+   * When the account has no picture of its own, a linked platform's avatar is
+   * used; null when neither exists, in which case the UI shows an initial.
    */
   readonly imageUrl: string | null;
   readonly createdAt: number;
   readonly updatedAt: number;
+  /** Linked Chess.com / Lichess accounts, oldest link first. */
+  readonly links?: readonly ProfileLink[];
+}
+
+export interface LinkProfileRequest {
+  readonly platform: ChessPlatform;
+  readonly username: string;
+}
+
+/**
+ * One finished game available on a linked platform, enough to preview a board
+ * and choose it for import without transferring the full PGN twice.
+ */
+export interface PlatformGamePreview {
+  /** Stable platform game id (Lichess game id, Chess.com uuid). */
+  readonly id: string;
+  readonly platform: ChessPlatform;
+  readonly white: string;
+  readonly black: string;
+  readonly whiteRating: number | null;
+  readonly blackRating: number | null;
+  readonly result: '1-0' | '0-1' | '1/2-1/2';
+  readonly playedAt: number | null;
+  /** Platform time class, e.g. "blitz". */
+  readonly timeClass: string | null;
+  readonly url: string | null;
+  /** Final-position FEN, for the selection menu's board preview. */
+  readonly fen: string;
+  /** Local game id when this exact finished game is already in the library. */
+  readonly importedGameId: string | null;
+}
+
+export interface PlatformGameListResponse {
+  readonly platform: ChessPlatform;
+  readonly username: string;
+  /** Finished standard games, newest first, up to the requested limit. */
+  readonly games: readonly PlatformGamePreview[];
+}
+
+export interface PlatformGamesQuery {
+  readonly platform: ChessPlatform;
+  /** How many recent games to list; the server caps it. */
+  readonly count?: number;
+}
+
+export interface ImportGamesRequest {
+  readonly platform: ChessPlatform;
+  /** How many recent games to import; the server caps it. */
+  readonly count?: number;
+  /** Specific platform game ids from a listing; omit to import the newest count. */
+  readonly games?: readonly string[];
+}
+
+export interface ImportGamesResponse {
+  readonly platform: ChessPlatform;
+  readonly imported: number;
+  /** Games already present locally, or skipped because the PGN was unsupported. */
+  readonly skipped: number;
+  readonly gameIds: readonly string[];
 }
 
 export interface SignupRequest {

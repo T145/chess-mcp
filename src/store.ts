@@ -61,6 +61,22 @@ export interface SwappedSeats {
   seat: Color;
 }
 
+/** A finished external game, replayed into the same model as local games. */
+export interface ImportGameOptions {
+  readonly white: string;
+  readonly black: string;
+  /** SAN moves, oldest first. */
+  readonly moves: readonly string[];
+  readonly result: '1-0' | '0-1' | '1/2-1/2';
+  /** FEN the game started from; the standard start when omitted. */
+  readonly initialFen?: string;
+  /** When the game was played; the import time when omitted. */
+  readonly playedAt?: number;
+  /** Attach this profile to the seat holding `profileColor`. */
+  readonly profileId?: string | null;
+  readonly profileColor?: Color | null;
+}
+
 /** Everything the store needs to seat a bot in an open seat. */
 export interface FillBotSeatOptions {
   readonly presetId: string;
@@ -81,6 +97,11 @@ const MAX_GAMES = 200;
 
 function openSeat(): SeatState {
   return { kind: 'open', name: 'Open' };
+}
+
+/** Case-insensitive player-name comparison for imported-game dedupe. */
+function samePlayerName(left: string, right: string): boolean {
+  return left.trim().toLowerCase() === right.trim().toLowerCase();
 }
 
 export class GameStore {
@@ -267,6 +288,86 @@ export class GameStore {
     game.applyMove(move, Date.now(), note);
     this.publish(game);
     return this.publicGame(game);
+  }
+
+  /**
+   * Save a finished external game (a Chess.com / Lichess PGN replayed into the
+   * local model). Returns null when an identical finished game is already
+   * stored, so importing a history repeatedly does not duplicate games.
+   */
+  importGame(options: Readonly<ImportGameOptions>): PublicGame | null {
+    const white = cleanDisplayName(options.white, 'White');
+    const black = cleanDisplayName(options.black, 'Black');
+    if (options.moves.length === 0) {
+      throw new UserError('An imported game needs at least one move.');
+    }
+    if (this.findEquivalentGame(white, black, options.moves) !== null) return null;
+
+    this.evictIfNeeded();
+    const id = generateGameId((candidate) => this.games.has(candidate));
+    const playedAt =
+      options.playedAt !== undefined && Number.isFinite(options.playedAt)
+        ? options.playedAt
+        : Date.now();
+
+    const profile = options.profileId ? this.requireProfile(options.profileId) : null;
+    const profileId = profile?.id ?? null;
+    const profileColor = profileId ? options.profileColor ?? null : null;
+    const seats: Record<Color, SeatState> = {
+      white: {
+        kind: 'human',
+        name: white,
+        ...(profileColor === 'white' && profileId ? { profileId } : {})
+      },
+      black: {
+        kind: 'human',
+        name: black,
+        ...(profileColor === 'black' && profileId ? { profileId } : {})
+      }
+    };
+
+    const game = new Game({
+      id,
+      seats,
+      ...(options.initialFen ? { fen: options.initialFen } : {}),
+      now: playedAt
+    });
+    try {
+      for (const san of options.moves) game.applyMove(san, playedAt);
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      throw new UserError(`Imported game could not be replayed: ${detail}`);
+    }
+    game.applyResult(options.result);
+
+    this.games.set(id, game);
+    this.publish(game);
+    return this.publicGame(game);
+  }
+
+  /**
+   * The local id of a finished game with these players and moves, if one is
+   * already saved. Used both to dedupe imports and to mark candidates in the
+   * import menu.
+   */
+  findEquivalentGame(
+    white: string,
+    black: string,
+    moves: readonly string[]
+  ): string | null {
+    for (const game of this.games.values()) {
+      if (game.isPlaying) continue;
+      if (
+        !samePlayerName(game.seats.white.name, white) ||
+        !samePlayerName(game.seats.black.name, black)
+      ) {
+        continue;
+      }
+      const sanMoves = game.sanMoves;
+      if (sanMoves.length !== moves.length) continue;
+      if (sanMoves.every((san, index) => san === moves[index])) return game.id;
+    }
+    return null;
   }
 
   /** Games in which a profile currently holds a seat, newest activity first. */

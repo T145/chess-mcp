@@ -100,7 +100,7 @@ export function Sidebar({
     action();
   };
 
-  const lobbyActive = pathname === '/' || pathname.startsWith('/game/');
+  const gamesActive = pathname === '/' || pathname.startsWith('/game/');
   const classroomActive =
     pathname.startsWith('/classroom') || pathname.startsWith('/course/');
   const themesActive = pathname === '/themes';
@@ -210,7 +210,7 @@ export function Sidebar({
         />
 
         <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto p-2">
-          <SidebarLink to="/" label="Lobby" active={lobbyActive} compact={compact} onClick={closeAll}>
+          <SidebarLink to="/" label="Games" active={gamesActive} compact={compact} onClick={closeAll}>
             <HomeIcon className="h-4 w-4" />
           </SidebarLink>
           <SidebarLink

@@ -1,4 +1,5 @@
 import type { StoredAccount } from '../lib/account';
+import { bestLinkedRating, platformRatingTitle } from '../lib/platforms';
 import { LogOutIcon } from './Icons';
 import { ProfileAvatar } from './ProfileAvatar';
 
@@ -24,6 +25,11 @@ export function ProfileCard({
   onOpen,
   onSignOut
 }: Readonly<ProfileCardProps>) {
+  // The strongest linked rating is the one the sidebar can afford to show;
+  // the account dialog lists every link in full.
+  const ratingLink = account ? bestLinkedRating(account.links) : null;
+  const rating = ratingLink?.rating ?? null;
+
   if (compact) {
     return (
       <div className="flex shrink-0 justify-center border-b border-line/80 px-2 py-2">
@@ -61,6 +67,14 @@ export function ProfileCard({
               </span>
               <span className="block truncate text-[10px] leading-3 text-muted">
                 {account.username ? `@${account.username}` : 'Local account'}
+                {rating !== null && ratingLink ? (
+                  <span
+                    className="ml-1 font-semibold text-accent"
+                    title={platformRatingTitle(ratingLink)}
+                  >
+                    · {rating}
+                  </span>
+                ) : null}
               </span>
             </span>
           </button>

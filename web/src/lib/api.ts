@@ -13,14 +13,17 @@ import type {
 } from '../../../src/shared/course';
 import type {
   BotSeatRequest,
+  ChessPlatform,
   Color,
   CreateGameColor,
   CreateGameResponse,
   DrawAction,
   EngineStatus,
+  ImportGamesResponse,
   JoinGameResponse,
   MoveInput,
   OpeningStatus,
+  PlatformGameListResponse,
   PreferencesResponse,
   ProfileResponse,
   PublicGame,
@@ -145,6 +148,11 @@ export const api = {
     return request(`/api/profiles/${encodeURIComponent(id)}`);
   },
 
+  /** Profile card data for a game seat: no game list, just identity and links. */
+  getProfileSummary(id: string): Promise<{ profile: PublicProfile }> {
+    return request(`/api/profiles/${encodeURIComponent(id)}/summary`, { cache: 'no-store' });
+  },
+
   /** Change the signed-in account's display name and/or avatar. */
   updateProfile(
     id: string,
@@ -153,6 +161,52 @@ export const api = {
     return request(`/api/profiles/${encodeURIComponent(id)}`, {
       method: 'PATCH',
       body: JSON.stringify(body)
+    });
+  },
+
+  /** Link a Chess.com or Lichess account and read its rating and avatar. */
+  linkProfile(
+    id: string,
+    platform: ChessPlatform,
+    username: string
+  ): Promise<{ profile: PublicProfile }> {
+    return request(`/api/profiles/${encodeURIComponent(id)}/links`, {
+      method: 'POST',
+      body: JSON.stringify({ platform, username })
+    });
+  },
+
+  /** Remove a linked platform account from the profile. */
+  unlinkProfile(id: string, platform: ChessPlatform): Promise<{ profile: PublicProfile }> {
+    return request(
+      `/api/profiles/${encodeURIComponent(id)}/links/${encodeURIComponent(platform)}`,
+      { method: 'DELETE' }
+    );
+  },
+
+  /** Finished games on a linked platform account, for the import menu. */
+  listPlatformGames(
+    id: string,
+    platform: ChessPlatform,
+    count: number
+  ): Promise<PlatformGameListResponse> {
+    const query = new URLSearchParams({ platform, count: String(count) });
+    return request(`/api/profiles/${encodeURIComponent(id)}/platform-games?${query}`);
+  },
+
+  /**
+   * Import recent finished games from a linked platform account, or only the
+   * chosen platform game ids.
+   */
+  importGames(
+    id: string,
+    platform: ChessPlatform,
+    count?: number,
+    games?: readonly string[]
+  ): Promise<ImportGamesResponse> {
+    return request(`/api/profiles/${encodeURIComponent(id)}/import`, {
+      method: 'POST',
+      body: JSON.stringify({ platform, count, games })
     });
   },
 

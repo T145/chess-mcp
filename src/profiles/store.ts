@@ -3,6 +3,8 @@ import { UserError } from '../errors.js';
 import { generateGameId } from '../ids.js';
 import {
   PROFILE_IMAGE_MAX_LENGTH,
+  type ChessPlatform,
+  type ProfileLink,
   type PublicProfile,
   type UpdateProfileRequest
 } from '../shared/protocol.js';
@@ -73,14 +75,36 @@ function cleanImageUrl(value: string | null): string | null {
   throw new UserError('Profile image must be an http(s) URL or an uploaded image.');
 }
 
-function copyProfile(profile: Readonly<PublicProfile>): PublicProfile {
+function copyLink(link: Readonly<ProfileLink>): ProfileLink {
+  return {
+    platform: link.platform,
+    username: link.username,
+    rating: link.rating,
+    ratingType: link.ratingType,
+    avatarUrl: link.avatarUrl,
+    linkedAt: link.linkedAt,
+    updatedAt: link.updatedAt
+  };
+}
+
+/**
+ * The public shape of an account. A linked platform's avatar is a fallback for
+ * an account that has not picked a picture of its own.
+ */
+function copyProfile(
+  profile: Readonly<PublicProfile>,
+  links: readonly ProfileLink[] = []
+): PublicProfile {
+  const platformAvatar =
+    links.find((link) => link.avatarUrl !== null && link.avatarUrl !== '')?.avatarUrl ?? null;
   return {
     id: profile.id,
     username: profile.username,
     name: profile.name,
-    imageUrl: profile.imageUrl ?? null,
+    imageUrl: profile.imageUrl ?? platformAvatar,
     createdAt: profile.createdAt,
-    updatedAt: profile.updatedAt
+    updatedAt: profile.updatedAt,
+    links: links.map((link) => copyLink(link))
   };
 }
 
@@ -93,6 +117,7 @@ export class ProfileStore {
   private readonly profiles = new Map<string, StoredProfile>();
   private readonly sessions = new Map<string, SessionRecord>();
   private readonly preferences = new Map<string, StoredPreferenceValues>();
+  private readonly linked = new Map<string, ProfileLink[]>();
   readonly storage: ProfileStorage | null;
 
   constructor(options: Readonly<ProfileStoreOptions> = {}) {
@@ -101,7 +126,8 @@ export class ProfileStore {
   }
 
   get(id: string): PublicProfile {
-    return copyProfile(this.entry(id).profile);
+    const snapshot = this.entry(id);
+    return this.profileView(snapshot);
   }
 
   /** Close the SQLite connection. */
@@ -147,7 +173,7 @@ export class ProfileStore {
       throw new AuthError('Invalid username or password.');
     }
     return {
-      profile: copyProfile(snapshot.profile),
+      profile: this.profileView(snapshot),
       sessionToken: this.issueSession(snapshot.profile.id)
     };
   }
@@ -173,7 +199,7 @@ export class ProfileStore {
     }
 
     const snapshot = this.profiles.get(record.profileId);
-    return snapshot ? copyProfile(snapshot.profile) : null;
+    return snapshot ? this.profileView(snapshot) : null;
   }
 
   /** Change the account's display name and/or avatar. */
@@ -188,14 +214,14 @@ export class ProfileStore {
     // A save that changes nothing should not rewrite the row or bump
     // `updatedAt`, which also decides which account is evicted at the cap.
     if (name === snapshot.profile.name && imageUrl === (snapshot.profile.imageUrl ?? null)) {
-      return copyProfile(snapshot.profile);
+      return this.profileView(snapshot);
     }
 
     const profile: PublicProfile = { ...snapshot.profile, name, imageUrl, updatedAt: Date.now() };
     const next: StoredProfile = { ...snapshot, profile };
     this.profiles.set(profile.id, next);
     this.persist(next);
-    return copyProfile(profile);
+    return this.profileView(next);
   }
 
   rename(id: string, name: string): PublicProfile {
@@ -224,6 +250,66 @@ export class ProfileStore {
   setBoardTheme(id: string, boardThemeId: string | null): string | null {
     this.savePreference(this.entry(id).profile.id, { boardThemeId });
     return boardThemeId;
+  }
+
+  /** Linked Chess.com / Lichess accounts, oldest link first. */
+  links(id: string): ProfileLink[] {
+    return this.linksFor(this.entry(id).profile.id).map((link) => copyLink(link));
+  }
+
+  /**
+   * Save a platform lookup. Re-linking the same platform refreshes the rating
+   * and avatar but keeps the original linkedAt.
+   */
+  setLink(id: string, link: Readonly<ProfileLink>): PublicProfile {
+    const snapshot = this.entry(id);
+    const profileId = snapshot.profile.id;
+    const existing = this.linked.get(profileId) ?? [];
+    const next: ProfileLink = {
+      platform: link.platform,
+      username: link.username,
+      rating: link.rating,
+      ratingType: link.ratingType,
+      avatarUrl: link.avatarUrl,
+      linkedAt:
+        existing.find((entry) => entry.platform === link.platform)?.linkedAt ?? Date.now(),
+      updatedAt: Date.now()
+    };
+    const links = [...existing.filter((entry) => entry.platform !== link.platform), next].toSorted(
+      (a, b) => a.linkedAt - b.linkedAt
+    );
+
+    // Linking is account activity, so the profile cannot be evicted for being
+    // idle immediately after a successful lookup.
+    const profile: PublicProfile = { ...snapshot.profile, updatedAt: Date.now() };
+    const updated: StoredProfile = { ...snapshot, profile };
+    this.profiles.set(profileId, updated);
+    this.linked.set(profileId, links);
+    this.persist(updated);
+    this.storage?.saveLink({ profileId, ...next });
+    return this.profileView(updated);
+  }
+
+  /** Remove a platform link, and its fallback avatar, from an account. */
+  removeLink(id: string, platform: ChessPlatform): PublicProfile {
+    const snapshot = this.entry(id);
+    const profileId = snapshot.profile.id;
+    const existing = this.linked.get(profileId) ?? [];
+    const links = existing.filter((entry) => entry.platform !== platform);
+    if (links.length === existing.length) return this.profileView(snapshot);
+
+    if (links.length === 0) this.linked.delete(profileId);
+    else this.linked.set(profileId, links);
+    this.storage?.removeLink(profileId, platform);
+    return this.profileView(snapshot);
+  }
+
+  private linksFor(profileId: string): ProfileLink[] {
+    return this.linked.get(profileId) ?? [];
+  }
+
+  private profileView(snapshot: Readonly<StoredProfile>): PublicProfile {
+    return copyProfile(snapshot.profile, this.linksFor(snapshot.profile.id));
   }
 
   /** The backdrop saved for an account, or null when it has none. */
@@ -338,6 +424,21 @@ export class ProfileStore {
       this.preferences.set(saved.profileId, values);
     }
 
+    for (const saved of this.storage.loadLinks()) {
+      if (!this.profiles.has(saved.profileId)) continue;
+      const links = this.linked.get(saved.profileId) ?? [];
+      links.push({
+        platform: saved.platform,
+        username: saved.username,
+        rating: saved.rating,
+        ratingType: saved.ratingType,
+        avatarUrl: saved.avatarUrl,
+        linkedAt: saved.linkedAt,
+        updatedAt: saved.updatedAt
+      });
+      this.linked.set(saved.profileId, links.toSorted((a, b) => a.linkedAt - b.linkedAt));
+    }
+
     this.evictIfNeeded();
   }
 
@@ -352,6 +453,7 @@ export class ProfileStore {
     const id = victim.profile.id;
     this.profiles.delete(id);
     this.preferences.delete(id);
+    this.linked.delete(id);
     this.storage?.remove(id);
     for (const [key, record] of this.sessions) {
       if (record.profileId === id) this.sessions.delete(key);
@@ -374,6 +476,9 @@ export type ProfileRoutes = Pick<
   | 'setBoardTheme'
   | 'background'
   | 'setBackground'
+  | 'links'
+  | 'setLink'
+  | 'removeLink'
   | 'profileForToken'
 >;
 

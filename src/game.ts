@@ -487,6 +487,24 @@ export class Game implements GameView {
     };
   }
 
+  /**
+   * End a game with the result recorded in its source (an imported PGN). When
+   * the final position already ended the game (checkmate, stalemate, …), that
+   * status stands; otherwise a decisive result is recorded as a resignation and
+   * a draw as an agreed draw.
+   */
+  applyResult(result: '1-0' | '0-1' | '1/2-1/2'): void {
+    if (!this.isPlaying) return;
+
+    const winner = result === '1-0' ? 'white' : result === '0-1' ? 'black' : null;
+    this.status = winner
+      ? { phase: 'resigned', winner, reason: 'imported result' }
+      : { phase: 'draw', winner: null, reason: 'agreed draw' };
+    this.drawOffer = null;
+    this.stopClock();
+    this.syncPgnHeaders();
+  }
+
   resign(color: Color): void {
     if (!this.isPlaying) {
       throw new UserError(`The game is already over (${this.status.reason}).`);

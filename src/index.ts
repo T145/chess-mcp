@@ -57,7 +57,7 @@ function usage(): string {
     '  --no-bot-download    Never download bot engines or networks automatically',
     '  --no-bots        Do not seat bots or answer their moves',
     '  --stdio          Also serve the game MCP tools on stdin/stdout (logs move to stderr)',
-    '  --open           Open the lobby in your browser on start (default with --stdio)',
+    '  --open           Open the Games page in your browser on start (default with --stdio)',
     '  --no-open        Never open a browser',
     '  --dev            Serve the React app with Vite middleware (no build needed)',
     '  -h, --help       Show this help',

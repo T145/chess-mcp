@@ -17,6 +17,7 @@ import { mergeCourse, mergeEngine, mergeGame, mergeReview, removeGame, useLive }
 import { loadOpeningsBook, useOpeningBook } from '../lib/openings';
 import { drawSeatFor, fenAtPly, opposite, seatIdentity, statusHint } from '../lib/gameView';
 import { getPlayerName, saveIdentity, type PlayerIdentity } from '../lib/player';
+import { useSeatProfiles } from '../lib/seatProfiles';
 import { useAsyncAction } from '../lib/useAsyncAction';
 import { useBoardOrientation } from '../lib/useBoardOrientation';
 import { useCopyToClipboard } from '../lib/useCopyToClipboard';
@@ -81,7 +82,7 @@ export function GameView({
         title="Game not found"
         description="The game may have been deleted, or the server was restarted (games are in memory)."
         to="/"
-        action="Back to lobby"
+        action="Back to games"
       />
     );
   }
@@ -96,6 +97,7 @@ function GameSession({
 }: Readonly<{ game: PublicGame; gameId: string; account: StoredAccount | null }>) {
   const { reviews, engine } = useLive();
   const openingBook = useOpeningBook();
+  const seatProfiles = useSeatProfiles(game);
   const reviewState = reviews[gameId] ?? null;
   const review = reviewState?.review ?? null;
   const [selectedPly, setSelectedPly] = useState<number | null>(null);
@@ -154,6 +156,14 @@ function GameSession({
   const turnColor = activeColor(game);
   const topColor: Color = orientation === 'white' ? 'black' : 'white';
   const bottomColor: Color = opposite(topColor);
+  /** The account card data for a seat, falling back to the signed-in cache. */
+  const profileFor = (color: Color) => {
+    const id = game.seats[color].profileId;
+    if (!id) return null;
+    const loaded = seatProfiles[id];
+    if (loaded) return loaded;
+    return account?.id === id ? account : null;
+  };
   const displayFen = useMemo(
     () => (isReviewing ? fenAtPly(game, selectedPly) : game.fen),
     [game, isReviewing, selectedPly]
@@ -480,6 +490,7 @@ function GameSession({
                 <PlayerCard
                   color={topColor}
                   game={game}
+                  profile={profileFor(topColor)}
                   captured={material[topColor].captured}
                   advantage={topColor === 'white' ? material.advantage : -material.advantage}
                   clockMs={displayClockMs(topColor)}
@@ -516,6 +527,7 @@ function GameSession({
                 <PlayerCard
                   color={bottomColor}
                   game={game}
+                  profile={profileFor(bottomColor)}
                   captured={material[bottomColor].captured}
                   advantage={bottomColor === 'white' ? material.advantage : -material.advantage}
                   clockMs={displayClockMs(bottomColor)}
@@ -658,7 +670,7 @@ function GameSession({
 
                 {game.status.phase !== 'playing' && (
                   <p className="rounded-lg border border-line bg-panel-2 px-3 py-2">
-                    This game is finished. Start a new one from the lobby to play again.
+                    This game is finished. Start a new one from the Games page to play again.
                   </p>
                 )}
 

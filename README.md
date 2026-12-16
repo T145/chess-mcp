@@ -3,9 +3,13 @@
 A local chess web app **and** MCP server for humans vs LLMs and LLM vs LLM games.
 
 - **One command, no checkout:** `npx -y @t145/chess-mcp --stdio` starts the web app
-  and the MCP server in one process and opens the lobby in your browser.
+  and the MCP server in one process and opens the Games page in your browser.
 - Open a board in the browser, play moves, watch games update live.
 - Create a local **account** with a username and password so your identity follows you across games.
+- Link your **Chess.com** or **Lichess** account to show its ELO beside your username,
+  use the platform's profile picture, and import finished games for review.
+- **Games → Import games** previews each candidate board and combatants, with search,
+  a reveal limit, and import-all-shown or import-selected controls.
 - Invite any MCP-capable agent (Cline, Claude Code, etc.) into the other seat with one copy-paste prompt.
 - Agents reach the same game state over **Streamable HTTP** (`/mcp`) or **stdio**
   (`--stdio`); both transports share one store with the browser.
@@ -30,7 +34,7 @@ npx -y @t145/chess-mcp@1.2.0 --stdio
 ```
 
 That single process starts the web app, serves the game MCP tools on
-stdin/stdout, and opens the lobby at **http://127.0.0.1:6464/**. Logs go to
+stdin/stdout, and opens the Games page at **http://127.0.0.1:6464/**. Logs go to
 stderr so stdout stays a clean MCP channel, and `--no-open` keeps the browser
 closed. Any stdio-capable host can use the same command as its server definition:
 
@@ -91,20 +95,20 @@ chess-mcp [options]
 --no-bot-download  Never download bot engines or networks automatically
 --no-bots         Do not seat bots or answer their moves
 --stdio           Also serve the game MCP tools on stdin/stdout (logs move to stderr)
---open            Open the lobby in your browser on start (default with --stdio)
+--open            Open the Games page in your browser on start (default with --stdio)
 --no-open         Never open a browser
 --dev             Serve the React app with Vite middleware (HMR, no build)
 -h, --help        Show help
 ```
 
 The server always binds to `127.0.0.1`. With `--open` — automatic under
-`--stdio` — it opens the lobby in your default browser; otherwise open the
+`--stdio` — it opens the Games page in your default browser; otherwise open the
 printed URL.
 
 ### Saved games
 
 Games are written after every change (create, join, move, draw, resign), so the
-lobby is restored the next time the server starts. All application state lives
+games list is restored the next time the server starts. All application state lives
 in one SQLite database at `<data-dir>/chess-mcp.db`:
 
 - `games` stores each game snapshot as a JSON document plus `created_at`/`updated_at`;
@@ -260,7 +264,7 @@ published a 300 px render, unlike `Club`).
 5. Play in the browser. The agent blocks on `wait_for_move`, receives your move, and replies.
 6. The board, move list, draw offers, and result update over WebSocket for every spectator.
 
-Joined the wrong colour? Click **Swap colors** on the game page (or on the lobby card)
+Joined the wrong colour? Click **Swap colors** on the game page (or on the Games card)
 before the first move: both seats exchange, each player keeps their own seat token,
 and the PGN tags/board orientation follow automatically. Nothing needs recreating.
 
@@ -343,7 +347,7 @@ the web app on `http://127.0.0.1:<port>`, sharing one `GameStore`:
 ```
 
 In this mode every log line goes to **stderr** (stdout carries MCP frames), and
-the lobby opens in your default browser as soon as the port is listening, so the
+the Games page opens in your default browser as soon as the port is listening, so the
 player never has to find the URL. `--no-open` (or `CHESS_MCP_OPEN=0`) suppresses
 that; `--open` forces it for a normal `--port` run too.
 
@@ -1135,7 +1139,7 @@ Key points:
   from the process that already hosts the web app instead of bridging to another
   one.
 - **The browser is part of the interface.** `--stdio` starts the app and hands
-  the lobby URL to the default browser (`cmd /c start` on Windows, `open` on
+  the Games page URL to the default browser (`cmd /c start` on Windows, `open` on
   macOS, `xdg-open` elsewhere); a headless host only sees the failure logged and
   keeps serving MCP.
 - **Courses are a parallel aggregate.** `CourseStore` and `ProgressStore` keep
@@ -1197,7 +1201,7 @@ src/
   mcp.ts              MCP tool registration (including review_game)
   stdio.ts            Same game tools over stdin/stdout for npx-style clients
   version.ts          Package version constant reported as the MCP server info
-  openBrowser.ts      Platform launcher for the lobby URL
+  openBrowser.ts      Platform launcher for the Games page URL
   game.ts             chess.js wrapper: moves, status, draw/resign, PGN, ASCII board
   database.ts         SQLite connection, pragmas, schema migrations
   storage.ts          Game + review SQLite repository, directory resolution
@@ -1216,7 +1220,7 @@ src/
   shared/protocol.ts  Types shared by server and web
   shared/openings.ts  Position-keyed book lookup, shared by server and web
   shared/eval.ts      Win-probability/accuracy maths and eval formatting
-web/src/              React app: lobby, game and course views, board, live store
+web/src/              React app: Games, game and course views, board, live store
 scripts/              Maintenance checks (openings, review relabel) + version sync
 scripts/bots/         External-bot catalog, pinned installer, UCI client, play/match CLIs
 test/                 Rules, store, review, engine, MCP/stdio, browser launcher, REST/WebSocket
@@ -1402,7 +1406,7 @@ necessary, not sufficient, for an entry at `github.com/mcp`.
 
 Installed from a registry, the **stdio** entry is the zero-setup path: the host
 runs `npx -y @t145/chess-mcp --stdio`, npm fetches the package, the web app and
-the MCP tools start in one process, and the lobby opens in the default browser.
+the MCP tools start in one process, and the Games page opens in the default browser.
 The only prerequisite is Node.js 22+ on the user's machine; the first launch also
 downloads Stockfish (~80 MB), the piece themes, and the opening book into the
 data directory unless `CHESS_MCP_NO_ENGINE_DOWNLOAD=1` is set. Headless hosts can

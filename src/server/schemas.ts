@@ -8,12 +8,16 @@ import type {
   QuizAnswerRequest,
   StepAttemptRequest
 } from '../shared/course.js';
+import { CHESS_PLATFORMS } from '../shared/platforms.js';
 import {
   PROFILE_IMAGE_MAX_LENGTH,
   type CreateGameRequest,
   type DrawRequest,
+  type ImportGamesRequest,
   type JoinSeatRequest,
+  type LinkProfileRequest,
   type MoveRequest,
+  type PlatformGamesQuery,
   type ResignRequest,
   type SigninRequest,
   type SignupRequest,
@@ -29,6 +33,8 @@ const botSeatSchema = z.object({
   seed: z.number().int().min(0).max(2 ** 31 - 1).optional(),
   seat: z.enum(['white', 'black']).optional()
 });
+
+const platformSchema = z.enum(CHESS_PLATFORMS);
 
 export const createGameSchema = z.object({
   name: z.string().min(1).max(40),
@@ -50,6 +56,22 @@ export const updateProfileSchema = z.object({
   name: z.string().min(1).max(40).optional(),
   imageUrl: z.string().max(PROFILE_IMAGE_MAX_LENGTH).nullable().optional()
 }) satisfies z.ZodType<UpdateProfileRequest>;
+
+export const linkProfileSchema = z.object({
+  platform: platformSchema,
+  username: z.string().min(1).max(50)
+}) satisfies z.ZodType<LinkProfileRequest>;
+
+export const platformGamesSchema = z.object({
+  platform: platformSchema,
+  count: z.coerce.number().int().min(1).max(50).optional()
+}) satisfies z.ZodType<PlatformGamesQuery>;
+
+export const importGamesSchema = z.object({
+  platform: platformSchema,
+  count: z.number().int().min(1).max(50).optional(),
+  games: z.array(z.string().min(1).max(100)).min(1).max(50).optional()
+}) satisfies z.ZodType<ImportGamesRequest>;
 
 export const signupSchema = z.object({
   username: z.string().min(3).max(24),

@@ -1,8 +1,14 @@
 import { useState, type SubmitEvent } from 'react';
 
+import type { ChessPlatform } from '../../../src/shared/protocol';
 import { api } from '../lib/api';
 import { clearAccount, saveAccount, type StoredAccount } from '../lib/account';
 import { errorMessage } from '../lib/errors';
+import {
+  PLATFORMS,
+  platformLabel,
+  platformProfileUrl
+} from '../lib/platforms';
 import { Dialog } from './Dialog';
 import { ProfileAvatar } from './ProfileAvatar';
 
@@ -40,6 +46,11 @@ export function AccountDialog({ open, onClose, account, onChange }: AccountDialo
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [linkNames, setLinkNames] = useState<Record<ChessPlatform, string>>({
+    chesscom: '',
+    lichess: ''
+  });
+  const [importCount, setImportCount] = useState(10);
 
   const submitAuth = async (event: SubmitEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
@@ -82,6 +93,77 @@ export function AccountDialog({ open, onClose, account, onChange }: AccountDialo
       setImageUrl(next.imageUrl ?? '');
       onChange(next);
       setNotice('Profile saved.');
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  /** Link a platform account and read its rating and avatar. */
+  const linkAccount = async (platform: ChessPlatform): Promise<void> => {
+    if (!account) return;
+    const linkUsername = linkNames[platform].trim();
+    if (linkUsername.length === 0) {
+      setError(`Enter your ${platformLabel(platform)} username.`);
+      return;
+    }
+
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const { profile } = await api.linkProfile(account.id, platform, linkUsername);
+      const next = saveAccount(profile);
+      setImageUrl(next.imageUrl ?? '');
+      onChange(next);
+      setLinkNames((current) => ({ ...current, [platform]: '' }));
+      setNotice(`${platformLabel(platform)} linked.`);
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const unlinkAccount = async (platform: ChessPlatform): Promise<void> => {
+    if (!account) return;
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const { profile } = await api.unlinkProfile(account.id, platform);
+      const next = saveAccount(profile);
+      setImageUrl(next.imageUrl ?? '');
+      onChange(next);
+      setNotice(`${platformLabel(platform)} unlinked.`);
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  /** Pull finished games from a linked account into the local store. */
+  const importPlatformGames = async (platform: ChessPlatform): Promise<void> => {
+    if (!account) return;
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const result = await api.importGames(account.id, platform, importCount);
+      const label = platformLabel(platform);
+      if (result.imported > 0) {
+        const skipped =
+          result.skipped > 0 ? ` ${result.skipped} were already saved or unsupported.` : '';
+        setNotice(`Imported ${result.imported} ${label} games.${skipped} Close this dialog to review them.`);
+      } else {
+        setNotice(
+          result.skipped > 0
+            ? `No new ${label} games: ${result.skipped} were already saved or unsupported.`
+            : `No finished ${label} games were available to import.`
+        );
+      }
     } catch (cause) {
       setError(errorMessage(cause));
     } finally {
@@ -202,6 +284,110 @@ export function AccountDialog({ open, onClose, account, onChange }: AccountDialo
                 PNG, JPEG, WebP, or GIF up to 256 KB. Uploads are stored with your local
                 account.
               </p>
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-line bg-panel-2 p-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold uppercase tracking-wider text-muted">
+                Linked accounts
+              </span>
+              <label className="flex items-center gap-1.5 text-[11px] text-muted">
+                Import
+                <select
+                  className="input px-1.5 py-0.5 text-[11px]"
+                  value={importCount}
+                  aria-label="Games to import"
+                  onChange={(event) => { setImportCount(Number(event.target.value)); }}
+                >
+                  {[5, 10, 20].map((count) => (
+                    <option key={count} value={count}>
+                      {count} games
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <p className="mt-1 text-[11px] leading-4 text-muted">
+              Link Chess.com or Lichess to show its rating beside your username, use its
+              picture when you have none, and import finished games for review.
+            </p>
+
+            <div className="mt-2 space-y-2">
+              {PLATFORMS.map(({ id, label }) => {
+                const link = account.links.find((entry) => entry.platform === id);
+                return (
+                  <div key={id} className="rounded-lg border border-line/70 bg-panel/40 p-2">
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-semibold text-ink">{label}</span>
+                      {link && link.rating !== null ? (
+                        <span className="rounded bg-accent/15 px-1.5 py-0.5 text-[11px] font-semibold text-accent">
+                          {link.rating} {link.ratingType ?? 'rating'}
+                        </span>
+                      ) : link ? (
+                        <span className="text-[11px] text-muted">Unrated</span>
+                      ) : null}
+                    </div>
+
+                    {link ? (
+                      <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                        {link.avatarUrl ? (
+                          <ProfileAvatar
+                            name={link.username}
+                            imageUrl={link.avatarUrl}
+                            className="h-6 w-6 text-[10px]"
+                          />
+                        ) : null}
+                        <a
+                          className="min-w-0 truncate text-xs font-medium text-ink underline-offset-2 hover:underline"
+                          href={platformProfileUrl(id, link.username)}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          @{link.username}
+                        </a>
+                        <button
+                          type="button"
+                          className="btn btn-secondary px-2.5 py-1.5 text-xs"
+                          onClick={() => void importPlatformGames(id)}
+                          disabled={busy}
+                        >
+                          Import games
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-ghost px-2.5 py-1.5 text-xs"
+                          onClick={() => void unlinkAccount(id)}
+                          disabled={busy}
+                        >
+                          Unlink
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="mt-1.5 flex items-center gap-2">
+                        <input
+                          className="input min-w-0 flex-1"
+                          value={linkNames[id]}
+                          onChange={(event) => {
+                            setLinkNames((current) => ({ ...current, [id]: event.target.value }));
+                          }}
+                          maxLength={50}
+                          placeholder={`${label} username`}
+                          aria-label={`${label} username`}
+                        />
+                        <button
+                          type="button"
+                          className="btn btn-secondary px-2.5 py-1.5 text-xs"
+                          onClick={() => void linkAccount(id)}
+                          disabled={busy}
+                        >
+                          Link
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </div>
 

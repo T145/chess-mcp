@@ -2,6 +2,7 @@ import type { PositionEngine } from '../courses/analysis.js';
 import type { ProgressRoutes } from '../courses/progress.js';
 import type { CourseRoutes } from '../courses/store.js';
 import type { BoardRoutes } from '../boards/service.js';
+import type { PlatformRoutes } from '../profiles/platforms.js';
 import type { ProfileRoutes } from '../profiles/store.js';
 import type { ReviewRoutes } from '../review/service.js';
 import type { OpeningLine } from '../shared/openings.js';
@@ -74,6 +75,8 @@ export interface AppOptions {
   readonly courses?: CourseRoutes | null;
   readonly courseProgress?: ProgressRoutes | null;
   readonly profiles?: ProfileRoutes | null;
+  /** Chess.com / Lichess linking; defaults to the public platforms service. */
+  readonly platforms?: PlatformRoutes | null;
   /** Engine used by the course endpoint's read-only analyze_position tool. */
   readonly engine?: PositionEngine | null;
   /** Answers whether a bot preset's engine is installed on this machine. */
@@ -89,6 +92,8 @@ export interface ServerContext {
   readonly store: Readonly<GameStore>;
   /** Accounts are always enabled. */
   readonly profiles: ProfileRoutes;
+  /** External account linking and game import. */
+  readonly platforms: PlatformRoutes;
   readonly review: ReviewRoutes | null;
   readonly pieceThemes: PieceThemeRoutes | null;
   readonly boards: BoardRoutes | null;

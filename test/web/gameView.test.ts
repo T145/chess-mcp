@@ -35,7 +35,7 @@ afterEach(() => {
 
 /** A stored account, as the browser keeps it after signing in. */
 function storedAccount(id: string): StoredAccount {
-  return { id, username: 'alice', name: 'Alice', imageUrl: null };
+  return { id, username: 'alice', name: 'Alice', imageUrl: null, links: [] };
 }
 
 describe('board positions by ply', { tags: ['unit'] }, () => {

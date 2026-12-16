@@ -4,7 +4,7 @@ import { Classroom } from './components/Classroom';
 import { CourseView } from './components/CourseView';
 import { GameView } from './components/GameView';
 import { MenuIcon } from './components/Icons';
-import { Lobby } from './components/Lobby';
+import { Games } from './components/Games';
 import { NewCourseDialog } from './components/NewCourseDialog';
 import { NewGameDialog } from './components/NewGameDialog';
 import { AccountDialog } from './components/AccountDialog';
@@ -174,7 +174,11 @@ export function App() {
           ) : puzzlesPage ? (
             <PuzzlesPage account={account} />
           ) : (
-            <Lobby onNewGame={() =>{  setNewGameOpen(true); }} />
+            <Games
+              account={account}
+              onNewGame={() =>{  setNewGameOpen(true); }}
+              onOpenAccount={() =>{  setAccountOpen(true); }}
+            />
           )}
         </main>
 

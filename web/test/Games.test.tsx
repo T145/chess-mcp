@@ -8,7 +8,7 @@ import type {
   SwapSeatsResponse
 } from '../../src/shared/protocol';
 import { publicGame, seat } from '../../test/web/fixtures.js';
-import { Lobby } from '../src/components/Lobby';
+import { Games } from '../src/components/Games';
 import { getIdentity, saveIdentity } from '../src/lib/player';
 
 /** The body the lobby sends when it takes an open seat. */
@@ -54,10 +54,10 @@ beforeEach(() => {
   window.history.replaceState(null, '', '/');
 });
 
-describe('the lobby', { tags: ['component'] }, () => {
+describe('the games page', { tags: ['component'] }, () => {
   it('invites a first game when none exist', () => {
     const onNewGame = vi.fn<() => void>();
-    render(<Lobby onNewGame={onNewGame} />);
+    render(<Games onNewGame={onNewGame} />);
 
     expect(screen.getByRole('heading', { name: 'No games yet' })).toBeTruthy();
 
@@ -70,7 +70,7 @@ describe('the lobby', { tags: ['component'] }, () => {
       older: publicGame({ id: 'older', updatedAt: 1_000 }),
       newer: publicGame({ id: 'newer', updatedAt: 2_000 })
     };
-    render(<Lobby onNewGame={() => {}} />);
+    render(<Games onNewGame={() => {}} />);
 
     const cards = screen.getAllByRole('article');
     expect(cards[0]?.textContent).toContain('newer');
@@ -89,7 +89,7 @@ describe('the lobby', { tags: ['component'] }, () => {
       seat: 'white',
       token: 'seat-token'
     });
-    render(<Lobby onNewGame={() => {}} />);
+    render(<Games onNewGame={() => {}} />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Join white' }));
 
@@ -104,7 +104,7 @@ describe('the lobby', { tags: ['component'] }, () => {
   it('keeps the visitor in the lobby when the join fails', async () => {
     mocks.state.games = { 'game-1': publicGame({ id: 'game-1', seats: { white: seat('open', '') } }) };
     mocks.joinGame.mockRejectedValue(new Error('That seat is taken'));
-    render(<Lobby onNewGame={() => {}} />);
+    render(<Games onNewGame={() => {}} />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Join white' }));
 
@@ -119,7 +119,7 @@ describe('the lobby', { tags: ['component'] }, () => {
       'game-1': publicGame({ id: 'game-1', seats: { white: seat('human', 'Alice') } })
     };
     mocks.swapSeats.mockResolvedValue({ game: publicGame({ id: 'game-1' }), seat: 'black' });
-    render(<Lobby onNewGame={() => {}} />);
+    render(<Games onNewGame={() => {}} />);
 
     fireEvent.click(screen.getByRole('button', { name: /Swap colors/u }));
 
@@ -137,7 +137,7 @@ describe('the lobby', { tags: ['component'] }, () => {
         moves: [{ san: 'e4', from: 'e2', to: 'e4', color: 'white' }]
       })
     };
-    render(<Lobby onNewGame={() => {}} />);
+    render(<Games onNewGame={() => {}} />);
 
     expect(screen.queryByRole('button', { name: /Swap colors/u })).toBeNull();
   });
@@ -149,7 +149,7 @@ describe('the lobby', { tags: ['component'] }, () => {
         status: { phase: 'checkmate', winner: 'white', reason: '' }
       })
     };
-    render(<Lobby onNewGame={() => {}} />);
+    render(<Games onNewGame={() => {}} />);
 
     expect(screen.getByRole('link', { name: /Review/u }).getAttribute('href')).toBe(
       '/game/game-1'

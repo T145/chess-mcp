@@ -1,5 +1,6 @@
 import { openDatabase, type SqliteDatabase } from '../database.js';
-import type { PublicProfile } from '../shared/protocol.js';
+import { isChessPlatform } from '../shared/platforms.js';
+import type { ChessPlatform, ProfileLink, PublicProfile } from '../shared/protocol.js';
 import type { PasswordHash } from './password.js';
 
 /** Account data including the credential hash; never sent to clients. */
@@ -14,6 +15,11 @@ export interface StoredSession {
   readonly profileId: string;
   readonly createdAt: number;
   readonly expiresAt: number;
+}
+
+/** A linked platform account, keyed to the profile that owns it. */
+export interface StoredProfileLink extends ProfileLink {
+  readonly profileId: string;
 }
 
 /** One account's saved display preferences. */
@@ -43,6 +49,17 @@ interface SessionRow {
   profile_id: string;
   created_at: number;
   expires_at: number;
+}
+
+interface ProfileLinkRow {
+  profile_id: string;
+  platform: string;
+  username: string;
+  rating: number | null;
+  rating_type: string | null;
+  avatar_url: string | null;
+  linked_at: number;
+  updated_at: number;
 }
 
 interface PreferenceRow {
@@ -161,6 +178,67 @@ export class ProfileStorage {
 
   deleteProfileSessions(profileId: string): void {
     this.db.prepare<[string]>('DELETE FROM sessions WHERE profile_id = ?').run(profileId);
+  }
+
+  loadLinks(): StoredProfileLink[] {
+    const rows = this.db
+      .prepare<[], ProfileLinkRow>(
+        `SELECT profile_id, platform, username, rating, rating_type, avatar_url,
+                linked_at, updated_at
+         FROM profile_links
+         ORDER BY linked_at ASC`
+      )
+      .all();
+    const links: StoredProfileLink[] = [];
+    for (const row of rows) {
+      if (!isChessPlatform(row.platform)) continue;
+      links.push({
+        profileId: row.profile_id,
+        platform: row.platform,
+        username: row.username,
+        rating: row.rating,
+        ratingType: row.rating_type,
+        avatarUrl: row.avatar_url,
+        linkedAt: row.linked_at,
+        updatedAt: row.updated_at
+      });
+    }
+    return links;
+  }
+
+  /** Insert or replace one platform link, keeping the original linked_at. */
+  saveLink(link: Readonly<StoredProfileLink>): void {
+    this.db
+      .prepare<
+        [string, string, string, number | null, string | null, string | null, number, number]
+      >(
+        `INSERT INTO profile_links (
+           profile_id, platform, username, rating, rating_type, avatar_url,
+           linked_at, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(profile_id, platform) DO UPDATE SET
+           username = excluded.username,
+           rating = excluded.rating,
+           rating_type = excluded.rating_type,
+           avatar_url = excluded.avatar_url,
+           updated_at = excluded.updated_at`
+      )
+      .run(
+        link.profileId,
+        link.platform,
+        link.username,
+        link.rating,
+        link.ratingType,
+        link.avatarUrl,
+        link.linkedAt,
+        link.updatedAt
+      );
+  }
+
+  removeLink(profileId: string, platform: ChessPlatform): void {
+    this.db
+      .prepare<[string, string]>('DELETE FROM profile_links WHERE profile_id = ? AND platform = ?')
+      .run(profileId, platform);
   }
 
   loadPreferences(): StoredPreference[] {

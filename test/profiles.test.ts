@@ -150,6 +150,67 @@ describe('ProfileStore accounts', { tags: ['integration'] }, () => {
     }
   });
 
+  it('persists linked platform accounts and falls back to their avatar', () => {
+    const dir = tempDir();
+    const profiles = new ProfileStore({ dataDir: dir });
+    let reloaded: ProfileStore | null = null;
+    const avatar = 'https://images.chesscomfiles.com/uploads/v1/user/15448422.png';
+    try {
+      const alice = profiles.signup({ username: 'alice', password: 'correct horse', name: 'Alice' });
+      expect(alice.profile.links).toEqual([]);
+
+      const linked = profiles.setLink(alice.profile.id, {
+        platform: 'chesscom',
+        username: 'hikaru',
+        rating: 3450,
+        ratingType: 'blitz',
+        avatarUrl: avatar,
+        linkedAt: 1,
+        updatedAt: 1
+      });
+      expect(linked.links).toHaveLength(1);
+      expect(linked.links?.[0]?.username).toBe('hikaru');
+      expect(linked.links?.[0]?.rating).toBe(3450);
+      // No picture of its own: the linked platform's avatar is the fallback.
+      expect(linked.imageUrl).toBe(avatar);
+
+      // A chosen picture wins over the platform avatar.
+      const custom = profiles.update(alice.profile.id, {
+        imageUrl: 'https://example.com/me.png'
+      });
+      expect(custom.imageUrl).toBe('https://example.com/me.png');
+      expect(profiles.get(alice.profile.id).imageUrl).toBe('https://example.com/me.png');
+
+      // A second platform keeps both links, and the links survive a restart.
+      profiles.setLink(alice.profile.id, {
+        platform: 'lichess',
+        username: 'DrNykterstein',
+        rating: 3263,
+        ratingType: 'bullet',
+        avatarUrl: null,
+        linkedAt: 2,
+        updatedAt: 2
+      });
+      reloaded = new ProfileStore({ dataDir: dir });
+      expect(reloaded.links(alice.profile.id).map((link) => link.platform)).toEqual([
+        'chesscom',
+        'lichess'
+      ]);
+      expect(reloaded.get(alice.profile.id).links).toHaveLength(2);
+
+      // Clearing the custom picture falls back to a linked avatar, and unlinking
+      // the platform that supplied it leaves the profile without one.
+      reloaded.update(alice.profile.id, { imageUrl: null });
+      expect(reloaded.get(alice.profile.id).imageUrl).toBe(avatar);
+      reloaded.removeLink(alice.profile.id, 'chesscom');
+      expect(reloaded.get(alice.profile.id).imageUrl).toBeNull();
+    } finally {
+      profiles.dispose();
+      reloaded?.dispose();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('persists the chosen piece theme per account', () => {
     const dir = tempDir();
     const profiles = new ProfileStore({ dataDir: dir });
@@ -193,11 +254,12 @@ describe('ProfileStore accounts', { tags: ['integration'] }, () => {
         .all()
         .map((row) => row.name);
       expect(tables).toContain('account_preferences');
+      expect(tables).toContain('profile_links');
       expect(tables).toContain('accounts');
       expect(tables).toContain('puzzle_ratings');
       expect(tables).toContain('puzzle_attempts');
       expect(tables).toContain('puzzle_progress');
-      expect(db.pragma('user_version', { simple: true })).toBe(7);
+      expect(db.pragma('user_version', { simple: true })).toBe(8);
     } finally {
       db?.close();
       rmSync(dir, { recursive: true, force: true });
@@ -233,7 +295,7 @@ describe('ProfileStore accounts', { tags: ['integration'] }, () => {
         .all()
         .map((column) => column.name);
       expect(columns).toContain('image_url');
-      expect(db.pragma('user_version', { simple: true })).toBe(7);
+      expect(db.pragma('user_version', { simple: true })).toBe(8);
     } finally {
       db?.close();
       rmSync(dir, { recursive: true, force: true });
@@ -286,7 +348,7 @@ describe('ProfileStore accounts', { tags: ['integration'] }, () => {
       // The binary outcome is the best available fraction for the old rows.
       const row = db.prepare<[], { score: number }>('SELECT score FROM puzzle_attempts').get();
       expect(row?.score).toBe(1);
-      expect(db.pragma('user_version', { simple: true })).toBe(7);
+      expect(db.pragma('user_version', { simple: true })).toBe(8);
     } finally {
       db?.close();
 
@@ -419,7 +481,7 @@ describe('ProfileStore accounts', { tags: ['integration'] }, () => {
         .prepare<[], { piece_theme_id: string }>('SELECT piece_theme_id FROM account_preferences')
         .get();
       expect(row?.piece_theme_id).toBe('kiwen-suwi');
-      expect(db.pragma('user_version', { simple: true })).toBe(7);
+      expect(db.pragma('user_version', { simple: true })).toBe(8);
     } finally {
       db?.close();
       rmSync(dir, { recursive: true, force: true });

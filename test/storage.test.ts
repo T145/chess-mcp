@@ -4,7 +4,8 @@ import path from 'node:path';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { GameStorage, parseSnapshot, resolveDataDir } from '../src/storage.js';
+import { GameStorage, resolveDataDir } from '../src/storage.js';
+import { parseSnapshot } from '../src/gameSnapshot.js';
 import { openDatabase, type SqliteDatabase } from '../src/database.js';
 import { GameStore } from '../src/store.js';
 

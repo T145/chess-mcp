@@ -28,7 +28,7 @@ import {
   type BotPreset
 } from '../src/shared/bots.js';
 import { normalizeFen } from '../src/shared/openings.js';
-import { parseSnapshot } from '../src/storage.js';
+import { parseSnapshot } from '../src/gameSnapshot.js';
 import { GameStore } from '../src/store.js';
 
 function preset(id: string): BotPreset {

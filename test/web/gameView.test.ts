@@ -57,6 +57,18 @@ describe('board positions by ply', { tags: ['unit'] }, () => {
     expect(fenAtPly(played, 99)).toBe(played.fen);
   });
 
+  it('trusts the game FEN past the last recorded move', () => {
+    // A move list that stops short of the current position — an imported game, or
+    // one the server trimmed — must not rewind the board to where its list ends.
+    const partial = publicGame({
+      fen: E4_E5_NF3_FEN,
+      moves: [record('e4', 'e2', 'e4', 'white')]
+    });
+
+    expect(fenAtPly(partial, 1)).toBe(E4_E5_NF3_FEN);
+    expect(fenAtPly(partial, 9)).toBe(E4_E5_NF3_FEN);
+  });
+
   it('rewinds from a non-standard starting position', () => {
     const endgameFen = '8/8/8/8/8/8/6k1/4K2R w K - 0 1';
     const game = publicGame({ initialFen: endgameFen, fen: '8/8/8/8/8/8/6k1/5RK1 b - - 1 1' });

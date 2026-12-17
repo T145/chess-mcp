@@ -33,7 +33,9 @@ describe('the clipboard hook', { tags: ['component'] }, () => {
     expect(writeText).toHaveBeenCalledWith('invite text');
     expect(result.current.copiedKey).toBe('invite');
 
-    act(() => { vi.advanceTimersByTime(1_000); });
+    act(() => {
+      vi.advanceTimersByTime(1_000);
+    });
 
     expect(result.current.copiedKey).toBeNull();
   });
@@ -75,7 +77,9 @@ describe('the clipboard hook', { tags: ['component'] }, () => {
     expect(result.current.copiedKey).toBe('b');
 
     // The first copy's timer fires while the second confirmation is showing.
-    act(() => { vi.advanceTimersByTime(900); });
+    act(() => {
+      vi.advanceTimersByTime(900);
+    });
     expect(result.current.copiedKey).toBe('b');
   });
 });

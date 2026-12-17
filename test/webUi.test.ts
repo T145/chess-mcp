@@ -48,15 +48,23 @@ async function startServer(webDist: string): Promise<TestServer | null> {
   });
   if (!serveWebUi(app, webDist)) return null;
 
-  const server = createServer((req, res) => { app(req, res); });
-  await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve); });
+  const server = createServer((req, res) => {
+    app(req, res);
+  });
+  await new Promise<void>((resolve) => {
+    server.listen(0, '127.0.0.1', resolve);
+  });
   const port = (server.address() as AddressInfo).port;
 
   return {
     base: `http://127.0.0.1:${port}`,
     close: async () => {
       server.closeAllConnections();
-      await new Promise<void>((resolve) => { server.close(() => { resolve(); }); });
+      await new Promise<void>((resolve) => {
+        server.close(() => {
+          resolve();
+        });
+      });
     }
   };
 }

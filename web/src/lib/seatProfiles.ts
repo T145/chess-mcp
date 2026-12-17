@@ -59,4 +59,3 @@ export function useSeatProfiles(game: Readonly<PublicGame>): SeatProfiles {
 
   return profiles;
 }
-

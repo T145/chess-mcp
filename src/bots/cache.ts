@@ -84,7 +84,9 @@ export function findOnPath(command: string): string | null {
       : [''];
   const names = withExtensions
     ? extensions.map((extension) =>
-        process.platform === 'win32' ? `${command}${extension.toLowerCase()}` : `${command}${extension}`
+        process.platform === 'win32'
+          ? `${command}${extension.toLowerCase()}`
+          : `${command}${extension}`
       )
     : [command];
 
@@ -119,11 +121,11 @@ function nvidiaDriverAvailable(): boolean {
   const command = findOnPath(process.platform === 'win32' ? 'nvidia-smi.exe' : 'nvidia-smi');
   if (!command) return false;
 
-  const result = spawnSync(
-    command,
-    ['--query-gpu=driver_version', '--format=csv,noheader'],
-    { encoding: 'utf8', timeout: 5_000, windowsHide: true }
-  );
+  const result = spawnSync(command, ['--query-gpu=driver_version', '--format=csv,noheader'], {
+    encoding: 'utf8',
+    timeout: 5_000,
+    windowsHide: true
+  });
   if (result.status !== 0) return false;
 
   const version = (result.stdout ?? '').split(/\r?\n/u)[0]?.trim() ?? '';
@@ -212,10 +214,7 @@ function executableAvailable(variant: Readonly<BotVariant>, root: string): boole
 }
 
 /** True when this exact variant's files and executable are present. */
-export function variantInstalled(
-  variant: Readonly<BotVariant>,
-  dataDir: string
-): boolean {
+export function variantInstalled(variant: Readonly<BotVariant>, dataDir: string): boolean {
   const root = botCacheDir(dataDir);
   const manifest = readManifest(root);
   if (!variant.assets.every((asset) => isAssetInstalled(root, asset, manifest))) return false;
@@ -285,7 +284,9 @@ async function downloadAsset(
       const message = error instanceof Error ? error.message : String(error);
       throw new Error(`Could not download ${asset.file}: ${message}`, { cause: error });
     }
-    await new Promise((resolve) => { setTimeout(resolve, 300 * attempt); });
+    await new Promise((resolve) => {
+      setTimeout(resolve, 300 * attempt);
+    });
     return downloadAsset(asset, target, attempt + 1);
   }
 
@@ -412,14 +413,7 @@ export async function installBots(options: Readonly<InstallOptions>): Promise<vo
     for (const variant of variants) {
       try {
         // oxlint-disable-next-line no-await-in-loop -- variants are attempted in order
-        manifest = await installVariant(
-          preset,
-          variant,
-          root,
-          manifest,
-          seen,
-          options.log
-        );
+        manifest = await installVariant(preset, variant, root, manifest, seen, options.log);
         ready = true;
       } catch (error) {
         const detail = error instanceof Error ? error.message : String(error);
@@ -437,4 +431,3 @@ export async function installBots(options: Readonly<InstallOptions>): Promise<vo
     options.log('  ready');
   }
 }
-

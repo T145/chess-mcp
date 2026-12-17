@@ -10,9 +10,13 @@ export function usePathname(): string {
   const [pathname, setPathname] = useState(() => window.location.pathname);
 
   useEffect(() => {
-    const onPopState = (): void =>{  setPathname(window.location.pathname); };
+    const onPopState = (): void => {
+      setPathname(window.location.pathname);
+    };
     window.addEventListener('popstate', onPopState);
-    return () =>{  window.removeEventListener('popstate', onPopState); };
+    return () => {
+      window.removeEventListener('popstate', onPopState);
+    };
   }, []);
 
   return pathname;
@@ -29,7 +33,13 @@ export function Link({ to, children, onClick, ...rest }: LinkProps) {
       onClick={(event) => {
         onClick?.(event);
         if (event.defaultPrevented) return;
-        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+        if (
+          event.button !== 0 ||
+          event.metaKey ||
+          event.ctrlKey ||
+          event.shiftKey ||
+          event.altKey
+        ) {
           return;
         }
         event.preventDefault();

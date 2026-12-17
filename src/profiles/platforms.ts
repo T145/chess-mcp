@@ -170,7 +170,12 @@ function parsePgn(pgn: string, fallbackPlayedAt: number | null): ParsedPgn | nul
   if (!result) return null;
 
   const variant = headers.Variant?.trim().toLowerCase() ?? '';
-  if (variant !== '' && variant !== 'standard' && variant !== 'chess' && variant !== 'from position') {
+  if (
+    variant !== '' &&
+    variant !== 'standard' &&
+    variant !== 'chess' &&
+    variant !== 'from position'
+  ) {
     return null;
   }
 
@@ -258,11 +263,7 @@ export class PlatformService implements PlatformRoutes {
     this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   }
 
-  async link(
-    profileId: string,
-    platform: ChessPlatform,
-    username: string
-  ): Promise<PublicProfile> {
+  async link(profileId: string, platform: ChessPlatform, username: string): Promise<PublicProfile> {
     const cleaned = username.trim();
     if (cleaned.length === 0) {
       throw new UserError(`Enter your ${PLATFORM_LABELS[platform]} username.`);
@@ -433,9 +434,7 @@ export class PlatformService implements PlatformRoutes {
     return {
       platform: 'lichess',
       username:
-        typeof user.username === 'string' && user.username.length > 0
-          ? user.username
-          : username,
+        typeof user.username === 'string' && user.username.length > 0 ? user.username : username,
       rating: picked.rating,
       ratingType: picked.ratingType,
       // Lichess does not publish account pictures, so a linked Lichess account
@@ -528,7 +527,10 @@ export class PlatformService implements PlatformRoutes {
     }
 
     const monthly = await Promise.all(
-      urls.slice(-MAX_ARCHIVES).toReversed().map((url) => this.json(url, true))
+      urls
+        .slice(-MAX_ARCHIVES)
+        .toReversed()
+        .map((url) => this.json(url, true))
     );
     const sources: GameSource[] = [];
     for (const archive of monthly) {

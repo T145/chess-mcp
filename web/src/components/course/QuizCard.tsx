@@ -1,8 +1,4 @@
-import type {
-  CourseMoveInput,
-  QuizAttemptSummary,
-  QuizItem
-} from '../../../../src/shared/course';
+import type { CourseMoveInput, QuizAttemptSummary, QuizItem } from '../../../../src/shared/course';
 
 /** A graded quiz result kept in component state while the course page is open. */
 export interface QuizResult {

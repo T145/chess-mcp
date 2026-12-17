@@ -42,7 +42,9 @@ export function PanelTabs<Id extends string>({
               ? 'text-ink after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:bg-accent'
               : 'text-muted hover:text-ink'
           }`}
-          onClick={() =>{  onSelect(tab.id); }}
+          onClick={() => {
+            onSelect(tab.id);
+          }}
         >
           {tab.label}
           {tab.badge !== undefined && tab.badge !== null && (

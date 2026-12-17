@@ -60,9 +60,7 @@ export function parseAlgebraic(fen: string, input: string, label: string): Parse
     const move = chess.move(san);
     return { san: move.san, fen: chess.fen() };
   } catch {
-    throw new UserError(
-      `${label} ("${text}") is not legal algebraic notation in that position.`
-    );
+    throw new UserError(`${label} ("${text}") is not legal algebraic notation in that position.`);
   }
 }
 
@@ -121,9 +119,7 @@ export function illegalPositionReason(fen: string): string | null {
     for (const piece of row) {
       if (!piece || piece.type !== 'k' || piece.color !== defender) continue;
       if (board.attackers(piece.square, mover).length > 0) {
-        return (
-          `the ${defender === 'w' ? 'white' : 'black'} king on ${piece.square} can be captured`
-        );
+        return `the ${defender === 'w' ? 'white' : 'black'} king on ${piece.square} can be captured`;
       }
     }
   }

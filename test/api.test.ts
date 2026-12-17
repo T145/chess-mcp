@@ -30,10 +30,14 @@ async function startServer(options: AppOptions = {}): Promise<TestServer> {
   const profiles = new ProfileStore();
   const store = new GameStore({ profiles });
   const { app, mcpHandler } = createApp(store, { profiles, ...options });
-  const server = createServer((req, res) => { app(req, res); });
+  const server = createServer((req, res) => {
+    app(req, res);
+  });
   const wss = attachWebSocket(server, store);
 
-  await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve); });
+  await new Promise<void>((resolve) => {
+    server.listen(0, '127.0.0.1', resolve);
+  });
   const port = (server.address() as AddressInfo).port;
 
   return {
@@ -43,12 +47,20 @@ async function startServer(options: AppOptions = {}): Promise<TestServer> {
       await closeWebSocketServer(wss);
       await mcpHandler.close();
       server.closeAllConnections();
-      await new Promise<void>((resolve) => { server.close(() => { resolve(); }); });
+      await new Promise<void>((resolve) => {
+        server.close(() => {
+          resolve();
+        });
+      });
     }
   };
 }
 
-async function post<T>(base: string, path: string, body: unknown): Promise<{ status: number; body: T }> {
+async function post<T>(
+  base: string,
+  path: string,
+  body: unknown
+): Promise<{ status: number; body: T }> {
   const response = await fetch(`${base}${path}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -168,14 +180,14 @@ describe('HTTP API and WebSocket', { tags: ['integration'] }, () => {
         password: 'another password'
       });
       expect(duplicate.status).toBe(400);
-      expect(duplicate.body.error).toMatch(/already taken/ui);
+      expect(duplicate.body.error).toMatch(/already taken/iu);
 
       const wrong = await post<{ error: string }>(server.base, '/api/auth/signin', {
         username: 'alice',
         password: 'wrong password'
       });
       expect(wrong.status).toBe(401);
-      expect(wrong.body.error).toMatch(/invalid username or password/ui);
+      expect(wrong.body.error).toMatch(/invalid username or password/iu);
 
       const signedIn = await fetch(`${server.base}/api/auth/signin`, {
         method: 'POST',
@@ -248,7 +260,10 @@ describe('HTTP API and WebSocket', { tags: ['integration'] }, () => {
       const board = await fetch(`${server.base}/api/preferences`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', Cookie: cookie },
-        body: JSON.stringify({ boardThemeId: DEFAULT_BOARD_THEME_ID, boardBackgroundId: 'bg-d65et' })
+        body: JSON.stringify({
+          boardThemeId: DEFAULT_BOARD_THEME_ID,
+          boardBackgroundId: 'bg-d65et'
+        })
       });
       expect(board.status).toBe(200);
       expect(await board.json()).toEqual({
@@ -270,7 +285,7 @@ describe('HTTP API and WebSocket', { tags: ['integration'] }, () => {
         body: JSON.stringify({ pieceThemeId: 'not-a-theme' })
       });
       expect(unknown.status).toBe(400);
-      expect(((await unknown.json()) as { error: string }).error).toMatch(/unknown piece theme/ui);
+      expect(((await unknown.json()) as { error: string }).error).toMatch(/unknown piece theme/iu);
 
       // Clearing one field leaves the board choices alone.
       const cleared = await fetch(`${server.base}/api/preferences`, {
@@ -430,13 +445,12 @@ describe('HTTP API and WebSocket', { tags: ['integration'] }, () => {
       expect(joined.body.seat).toBe('black');
       expect(joined.body.game.seats.black).toEqual({ kind: 'human', name: 'Bob' });
 
-      const badMove = await post<{ error: string }>(
-        server.base,
-        `/api/games/${gameId}/moves`,
-        { move: 'd4', token: joined.body.token }
-      );
+      const badMove = await post<{ error: string }>(server.base, `/api/games/${gameId}/moves`, {
+        move: 'd4',
+        token: joined.body.token
+      });
       expect(badMove.status).toBe(400);
-      expect(badMove.body.error).toMatch(/white's turn/ui);
+      expect(badMove.body.error).toMatch(/white's turn/iu);
 
       const missingToken = await post<{ error: string }>(
         server.base,
@@ -444,13 +458,13 @@ describe('HTTP API and WebSocket', { tags: ['integration'] }, () => {
         { move: 'e4' }
       );
       expect(missingToken.status).toBe(400);
-      expect(missingToken.body.error).toMatch(/seat token/ui);
+      expect(missingToken.body.error).toMatch(/seat token/iu);
 
-      const played = await post<{ game: PublicGame }>(
-        server.base,
-        `/api/games/${gameId}/moves`,
-        { move: 'e4', token: created.body.token, note: 'Centre control' }
-      );
+      const played = await post<{ game: PublicGame }>(server.base, `/api/games/${gameId}/moves`, {
+        move: 'e4',
+        token: created.body.token,
+        note: 'Centre control'
+      });
       expect(played.status).toBe(200);
       expect(played.body.game.moves[0]?.san).toBe('e4');
       expect(played.body.game.turn).toBe('black');
@@ -493,11 +507,11 @@ describe('HTTP API and WebSocket', { tags: ['integration'] }, () => {
         (message) => message.type === 'game' && (message.game as PublicGame).id === gameId
       );
 
-      const played = await post<{ game: PublicGame }>(
-        server.base,
-        `/api/games/${gameId}/moves`,
-        { move: 'e4', token: created.body.token, note: 'Watch the d5 break' }
-      );
+      const played = await post<{ game: PublicGame }>(server.base, `/api/games/${gameId}/moves`, {
+        move: 'e4',
+        token: created.body.token,
+        note: 'Watch the d5 break'
+      });
       expect(played.status).toBe(200);
 
       const message = await update;
@@ -541,7 +555,7 @@ describe('HTTP API and WebSocket', { tags: ['integration'] }, () => {
         timeControl: '99+1'
       });
       expect(invalid.status).toBe(400);
-      expect(invalid.body.error).toMatch(/unknown time control/ui);
+      expect(invalid.body.error).toMatch(/unknown time control/iu);
     } finally {
       await server.close();
     }
@@ -592,7 +606,7 @@ describe('HTTP API and WebSocket', { tags: ['integration'] }, () => {
         ]
       });
       expect(humanSide.status).toBe(400);
-      expect(humanSide.body.error).toMatch(/color "none"/ui);
+      expect(humanSide.body.error).toMatch(/color "none"/iu);
 
       const repeated = await post<{ error: string }>(server.base, '/api/games', {
         name: 'Spectator',
@@ -603,7 +617,7 @@ describe('HTTP API and WebSocket', { tags: ['integration'] }, () => {
         ]
       });
       expect(repeated.status).toBe(400);
-      expect(repeated.body.error).toMatch(/different seat/ui);
+      expect(repeated.body.error).toMatch(/different seat/iu);
 
       const missingSeat = await post<{ error: string }>(server.base, '/api/games', {
         name: 'Spectator',
@@ -611,7 +625,7 @@ describe('HTTP API and WebSocket', { tags: ['integration'] }, () => {
         bots: [{ presetId: 'maia3' }]
       });
       expect(missingSeat.status).toBe(400);
-      expect(missingSeat.body.error).toMatch(/needs a seat/ui);
+      expect(missingSeat.body.error).toMatch(/needs a seat/iu);
     } finally {
       await server.close();
     }
@@ -642,11 +656,10 @@ describe('HTTP API and WebSocket', { tags: ['integration'] }, () => {
       expect(swapped.body.game.seats.black.name).toBe('Alice');
 
       // Bob's existing token now controls White.
-      const played = await post<{ game: PublicGame }>(
-        server.base,
-        `/api/games/${gameId}/moves`,
-        { move: 'd4', token: joined.body.token }
-      );
+      const played = await post<{ game: PublicGame }>(server.base, `/api/games/${gameId}/moves`, {
+        move: 'd4',
+        token: joined.body.token
+      });
       expect(played.status).toBe(200);
       expect(played.body.game.moves[0]?.san).toBe('d4');
 
@@ -656,7 +669,7 @@ describe('HTTP API and WebSocket', { tags: ['integration'] }, () => {
         { token: created.body.token }
       );
       expect(afterMove.status).toBe(400);
-      expect(afterMove.body.error).toMatch(/before the first move/ui);
+      expect(afterMove.body.error).toMatch(/before the first move/iu);
     } finally {
       await server.close();
     }
@@ -708,13 +721,9 @@ describe('HTTP API and WebSocket', { tags: ['integration'] }, () => {
       expect(stateBody.review.gameId).toBe(gameId);
       expect(stateBody.review.phase).toBe('failed');
 
-      const start = await post<{ error: string }>(
-        server.base,
-        `/api/games/${gameId}/review`,
-        {}
-      );
+      const start = await post<{ error: string }>(server.base, `/api/games/${gameId}/review`, {});
       expect(start.status).toBe(503);
-      expect(start.body.error).toMatch(/not enabled/ui);
+      expect(start.body.error).toMatch(/not enabled/iu);
     } finally {
       await server.close();
     }
@@ -734,7 +743,8 @@ describe('HTTP API and WebSocket', { tags: ['integration'] }, () => {
       await notReady.close();
     }
 
-    const text = '# chess-mcp openings v1\nrnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -\tB00\tTest\n';
+    const text =
+      '# chess-mcp openings v1\nrnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -\tB00\tTest\n';
     const catalogText = '# chess-mcp opening-catalog v1\nB00\tTest Opening\te4 e5 Nf3\n';
     let retries = 0;
     const openings: OpeningsRoutes = {

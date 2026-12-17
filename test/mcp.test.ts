@@ -171,7 +171,7 @@ describe('MCP tools', { tags: ['integration'] }, () => {
         arguments: { username: 'alice', password: 'wrong password' }
       });
       expect(badPassword.isError).toBe(true);
-      expect(textOf(badPassword)).toMatch(/invalid username or password/ui);
+      expect(textOf(badPassword)).toMatch(/invalid username or password/iu);
 
       const signedOut = await a.callTool({
         name: 'signout',
@@ -189,7 +189,7 @@ describe('MCP tools', { tags: ['integration'] }, () => {
         arguments: { as: 'white', profile_token: 'bad-token' }
       });
       expect(invalid.isError).toBe(true);
-      expect(textOf(invalid)).toMatch(/invalid session token/ui);
+      expect(textOf(invalid)).toMatch(/invalid session token/iu);
     } finally {
       await harness.close();
     }
@@ -215,14 +215,14 @@ describe('MCP tools', { tags: ['integration'] }, () => {
         arguments: { game_id: gameId, move: 'e5', seat_token: whiteToken }
       });
       expect(outOfTurn.isError).toBe(true);
-      expect(textOf(outOfTurn)).toMatch(/black's turn/ui);
+      expect(textOf(outOfTurn)).toMatch(/black's turn/iu);
 
       const illegal = await b.callTool({
         name: 'make_move',
         arguments: { game_id: gameId, move: 'e9', seat_token: blackToken }
       });
       expect(illegal.isError).toBe(true);
-      expect(textOf(illegal)).toMatch(/illegal move/ui);
+      expect(textOf(illegal)).toMatch(/illegal move/iu);
     } finally {
       await harness.close();
     }
@@ -250,7 +250,9 @@ describe('MCP tools', { tags: ['integration'] }, () => {
         }
       });
 
-      await new Promise((resolve) => { setTimeout(resolve, 30); });
+      await new Promise((resolve) => {
+        setTimeout(resolve, 30);
+      });
       const blackMove = await b.callTool({
         name: 'make_move',
         arguments: { game_id: gameId, move: 'e5', seat_token: blackToken }
@@ -306,7 +308,7 @@ describe('MCP tools', { tags: ['integration'] }, () => {
 
       const missing = await a.callTool({ name: 'get_game', arguments: { game_id: 'deadbeef' } });
       expect(missing.isError).toBe(true);
-      expect(textOf(missing)).toMatch(/not found/ui);
+      expect(textOf(missing)).toMatch(/not found/iu);
     } finally {
       await harness.close();
     }
@@ -433,7 +435,7 @@ describe('MCP tools', { tags: ['integration'] }, () => {
         arguments: { as: 'white', name: 'Alice', time_control: '99+1' }
       });
       expect(bad.isError).toBe(true);
-      expect(textOf(bad)).toMatch(/unknown time control/ui);
+      expect(textOf(bad)).toMatch(/unknown time control/iu);
     } finally {
       await harness.close();
     }

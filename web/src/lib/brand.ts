@@ -11,4 +11,3 @@ export const BRAND_MARK: BrandMark = {
   id: 'mark-queen',
   src: '/marks/mark-queen.svg'
 };
-

@@ -93,7 +93,9 @@ export class EngineManager {
             ...(options.platform ? { platform: options.platform } : {}),
             ...(options.arch ? { arch: options.arch } : {}),
             log: this.log,
-            onProgress: (progress) => { this.updateDownload(progress); }
+            onProgress: (progress) => {
+              this.updateDownload(progress);
+            }
           })
         : null);
 
@@ -209,7 +211,11 @@ export class EngineManager {
           this.update({
             phase: 'installing',
             version: ENGINE_RELEASE.name,
-            download: { receivedBytes: 0, totalBytes: this.installer.asset?.bytes ?? 0, percent: null },
+            download: {
+              receivedBytes: 0,
+              totalBytes: this.installer.asset?.bytes ?? 0,
+              percent: null
+            },
             error: null
           });
           const hook = (async () => {
@@ -295,9 +301,10 @@ export class EngineManager {
       try {
         listener(status);
       } catch (error) {
-        this.log(`Engine listener failed: ${error instanceof Error ? error.message : String(error)}`);
+        this.log(
+          `Engine listener failed: ${error instanceof Error ? error.message : String(error)}`
+        );
       }
     }
   }
 }
-

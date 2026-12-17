@@ -469,12 +469,7 @@ export class GameStorage {
              summary = excluded.summary,
              updated_at = excluded.updated_at`
         )
-        .run(
-          review.gameId,
-          JSON.stringify(review),
-          review.createdAt,
-          review.createdAt
-        );
+        .run(review.gameId, JSON.stringify(review), review.createdAt, review.createdAt);
     } catch (error) {
       console.error(`Failed to save review for ${review.gameId} to ${this.dataDir}:`, error);
     }
@@ -498,4 +493,3 @@ export type GameStorageView = Pick<
   GameStorage,
   'dataDir' | 'load' | 'save' | 'remove' | 'loadReview' | 'saveReview' | 'removeReview' | 'close'
 >;
-

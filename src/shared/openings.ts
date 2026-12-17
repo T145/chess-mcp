@@ -135,7 +135,7 @@ const WHITE_FAMILIES: ReadonlySet<string> = new Set([
 function foldName(name: string): string {
   return name
     .normalize('NFD')
-    .replaceAll(/[\u0300-\u036F]/ug, '')
+    .replaceAll(/[\u0300-\u036F]/gu, '')
     .toLowerCase()
     .replaceAll(/\s+/gu, ' ')
     .trim();
@@ -209,7 +209,7 @@ export function formatSanLine(
   return tokens.join(' ');
 }
 
-const FEN_PLACEMENT = /^[1-8pnbrqkPNBRQK/]+$/ui;
+const FEN_PLACEMENT = /^[1-8pnbrqkPNBRQK/]+$/iu;
 const STANDARD_START = normalizeFen(DEFAULT_POSITION);
 
 /** Reduce a FEN to its position key, or null when it is not a usable FEN. */

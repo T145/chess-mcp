@@ -87,9 +87,7 @@ export interface FillBotSeatOptions {
   readonly name: string;
 }
 
-export type StoreEvent =
-  | { type: 'game'; game: PublicGame }
-  | { type: 'deleted'; id: string };
+export type StoreEvent = { type: 'game'; game: PublicGame } | { type: 'deleted'; id: string };
 
 type Listener = (event: Readonly<StoreEvent>) => void;
 
@@ -116,7 +114,9 @@ export class GameStore {
     this.profiles = options.profiles ?? null;
     if (this.storage) this.restore();
     if (options.autoTick !== false) {
-      this.ticker = setInterval(() => { this.tick(); }, 1_000);
+      this.ticker = setInterval(() => {
+        this.tick();
+      }, 1_000);
       // Never keep the process (or a test run) alive just for the clock.
       this.ticker.unref();
     }
@@ -312,7 +312,7 @@ export class GameStore {
 
     const profile = options.profileId ? this.requireProfile(options.profileId) : null;
     const profileId = profile?.id ?? null;
-    const profileColor = profileId ? options.profileColor ?? null : null;
+    const profileColor = profileId ? (options.profileColor ?? null) : null;
     const seats: Record<Color, SeatState> = {
       white: {
         kind: 'human',
@@ -350,11 +350,7 @@ export class GameStore {
    * already saved. Used both to dedupe imports and to mark candidates in the
    * import menu.
    */
-  findEquivalentGame(
-    white: string,
-    black: string,
-    moves: readonly string[]
-  ): string | null {
+  findEquivalentGame(white: string, black: string, moves: readonly string[]): string | null {
     for (const game of this.games.values()) {
       if (game.isPlaying) continue;
       if (

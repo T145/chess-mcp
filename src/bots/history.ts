@@ -9,11 +9,7 @@
 import { Chess } from 'chess.js';
 
 /** FENs of the positions before `moves`'s last move, oldest first. */
-export function boardHistory(
-  initialFen: string,
-  moves: readonly string[],
-  limit = 8
-): string[] {
+export function boardHistory(initialFen: string, moves: readonly string[], limit = 8): string[] {
   if (moves.length === 0 || limit <= 0) return [];
 
   let chess: Chess;

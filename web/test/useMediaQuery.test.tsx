@@ -12,10 +12,14 @@ interface MediaFixture {
 function stubMatchMedia(initial: boolean): MediaFixture {
   const fixture: MediaFixture = { matches: initial, listeners: new Set() };
   vi.stubGlobal('matchMedia', (query: string) => ({
-    get matches() { return fixture.matches; },
+    get matches() {
+      return fixture.matches;
+    },
     media: query,
     onchange: null,
-    addEventListener: (_event: string, listener: () => void) => { fixture.listeners.add(listener); },
+    addEventListener: (_event: string, listener: () => void) => {
+      fixture.listeners.add(listener);
+    },
     removeEventListener: (_event: string, listener: () => void) => {
       fixture.listeners.delete(listener);
     },

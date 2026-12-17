@@ -2,13 +2,13 @@ import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import {
-  engineCandidates,
-  findOnPath,
-  managedEnginePath
-} from '../src/engine/locate.js';
+import { engineCandidates, findOnPath, managedEnginePath } from '../src/engine/locate.js';
 import { isSafeArchivePath } from '../src/engine/install.js';
-import { ENGINE_RELEASE, selectReleaseAsset, unsupportedPlatformMessage } from '../src/engine/releases.js';
+import {
+  ENGINE_RELEASE,
+  selectReleaseAsset,
+  unsupportedPlatformMessage
+} from '../src/engine/releases.js';
 import { parseBestMove, parseInfoLine, assertSearchableFen } from '../src/engine/uci.js';
 import { illegalPositionReason } from '../src/shared/moves.js';
 import { materialBalance } from '../src/shared/material.js';
@@ -52,15 +52,15 @@ describe('UCI parsing', { tags: ['unit'] }, () => {
 
 describe('release selection', { tags: ['unit'] }, () => {
   it('pins universal assets per platform', () => {
-    expect(selectReleaseAsset('win32', 'x64')?.file).toBe(
-      'stockfish-windows-x86-64-universal.zip'
-    );
+    expect(selectReleaseAsset('win32', 'x64')?.file).toBe('stockfish-windows-x86-64-universal.zip');
     expect(selectReleaseAsset('win32', 'arm64')?.file).toBe(
       'stockfish-windows-arm64-universal.zip'
     );
     expect(selectReleaseAsset('darwin', 'arm64')?.file).toBe('stockfish-macos-universal.tar.gz');
     expect(selectReleaseAsset('darwin', 'x64')?.file).toBe('stockfish-macos-universal.tar.gz');
-    expect(selectReleaseAsset('linux', 'x64')?.file).toBe('stockfish-linux-x86-64-universal.tar.gz');
+    expect(selectReleaseAsset('linux', 'x64')?.file).toBe(
+      'stockfish-linux-x86-64-universal.tar.gz'
+    );
     expect(selectReleaseAsset('linux', 'arm64')?.file).toBe(
       'stockfish-linux-arm64-universal.tar.gz'
     );
@@ -130,19 +130,19 @@ describe('illegalPositionReason', { tags: ['unit'] }, () => {
   });
 
   it('reports the material counts Stockfish exits on', () => {
-    expect(illegalPositionReason(THREE_KNIGHTS)).toMatch(/black has 17 men on the board/ui);
+    expect(illegalPositionReason(THREE_KNIGHTS)).toMatch(/black has 17 men on the board/iu);
     expect(illegalPositionReason('4k3/pppppppp/p7/8/8/8/8/4K3 w - - 0 1')).toMatch(
-      /black has 9 pawns/ui
+      /black has 9 pawns/iu
     );
   });
 
   it('reports a capturable or missing king', () => {
     // White to move while Black is in check: the king could be taken.
     expect(illegalPositionReason('4k3/8/8/8/8/8/8/4R1K1 w - - 0 1')).toMatch(
-      /black king on e8 can be captured/ui
+      /black king on e8 can be captured/iu
     );
     expect(illegalPositionReason('4k3/8/8/8/8/8/8/4R1K1 b - - 0 1')).toBeNull();
-    expect(illegalPositionReason('8/8/8/8/8/8/8/4K3 w - - 0 1')).toMatch(/kings/ui);
+    expect(illegalPositionReason('8/8/8/8/8/8/8/4K3 w - - 0 1')).toMatch(/kings/iu);
   });
 
   it('never hands such a position to the engine', () => {
@@ -151,7 +151,7 @@ describe('illegalPositionReason', { tags: ['unit'] }, () => {
     }).not.toThrow();
     expect(() => {
       assertSearchableFen(THREE_KNIGHTS);
-    }).toThrow(/Refusing to search/ui);
+    }).toThrow(/Refusing to search/iu);
   });
 });
 

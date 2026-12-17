@@ -118,7 +118,7 @@ describe('EngineManager session recovery', { tags: ['integration'] }, () => {
       live.alive = false;
       // The status stops claiming the engine is healthy.
       expect(manager.status().phase).toBe('failed');
-      expect(manager.status().error).toMatch(/exited/ui);
+      expect(manager.status().error).toMatch(/exited/iu);
 
       const second = await manager.waitForEngine();
       expect(sessions).toHaveLength(2);
@@ -162,7 +162,7 @@ describe('EngineManager session recovery', { tags: ['integration'] }, () => {
       live.alive = false;
 
       // Terminates instead of retrying forever, and does not invent a session.
-      await expect(manager.waitForEngine()).rejects.toThrow(/not found|not available/ui);
+      await expect(manager.waitForEngine()).rejects.toThrow(/not found|not available/iu);
       expect(sessions).toHaveLength(1);
     } finally {
       await manager.dispose();
@@ -176,8 +176,7 @@ describe('EngineManager session recovery', { tags: ['integration'] }, () => {
     await manager.waitForEngine();
     await manager.dispose();
 
-    await expect(manager.waitForEngine()).rejects.toThrow(/not available|shut down/ui);
+    await expect(manager.waitForEngine()).rejects.toThrow(/not available|shut down/iu);
     expect(sessions).toHaveLength(1);
   });
 });
-

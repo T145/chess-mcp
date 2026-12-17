@@ -732,10 +732,7 @@ function legacyVariant(preset: Readonly<BotPreset>): BotVariant {
 }
 
 /** Every variant that can run on `platform`, in catalog order. */
-export function variantsFor(
-  preset: Readonly<BotPreset>,
-  platform: BotPlatform
-): BotVariant[] {
+export function variantsFor(preset: Readonly<BotPreset>, platform: BotPlatform): BotVariant[] {
   if (preset.variants) {
     return preset.variants.filter((variant) => variant.platforms.includes(platform));
   }
@@ -770,10 +767,7 @@ export function searchFor(
 }
 
 /** True when the catalog has any build for this platform. */
-export function isPresetSupported(
-  preset: Readonly<BotPreset>,
-  platform: BotPlatform
-): boolean {
+export function isPresetSupported(preset: Readonly<BotPreset>, platform: BotPlatform): boolean {
   return variantsFor(preset, platform).length > 0;
 }
 
@@ -816,4 +810,3 @@ export function resolveBotRating(
   }
   return rating;
 }
-

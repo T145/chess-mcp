@@ -11,9 +11,7 @@
     "unicorn",
     "oxc"
   ],
-  "jsPlugins": [
-    "oxlint-tailwindcss"
-  ],
+  "jsPlugins": ["oxlint-tailwindcss"],
   "env": {
     "browser": true,
     "node": true,
@@ -28,12 +26,7 @@
     "restriction": "off",
     "nursery": "off"
   },
-  "ignorePatterns": [
-    "dist/**",
-    "node_modules/**",
-    "coverage/**",
-    "*.tgz"
-  ],
+  "ignorePatterns": ["dist/**", "node_modules/**", "coverage/**", "*.tgz"],
   "settings": {
     "react": {
       "version": "19.3.1"
@@ -121,9 +114,7 @@
     "import/no-unassigned-import": [
       "error",
       {
-        "allow": [
-          "**/*.css"
-        ]
+        "allow": ["**/*.css"]
       }
     ],
     "unicorn/prefer-node-protocol": "error",

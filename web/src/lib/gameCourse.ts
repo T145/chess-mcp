@@ -30,15 +30,17 @@ export interface GameCourseInput {
 function analysisLines(review: Readonly<ReviewSummary>): string[] {
   const errors = (color: 'white' | 'black'): string => {
     const counts = review.counts[color];
-    return `${counts.mistake} ${counts.mistake === 1 ? 'mistake' : 'mistakes'}, ` +
+    return (
+      `${counts.mistake} ${counts.mistake === 1 ? 'mistake' : 'mistakes'}, ` +
       `${counts.miss} ${counts.miss === 1 ? 'miss' : 'misses'}, ` +
-      `${counts.blunder} ${counts.blunder === 1 ? 'blunder' : 'blunders'}`;
+      `${counts.blunder} ${counts.blunder === 1 ? 'blunder' : 'blunders'}`
+    );
   };
 
   const lines = [
-    `Engine analysis (depth ${review.depth}): White ${
-      review.accuracy.white.toFixed(1)
-    }% accuracy, Black ${review.accuracy.black.toFixed(1)}% accuracy.`,
+    `Engine analysis (depth ${review.depth}): White ${review.accuracy.white.toFixed(
+      1
+    )}% accuracy, Black ${review.accuracy.black.toFixed(1)}% accuracy.`,
     `Errors: White ${errors('white')}; Black ${errors('black')}.`
   ];
 
@@ -78,10 +80,7 @@ function analysisLines(review: Readonly<ReviewSummary>): string[] {
 export function courseFromGame(input: Readonly<GameCourseInput>): CreateCourseRequest {
   const { game, opening, bookPlies, side, authorName, review } = input;
   const bookPly = lastBookPly(bookPlies);
-  const moves =
-    bookPly === null
-      ? []
-      : game.moves.slice(0, bookPly).map((move) => move.san);
+  const moves = bookPly === null ? [] : game.moves.slice(0, bookPly).map((move) => move.san);
 
   const lines = [
     `Seeded from game ${game.id}.`,

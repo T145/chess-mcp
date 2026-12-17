@@ -42,4 +42,3 @@ The badge artwork remains Chess.com's and is not covered by this repository's
 Apache-2.0 license. It is included only for local, offline use in this app.
 `classification-ingenious.svg` is the exception: it is original artwork owned by
 this project.
-

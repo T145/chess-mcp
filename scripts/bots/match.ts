@@ -153,7 +153,6 @@ function seedOption(value: string | undefined): number {
   return seed;
 }
 
-
 /** `pnpm bots -- match --white maia3 --rating-white 1100 --black maia3 --rating-black 1900` */
 export async function matchCommand(argv: readonly string[]): Promise<void> {
   const { values } = parseArgs({
@@ -288,4 +287,3 @@ Options:
   --engine-black <path>  Override Black's engine binary (or ONNX model path)
   --no-book              Never use the opening book
   --moves                Print each game's moves`;
-

@@ -89,7 +89,11 @@ export function registerAuthRoutes(app: Express, ctx: Readonly<ServerContext>): 
   app.put('/api/preferences', (req, res) => {
     const actor = requireSession(profiles, req);
     const body = parseBody(preferencesSchema, req.body);
-    if (body.pieceThemeId !== undefined && body.pieceThemeId !== null && !isPieceThemeId(body.pieceThemeId)) {
+    if (
+      body.pieceThemeId !== undefined &&
+      body.pieceThemeId !== null &&
+      !isPieceThemeId(body.pieceThemeId)
+    ) {
       throw new UserError(`Unknown piece theme "${body.pieceThemeId}".`);
     }
     if (
@@ -177,13 +181,7 @@ export function registerAuthRoutes(app: Express, ctx: Readonly<ServerContext>): 
     requireOwnProfile(actor.id, req.params.id);
     const body = parseBody(importGamesSchema, req.body);
     void respondAsync(
-      () =>
-        ctx.platforms.importGames(
-          actor.id,
-          body.platform,
-          body.count ?? 10,
-          body.games
-        ),
+      () => ctx.platforms.importGames(actor.id, body.platform, body.count ?? 10, body.games),
       (summary) => {
         res.json(summary);
       },

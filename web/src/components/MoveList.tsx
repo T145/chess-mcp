@@ -42,7 +42,11 @@ function MoveCell({ move, ply, quality, selected, onSelect }: Readonly<MoveCellP
 
   if (!onSelect) {
     return (
-      <span className="cursor-help" title={move.note} aria-label={move.note ? `${label}: ${move.note}` : label}>
+      <span
+        className="cursor-help"
+        title={move.note}
+        aria-label={move.note ? `${label}: ${move.note}` : label}
+      >
         {content}
       </span>
     );
@@ -56,7 +60,9 @@ function MoveCell({ move, ply, quality, selected, onSelect }: Readonly<MoveCellP
       }`}
       title={move.note}
       aria-label={move.note ? `${label}: ${move.note}` : label}
-      onClick={() =>{  onSelect(ply); }}
+      onClick={() => {
+        onSelect(ply);
+      }}
     >
       {content}
     </button>

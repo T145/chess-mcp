@@ -123,9 +123,9 @@ const QUALITY_LABELS = {
 
 function countsLine(review: ReviewSummary, color: Color): string {
   const counts = review.counts[color];
-  const parts = MOVE_QUALITIES.filter(
-    (quality) => quality !== 'forced' && counts[quality] > 0
-  ).map((quality) => `${counts[quality]} ${QUALITY_LABELS[quality]}`);
+  const parts = MOVE_QUALITIES.filter((quality) => quality !== 'forced' && counts[quality] > 0).map(
+    (quality) => `${counts[quality]} ${QUALITY_LABELS[quality]}`
+  );
   return `${capitalize(color)}: ${parts.length > 0 ? parts.join(', ') : 'no notable moves'}`;
 }
 

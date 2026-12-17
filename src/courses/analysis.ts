@@ -62,7 +62,9 @@ function scoreText(line: Readonly<RawEngineLine>, whiteToMove: boolean): string 
   if (line.mate !== null) {
     const mover = whiteToMove ? 'White' : 'Black';
     const other = whiteToMove ? 'Black' : 'White';
-    return line.mate > 0 ? `mate in ${line.mate} for ${mover}` : `mate in ${-line.mate} for ${other}`;
+    return line.mate > 0
+      ? `mate in ${line.mate} for ${mover}`
+      : `mate in ${-line.mate} for ${other}`;
   }
   if (line.cp === null) return 'no score';
   const whiteCp = whiteToMove ? line.cp : -line.cp;
@@ -129,11 +131,7 @@ export async function analyzePosition(
     MAX_DEPTH
   );
   const multipv = clamp(input.multipv ?? 1, 1, MAX_MULTIPV);
-  const waitSeconds = clamp(
-    input.waitSeconds ?? DEFAULT_WAIT_SECONDS,
-    1,
-    MAX_WAIT_SECONDS
-  );
+  const waitSeconds = clamp(input.waitSeconds ?? DEFAULT_WAIT_SECONDS, 1, MAX_WAIT_SECONDS);
 
   let timerId: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<null>((resolve) => {
@@ -182,7 +180,7 @@ export async function analyzePosition(
   ];
 
   if (lines.length > 1) {
-    header.push('', 'Alternatives (White\'s point of view):');
+    header.push('', "Alternatives (White's point of view):");
     for (const line of lines) {
       const san = pvToSan(fen, line.pv);
       const first = san[0] ?? '?';

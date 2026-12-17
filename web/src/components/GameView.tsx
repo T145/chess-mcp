@@ -8,7 +8,14 @@ import type {
   PublicGame
 } from '../../../src/shared/protocol';
 import { readMaterial } from '../../../src/shared/material';
-import { bookForMoves, bookMoveFor, deepestOpening, fenAfterPly, firstBookDeviationPly, lastBookPly } from '../../../src/shared/openings';
+import {
+  bookForMoves,
+  bookMoveFor,
+  deepestOpening,
+  fenAfterPly,
+  firstBookDeviationPly,
+  lastBookPly
+} from '../../../src/shared/openings';
 import { describeTimeControl, remainingMs } from '../../../src/shared/timeControl';
 import { api } from '../lib/api';
 import {
@@ -40,14 +47,7 @@ import { CopyButton } from './CopyButton';
 import { DeleteButton } from './DeleteButton';
 import { Dialog } from './Dialog';
 import { EvalBar, EVAL_BAR_WIDTH } from './EvalBar';
-import {
-  FlipIcon,
-  FlagIcon,
-  GraduationCapIcon,
-  HandshakeIcon,
-  PlusIcon,
-  SwapIcon
-} from './Icons';
+import { FlipIcon, FlagIcon, GraduationCapIcon, HandshakeIcon, PlusIcon, SwapIcon } from './Icons';
 import { InvitePanel } from './InvitePanel';
 import { MoveControls } from './MoveControls';
 import { MoveList } from './MoveList';
@@ -63,7 +63,11 @@ type SidePanelTab = 'moves' | 'review' | 'info';
 /** Gap between the eval bar and the board, reserved with the bar when fitting. */
 const EVAL_BAR_GAP = 6;
 
-function DetailRow({ label, value, mono = false }: Readonly<{ label: string; value: string; mono?: boolean }>) {
+function DetailRow({
+  label,
+  value,
+  mono = false
+}: Readonly<{ label: string; value: string; mono?: boolean }>) {
   return (
     <div className="flex items-baseline justify-between gap-3">
       <dt className="shrink-0">{label}</dt>
@@ -158,8 +162,7 @@ function GameSession({
 
   const mySeat = identity?.seat ?? null;
   const hotseat = game.seats.white.kind === 'open' && game.seats.black.kind === 'open';
-  const selectedReviewMove =
-    selectedPly === null ? null : (review?.moves[selectedPly - 1] ?? null);
+  const selectedReviewMove = selectedPly === null ? null : (review?.moves[selectedPly - 1] ?? null);
   const selectedMiss = selectedReviewMove?.quality === 'miss' ? selectedReviewMove : null;
   const previewLine = useMemo(
     () => (selectedMiss === null ? [] : buildPreviewLine(game, selectedMiss)),
@@ -289,8 +292,12 @@ function GameSession({
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (!clockRunning) return () => {};
-    const timer = window.setInterval(() =>{  setNow(Date.now()); }, 250);
-    return () =>{  window.clearInterval(timer); };
+    const timer = window.setInterval(() => {
+      setNow(Date.now());
+    }, 250);
+    return () => {
+      window.clearInterval(timer);
+    };
   }, [clockRunning]);
 
   /** Live clock while playing, or the recorded bank after the reviewed move. */
@@ -359,7 +366,9 @@ function GameSession({
     void run(async () => {
       const { review: started } = await api.startReview(game.id);
       mergeReview(started);
-    }).finally(() =>{  setReviewBusy(false); });
+    }).finally(() => {
+      setReviewBusy(false);
+    });
   }, [game.id, run]);
 
   const retryEngine = useCallback((): void => {
@@ -369,7 +378,9 @@ function GameSession({
       mergeEngine(installed.engine);
       const queued = await api.startReview(game.id);
       mergeReview(queued.review);
-    }).finally(() =>{  setReviewBusy(false); });
+    }).finally(() => {
+      setReviewBusy(false);
+    });
   }, [game.id, run]);
 
   const selectPly = useCallback((ply: number | null): void => {
@@ -416,12 +427,20 @@ function GameSession({
       saveCourseToken(created.course.id, created.token);
       mergeCourse(created.course);
       navigate(`/course/${created.course.id}`);
-    }).finally(() =>{  setGeneratingCourse(false); });
+    }).finally(() => {
+      setGeneratingCourse(false);
+    });
   }, [account?.name, bookPlies, game, generatingCourse, mySeat, opening, review, run]);
 
-  const handleAcceptDraw = useCallback((): void =>{  draw('accept'); }, [draw]);
-  const handleDeclineDraw = useCallback((): void =>{  draw('decline'); }, [draw]);
-  const handleOfferDraw = useCallback((): void =>{  draw('offer'); }, [draw]);
+  const handleAcceptDraw = useCallback((): void => {
+    draw('accept');
+  }, [draw]);
+  const handleDeclineDraw = useCallback((): void => {
+    draw('decline');
+  }, [draw]);
+  const handleOfferDraw = useCallback((): void => {
+    draw('offer');
+  }, [draw]);
 
   const canRespondToDraw = Boolean(
     game.drawOffer && (hotseat || (mySeat !== null && game.drawOffer !== mySeat))
@@ -469,7 +488,9 @@ function GameSession({
           <button
             type="button"
             className="chip chip-llm"
-            onClick={() =>{  selectPly(null); }}
+            onClick={() => {
+              selectPly(null);
+            }}
             title="Exit review navigation"
           >
             Reviewing · exit
@@ -542,9 +563,7 @@ function GameSession({
                     bookMove={previewing ? null : bookArrow}
                     moveQuality={previewing ? null : displayedQuality}
                     previewMode={previewing}
-                    {...(isReviewing
-                      ? { position: displayFen, lastMove: displayLastMove }
-                      : {})}
+                    {...(isReviewing ? { position: displayFen, lastMove: displayLastMove } : {})}
                   />
                 </div>
               </div>
@@ -690,11 +709,13 @@ function GameSession({
                   </dl>
                 </section>
 
-                {game.clock && game.clock.turnStartedAt === null && game.status.phase === 'playing' && (
-                  <p className="rounded-lg border border-line bg-panel-2 px-3 py-2">
-                    Clock starts once both seats are filled.
-                  </p>
-                )}
+                {game.clock &&
+                  game.clock.turnStartedAt === null &&
+                  game.status.phase === 'playing' && (
+                    <p className="rounded-lg border border-line bg-panel-2 px-3 py-2">
+                      Clock starts once both seats are filled.
+                    </p>
+                  )}
 
                 {game.status.phase !== 'playing' && game.lastMove?.note && (
                   <section className="rounded-lg border border-line bg-panel-2 px-3 py-2">
@@ -726,7 +747,9 @@ function GameSession({
                 type="button"
                 className="btn btn-primary w-full py-2 text-xs"
                 disabled={busy}
-                onClick={() =>{  setInviteOpen(true); }}
+                onClick={() => {
+                  setInviteOpen(true);
+                }}
               >
                 <PlusIcon className="h-4 w-4" />
                 Invite a player
@@ -785,7 +808,9 @@ function GameSession({
 
       <Dialog
         open={inviteOpen}
-        onClose={() =>{  setInviteOpen(false); }}
+        onClose={() => {
+          setInviteOpen(false);
+        }}
         title={`Invite to game ${game.id}`}
         widthClass="max-w-lg"
       >

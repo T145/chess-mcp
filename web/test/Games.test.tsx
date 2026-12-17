@@ -102,7 +102,9 @@ describe('the games page', { tags: ['component'] }, () => {
   });
 
   it('keeps the visitor in the lobby when the join fails', async () => {
-    mocks.state.games = { 'game-1': publicGame({ id: 'game-1', seats: { white: seat('open', '') } }) };
+    mocks.state.games = {
+      'game-1': publicGame({ id: 'game-1', seats: { white: seat('open', '') } })
+    };
     mocks.joinGame.mockRejectedValue(new Error('That seat is taken'));
     render(<Games onNewGame={() => {}} />);
 
@@ -151,9 +153,7 @@ describe('the games page', { tags: ['component'] }, () => {
     };
     render(<Games onNewGame={() => {}} />);
 
-    expect(screen.getByRole('link', { name: /Review/u }).getAttribute('href')).toBe(
-      '/game/game-1'
-    );
+    expect(screen.getByRole('link', { name: /Review/u }).getAttribute('href')).toBe('/game/game-1');
     expect(screen.queryByRole('button', { name: /^Join/u })).toBeNull();
   });
 });

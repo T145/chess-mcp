@@ -112,7 +112,7 @@ describe('course session grading', { tags: ['integration'] }, () => {
 
   it('rejects attempts on plies without a prompt', () => {
     const { store, id } = seededCourse();
-    expect(() => evaluateStep(store.get(id), 'intro', 2, 'e5')).toThrow(/no prompt/ui);
+    expect(() => evaluateStep(store.get(id), 'intro', 2, 'e5')).toThrow(/no prompt/iu);
   });
 
   it('grades move and choice quizzes', () => {
@@ -148,10 +148,8 @@ describe('course session grading', { tags: ['integration'] }, () => {
       ],
       wrongFeedback: 'That square does not pressure the knight.'
     };
-    expect(evaluateQuiz(fallback, 'c4').feedback).toBe(
-      'That square does not pressure the knight.'
-    );
-    expect(() => evaluateQuiz(choice, 'nope')).toThrow(/not an option/ui);
+    expect(evaluateQuiz(fallback, 'c4').feedback).toBe('That square does not pressure the knight.');
+    expect(() => evaluateQuiz(choice, 'nope')).toThrow(/not an option/iu);
   });
 });
 

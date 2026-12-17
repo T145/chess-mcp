@@ -2,12 +2,7 @@ import { Chess, SQUARES, type Square } from 'chess.js';
 import { Chessboard, getRelativeCoords } from 'react-chessboard';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 
-import type {
-  MoveInput,
-  MoveQuality,
-  MoveRecord,
-  PublicGame
-} from '../../../src/shared/protocol';
+import type { MoveInput, MoveQuality, MoveRecord, PublicGame } from '../../../src/shared/protocol';
 import { createPieceRenderers, PieceImage } from '../lib/pieceRenderers';
 import { useBoardTheme } from '../lib/boardThemes';
 import { usePieceTheme } from '../lib/pieceThemes';
@@ -66,7 +61,12 @@ function formatPoint(point: Readonly<Point>): string {
  * shape can be inferred from the squares alone. Returns the elbow of the L
  * (travelling the two-square leg first), or null for every other move.
  */
-function knightElbow(fromSquare: string, toSquare: string, from: Readonly<Point>, to: Readonly<Point>): Point | null {
+function knightElbow(
+  fromSquare: string,
+  toSquare: string,
+  from: Readonly<Point>,
+  to: Readonly<Point>
+): Point | null {
   if (!SQUARE_NAME.test(fromSquare) || !SQUARE_NAME.test(toSquare)) return null;
   const files = Math.abs((fromSquare.codePointAt(0) ?? 0) - (toSquare.codePointAt(0) ?? 0));
   const ranks = Math.abs((fromSquare.codePointAt(1) ?? 0) - (toSquare.codePointAt(1) ?? 0));
@@ -455,7 +455,9 @@ export function Board({
           event.preventDefault();
           setPendingPromotion(null);
         }}
-        onClose={() =>{  setPendingPromotion(null); }}
+        onClose={() => {
+          setPendingPromotion(null);
+        }}
       >
         <p className="mb-3 text-sm font-semibold">Promote pawn to</p>
         <div className="grid grid-cols-4 gap-2">
@@ -464,7 +466,9 @@ export function Board({
               key={piece}
               type="button"
               className="btn btn-secondary flex h-14 items-center justify-center"
-              onClick={() =>{  playPromotion(piece); }}
+              onClick={() => {
+                playPromotion(piece);
+              }}
               aria-label={`Promote to ${piece}`}
             >
               <PieceImage

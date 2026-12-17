@@ -19,7 +19,7 @@ export function MoveControls({
   const previewing = mode.kind === 'preview';
   const selectedPly =
     mode.kind === 'preview' ? mode.miss.ply : mode.kind === 'review' ? mode.ply : null;
-  const at = previewing ? mode.step : selectedPly ?? total;
+  const at = previewing ? mode.step : (selectedPly ?? total);
   const end = previewing ? mode.line.length : total;
   const atStart = previewing ? false : at <= 0;
   const atEnd = previewing ? false : at >= total;
@@ -45,7 +45,9 @@ export function MoveControls({
         <button
           type="button"
           className="btn btn-secondary flex-1 py-2"
-          onClick={() =>{  select(previewing ? (at <= 1 ? null : 1) : 0); }}
+          onClick={() => {
+            select(previewing ? (at <= 1 ? null : 1) : 0);
+          }}
           disabled={atStart}
           aria-label="Start of game"
           title="Start of game"
@@ -55,7 +57,9 @@ export function MoveControls({
         <button
           type="button"
           className="btn btn-secondary flex-1 py-2"
-          onClick={() =>{  select(previewing ? (at <= 1 ? null : at - 1) : Math.max(0, at - 1)); }}
+          onClick={() => {
+            select(previewing ? (at <= 1 ? null : at - 1) : Math.max(0, at - 1));
+          }}
           disabled={atStart}
           aria-label="Previous move"
           title="Previous move"
@@ -65,7 +69,9 @@ export function MoveControls({
         <button
           type="button"
           className="btn btn-secondary flex-1 py-2"
-          onClick={() =>{  select(previewing ? (at >= end ? null : at + 1) : Math.min(total, at + 1)); }}
+          onClick={() => {
+            select(previewing ? (at >= end ? null : at + 1) : Math.min(total, at + 1));
+          }}
           disabled={atEnd}
           aria-label="Next move"
           title="Next move"
@@ -75,7 +81,9 @@ export function MoveControls({
         <button
           type="button"
           className="btn btn-secondary flex-1 py-2"
-          onClick={() =>{  select(previewing ? (at >= end ? null : end) : null); }}
+          onClick={() => {
+            select(previewing ? (at >= end ? null : end) : null);
+          }}
           disabled={atEnd && selectedPly === null}
           aria-label="End of game"
           title="End of game"

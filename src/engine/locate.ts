@@ -5,7 +5,9 @@ import path from 'node:path';
 /** Split a PATH-like environment variable, matching Windows' case-insensitive keys. */
 function pathEntries(env: Readonly<NodeJS.ProcessEnv>): string[] {
   const raw =
-    (env.PATH ?? env.Path ?? Object.entries(env).find(([key]) => key.toLowerCase() === 'path')?.[1]) ??
+    env.PATH ??
+    env.Path ??
+    Object.entries(env).find(([key]) => key.toLowerCase() === 'path')?.[1] ??
     '';
   return raw.split(path.delimiter).filter(Boolean);
 }
@@ -22,7 +24,10 @@ export function findOnPath(
   for (const directory of pathEntries(env)) {
     for (const name of names) {
       for (const extension of extensions) {
-        const candidate = path.join(directory, name.endsWith('.exe') ? name : `${name}${extension}`);
+        const candidate = path.join(
+          directory,
+          name.endsWith('.exe') ? name : `${name}${extension}`
+        );
         if (existsSync(candidate)) found.push(candidate);
       }
     }
@@ -42,7 +47,9 @@ function scanDirectory(directory: string, platform: NodeJS.Platform): string[] {
       .map((entry) => path.join(directory, entry.name))
       .filter((file) => {
         const name = path.basename(file).toLowerCase();
-        return platform === 'win32' ? name.endsWith('.exe') && name.includes('stockfish') : name.includes('stockfish');
+        return platform === 'win32'
+          ? name.endsWith('.exe') && name.includes('stockfish')
+          : name.includes('stockfish');
       });
   } catch {
     return [];
@@ -83,12 +90,14 @@ export function commonEnginePaths(
  * Ordered candidates for a local engine: an explicit path wins, then PATH, then
  * common install folders. Duplicates are removed; the list may be empty.
  */
-export function engineCandidates(options: Readonly<{
-  readonly explicitPath?: string | null;
-  readonly env?: Readonly<Record<string, string | undefined>>;
-  readonly platform?: NodeJS.Platform;
-  readonly home?: string;
-}>): string[] {
+export function engineCandidates(
+  options: Readonly<{
+    readonly explicitPath?: string | null;
+    readonly env?: Readonly<Record<string, string | undefined>>;
+    readonly platform?: NodeJS.Platform;
+    readonly home?: string;
+  }>
+): string[] {
   const platform = options.platform ?? process.platform;
   const env = options.env ?? process.env;
   const home = options.home ?? homedir();

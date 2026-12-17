@@ -14,7 +14,12 @@ import {
   type PieceThemeCatalogEntry
 } from '../../../src/shared/pieceThemes';
 
-export type { PieceCode, PieceColor, PieceKind, PieceThemeCatalogEntry } from '../../../src/shared/pieceThemes';
+export type {
+  PieceCode,
+  PieceColor,
+  PieceKind,
+  PieceThemeCatalogEntry
+} from '../../../src/shared/pieceThemes';
 
 export type PieceTheme = PieceThemeCatalogEntry;
 export type AssetPieceTheme = Exclude<PieceThemeCatalogEntry, { kind: 'builtin' }>;
@@ -107,7 +112,11 @@ export function isBuiltinPieceTheme(
 }
 
 /** Build the static URL for one piece in a runtime theme. */
-export function pieceUrl(theme: Readonly<AssetPieceTheme>, color: PieceColor, kind: PieceKind): string {
+export function pieceUrl(
+  theme: Readonly<AssetPieceTheme>,
+  color: PieceColor,
+  kind: PieceKind
+): string {
   const code = pieceKey(color, kind);
   return `${theme.baseUrl}/${code}.${theme.extension}`;
 }

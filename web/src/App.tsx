@@ -12,12 +12,7 @@ import { PuzzlesPage } from './components/PuzzlesPage';
 import { Sidebar } from './components/Sidebar';
 import { ThemesPage } from './components/ThemesPage';
 import { api } from './lib/api';
-import {
-  clearAccount,
-  getAccount,
-  saveAccount,
-  type StoredAccount
-} from './lib/account';
+import { clearAccount, getAccount, saveAccount, type StoredAccount } from './lib/account';
 import { refreshCourses, startLive, useLive } from './lib/live';
 import { syncBoardWithAccount } from './lib/boardThemes';
 import { syncPieceThemeWithAccount } from './lib/pieceThemes';
@@ -73,9 +68,9 @@ export function App() {
     };
   }, []);
 
-  const gameMatch = /^\/game\/([a-f0-9]{8})$/ui.exec(pathname);
+  const gameMatch = /^\/game\/([a-f0-9]{8})$/iu.exec(pathname);
   const gameId = gameMatch?.[1] ?? null;
-  const courseMatch = /^\/course\/([a-f0-9]{8})$/ui.exec(pathname);
+  const courseMatch = /^\/course\/([a-f0-9]{8})$/iu.exec(pathname);
   const courseId = courseMatch?.[1] ?? null;
   const classroom = pathname === '/classroom';
   const themesPage = pathname === '/themes';
@@ -128,11 +123,21 @@ export function App() {
         account={account}
         accountBusy={signingOut}
         onToggleCollapsed={toggleCollapsed}
-        onCloseMobile={() =>{  setMobileOpen(false); }}
-        onNewGame={() =>{  setNewGameOpen(true); }}
-        onNewCourse={() =>{  setNewCourseOpen(true); }}
-        onAccount={() =>{  setAccountOpen(true); }}
-        onSignOut={() =>{  void signOut(); }}
+        onCloseMobile={() => {
+          setMobileOpen(false);
+        }}
+        onNewGame={() => {
+          setNewGameOpen(true);
+        }}
+        onNewCourse={() => {
+          setNewCourseOpen(true);
+        }}
+        onAccount={() => {
+          setAccountOpen(true);
+        }}
+        onSignOut={() => {
+          void signOut();
+        }}
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
@@ -140,7 +145,9 @@ export function App() {
           <button
             type="button"
             className="rounded-lg p-1.5 text-muted hover:bg-white/10 hover:text-ink"
-            onClick={() =>{  setMobileOpen(true); }}
+            onClick={() => {
+              setMobileOpen(true);
+            }}
             aria-label="Open menu"
           >
             <MenuIcon className="h-5 w-5" />
@@ -168,7 +175,11 @@ export function App() {
               account={account}
             />
           ) : classroom ? (
-            <Classroom onNewCourse={() =>{  setNewCourseOpen(true); }} />
+            <Classroom
+              onNewCourse={() => {
+                setNewCourseOpen(true);
+              }}
+            />
           ) : themesPage ? (
             <ThemesPage />
           ) : puzzlesPage ? (
@@ -176,8 +187,12 @@ export function App() {
           ) : (
             <Games
               account={account}
-              onNewGame={() =>{  setNewGameOpen(true); }}
-              onOpenAccount={() =>{  setAccountOpen(true); }}
+              onNewGame={() => {
+                setNewGameOpen(true);
+              }}
+              onOpenAccount={() => {
+                setAccountOpen(true);
+              }}
             />
           )}
         </main>
@@ -199,10 +214,19 @@ export function App() {
         <NewGameDialog
           open
           account={account}
-          onClose={() =>{  setNewGameOpen(false); }}
+          onClose={() => {
+            setNewGameOpen(false);
+          }}
         />
       )}
-      {newCourseOpen && <NewCourseDialog open onClose={() =>{  setNewCourseOpen(false); }} />}
+      {newCourseOpen && (
+        <NewCourseDialog
+          open
+          onClose={() => {
+            setNewCourseOpen(false);
+          }}
+        />
+      )}
       {accountOpen && (
         <AccountDialog
           open
@@ -217,7 +241,9 @@ export function App() {
             }
             refreshCourses();
           }}
-          onClose={() =>{  setAccountOpen(false); }}
+          onClose={() => {
+            setAccountOpen(false);
+          }}
         />
       )}
     </div>

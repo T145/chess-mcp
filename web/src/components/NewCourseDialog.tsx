@@ -21,7 +21,10 @@ const SIDES: Array<{ value: CourseColor; label: string; hint: string }> = [
   { value: 'black', label: 'Black', hint: 'Learn the line as Black' }
 ];
 
-export function NewCourseDialog({ open, onClose }: Readonly<{ open: boolean; onClose: () => void }>) {
+export function NewCourseDialog({
+  open,
+  onClose
+}: Readonly<{ open: boolean; onClose: () => void }>) {
   const [name, setName] = useState(getPlayerName());
   const [title, setTitle] = useState('');
   const [side, setSide] = useState<CourseColor>('white');
@@ -44,8 +47,7 @@ export function NewCourseDialog({ open, onClose }: Readonly<{ open: boolean; onC
       .filter((entry) => mode === 'all' || isMainOpening(entry))
       .filter(
         (entry) =>
-          entry.name.toLowerCase().includes(needle) ||
-          entry.eco.toLowerCase().includes(needle)
+          entry.name.toLowerCase().includes(needle) || entry.eco.toLowerCase().includes(needle)
       )
       .slice(0, 8);
   }, [catalog, query, selected, mode]);
@@ -103,7 +105,9 @@ export function NewCourseDialog({ open, onClose }: Readonly<{ open: boolean; onC
           <input
             className="input"
             value={name}
-            onChange={(event) =>{  setName(event.target.value); }}
+            onChange={(event) => {
+              setName(event.target.value);
+            }}
             maxLength={40}
             placeholder="Player"
           />
@@ -116,7 +120,9 @@ export function NewCourseDialog({ open, onClose }: Readonly<{ open: boolean; onC
           <input
             className="input"
             value={title}
-            onChange={(event) =>{  setTitle(event.target.value); }}
+            onChange={(event) => {
+              setTitle(event.target.value);
+            }}
             maxLength={120}
             placeholder="Optional — named after the opening"
           />
@@ -128,7 +134,11 @@ export function NewCourseDialog({ open, onClose }: Readonly<{ open: boolean; onC
               Opening
             </span>
             {selected && (
-              <button type="button" className="text-[11px] text-accent-strong" onClick={clearOpening}>
+              <button
+                type="button"
+                className="text-[11px] text-accent-strong"
+                onClick={clearOpening}
+              >
                 Clear
               </button>
             )}
@@ -138,12 +148,12 @@ export function NewCourseDialog({ open, onClose }: Readonly<{ open: boolean; onC
               <button
                 key={option.value}
                 type="button"
-                onClick={() =>{  changeMode(option.value); }}
+                onClick={() => {
+                  changeMode(option.value);
+                }}
                 aria-pressed={mode === option.value}
                 className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors ${
-                  mode === option.value
-                    ? 'bg-accent/15 text-ink'
-                    : 'text-muted hover:text-ink'
+                  mode === option.value ? 'bg-accent/15 text-ink' : 'text-muted hover:text-ink'
                 }`}
               >
                 {option.label}
@@ -177,7 +187,9 @@ export function NewCourseDialog({ open, onClose }: Readonly<{ open: boolean; onC
                   <button
                     type="button"
                     className="w-full rounded px-2 py-1.5 text-left text-xs hover:bg-white/10"
-                    onClick={() =>{  choose(entry); }}
+                    onClick={() => {
+                      choose(entry);
+                    }}
                   >
                     <span className="font-semibold text-ink">{entry.name}</span>
                     <span className="ml-1.5 text-muted">
@@ -193,9 +205,8 @@ export function NewCourseDialog({ open, onClose }: Readonly<{ open: boolean; onC
           )}
           {selected && (
             <p className="mt-1.5 rounded-lg border border-accent/40 bg-accent/10 px-2.5 py-1.5 text-[11px] text-muted">
-              <span className="font-semibold text-ink">{selected.name}</span> ({selected.eco},
-              learn as {side}) ·{' '}
-              <span className="font-mono">{selected.moves.join(' ')}</span>
+              <span className="font-semibold text-ink">{selected.name}</span> ({selected.eco}, learn
+              as {side}) · <span className="font-mono">{selected.moves.join(' ')}</span>
             </p>
           )}
           {!selected && (
@@ -218,7 +229,9 @@ export function NewCourseDialog({ open, onClose }: Readonly<{ open: boolean; onC
                 <button
                   key={option.value}
                   type="button"
-                  onClick={() =>{  setSide(option.value); }}
+                  onClick={() => {
+                    setSide(option.value);
+                  }}
                   className={`rounded-xl border px-3 py-2.5 text-left transition-colors ${
                     side === option.value
                       ? 'border-accent/70 bg-accent/10'

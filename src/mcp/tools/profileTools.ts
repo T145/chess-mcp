@@ -9,9 +9,7 @@ import { requireProfile } from '../gameHelpers.js';
 import { textResult } from '../result.js';
 import { PROFILE_ID, PROFILE_TOKEN } from '../schemas.js';
 
-const PLATFORM_INPUT = z
-  .enum(CHESS_PLATFORMS)
-  .describe('Platform: chesscom or lichess.');
+const PLATFORM_INPUT = z.enum(CHESS_PLATFORMS).describe('Platform: chesscom or lichess.');
 
 /** Account tools: create / sign in / sign out, read and enrich a profile. */
 export function registerProfileTools(server: McpServer, ctx: Readonly<McpContext>): void {
@@ -136,9 +134,7 @@ export function registerProfileTools(server: McpServer, ctx: Readonly<McpContext
       ];
       for (const link of profile.links ?? []) {
         const rating =
-          link.rating === null
-            ? 'unrated'
-            : `${link.rating} ${link.ratingType ?? 'rating'}`;
+          link.rating === null ? 'unrated' : `${link.rating} ${link.ratingType ?? 'rating'}`;
         lines.push(`Linked ${link.platform}: @${link.username} (${rating})`);
       }
       for (const game of games) lines.push(formatGameLine(game));
@@ -239,11 +235,16 @@ export function registerProfileTools(server: McpServer, ctx: Readonly<McpContext
         `${list.games.length} recent ${PLATFORM_LABELS[platform]} games for @${list.username}:`
       ];
       for (const game of list.games) {
-        const white = game.whiteRating === null ? game.white : `${game.white} (${game.whiteRating})`;
-        const black = game.blackRating === null ? game.black : `${game.black} (${game.blackRating})`;
+        const white =
+          game.whiteRating === null ? game.white : `${game.white} (${game.whiteRating})`;
+        const black =
+          game.blackRating === null ? game.black : `${game.black} (${game.blackRating})`;
         const date =
-          game.playedAt === null ? 'unknown date' : new Date(game.playedAt).toISOString().slice(0, 10);
-        const state = game.importedGameId === null ? '' : ` · already local as ${game.importedGameId}`;
+          game.playedAt === null
+            ? 'unknown date'
+            : new Date(game.playedAt).toISOString().slice(0, 10);
+        const state =
+          game.importedGameId === null ? '' : ` · already local as ${game.importedGameId}`;
         lines.push(
           `${game.id} · ${white} vs ${black} · ${game.result} · ${game.timeClass ?? 'game'} · ${date}${state}`
         );
@@ -274,7 +275,9 @@ export function registerProfileTools(server: McpServer, ctx: Readonly<McpContext
           .min(1)
           .max(50)
           .optional()
-          .describe('Specific platform game ids from list_platform_games; omit for the newest games.')
+          .describe(
+            'Specific platform game ids from list_platform_games; omit for the newest games.'
+          )
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false }
     },

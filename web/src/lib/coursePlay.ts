@@ -128,10 +128,7 @@ export function loadResume(courseId: string): ResumePoint | null {
 
 export function saveResume(courseId: string, lessonId: string, ply: number): void {
   try {
-    window.localStorage.setItem(
-      `${RESUME_PREFIX}${courseId}`,
-      JSON.stringify({ lessonId, ply })
-    );
+    window.localStorage.setItem(`${RESUME_PREFIX}${courseId}`, JSON.stringify({ lessonId, ply }));
   } catch {
     // Without storage the course still works; it just starts from the top.
   }

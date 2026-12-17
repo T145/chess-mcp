@@ -30,9 +30,7 @@ export function platformRatingTitle(link: Readonly<ProfileLink>): string {
  * The link to show beside a username: the one with the highest published
  * rating, falling back to the first linked account when none is rated.
  */
-export function bestLinkedRating(
-  links: readonly ProfileLink[]
-): ProfileLink | null {
+export function bestLinkedRating(links: readonly ProfileLink[]): ProfileLink | null {
   let best: ProfileLink | null = null;
   for (const link of links) {
     if (link.rating === null) continue;
@@ -40,4 +38,3 @@ export function bestLinkedRating(
   }
   return best ?? links[0] ?? null;
 }
-

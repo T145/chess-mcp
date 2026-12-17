@@ -8,11 +8,7 @@ import { describe, expect, it } from 'vitest';
 
 import { createApp, type AppOptions, type PuzzleRoutes } from '../src/server/app.js';
 import { openDatabase } from '../src/database.js';
-import {
-  parseLichessCsvLine,
-  toStoredPuzzle,
-  type StoredPuzzle
-} from '../src/puzzles/core.js';
+import { parseLichessCsvLine, toStoredPuzzle, type StoredPuzzle } from '../src/puzzles/core.js';
 import {
   expectedScore,
   kFactor,
@@ -115,9 +111,7 @@ describe('PuzzleRatingStore', { tags: ['integration'] }, () => {
       });
 
       // A replay of the same puzzle is ignored.
-      expect(
-        store.record(aliceId, { puzzleId: 'p1', puzzleRating: 1200, score: 0 })
-      ).toBeNull();
+      expect(store.record(aliceId, { puzzleId: 'p1', puzzleRating: 1200, score: 0 })).toBeNull();
       expect(store.rating(aliceId)).toEqual({ rating: 1220, games: 1 });
 
       // Losing from 1220 (provisional K=40, equal opponent) is -21.
@@ -352,8 +346,6 @@ describe('PuzzleService rating', { tags: ['integration'] }, () => {
     }
   });
 });
-
-
 
 describe('PuzzleProgressStore', { tags: ['integration'] }, () => {
   it('keeps account progress across reopen, scopes anonymous progress, and cascades', () => {
@@ -682,4 +674,3 @@ describe('puzzle rating API', { tags: ['integration'] }, () => {
     }
   });
 });
-

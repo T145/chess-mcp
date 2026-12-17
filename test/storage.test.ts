@@ -61,7 +61,9 @@ function captureWarnings(): CapturedWarnings {
   return {
     messages,
     causes,
-    restore: () => { spy.mockRestore(); }
+    restore: () => {
+      spy.mockRestore();
+    }
   };
 }
 
@@ -140,9 +142,7 @@ describe('GameStorage', { tags: ['integration'] }, () => {
     // Notes are saved with the move but stay hidden while the game is live.
     expect(game.moves[0]?.note).toBeUndefined();
     expect(game.pgn).not.toContain('King pawn');
-    expect(reloaded.get(created.game.id).toSnapshot().moves[0]?.note).toBe(
-      'King pawn, eyes d5'
-    );
+    expect(reloaded.get(created.game.id).toSnapshot().moves[0]?.note).toBe('King pawn, eyes d5');
     expect(game.seats).toEqual({
       white: { kind: 'human', name: 'Alice' },
       black: { kind: 'human', name: 'Bob' }
@@ -150,10 +150,7 @@ describe('GameStorage', { tags: ['integration'] }, () => {
 
     // Original seat tokens still authorize moves after a restart.
     reloaded.move(created.game.id, 'e5', joined.token);
-    expect(reloaded.getPublic(created.game.id).moves.map((move) => move.san)).toEqual([
-      'e4',
-      'e5'
-    ]);
+    expect(reloaded.getPublic(created.game.id).moves.map((move) => move.san)).toEqual(['e4', 'e5']);
 
     reloaded.delete(created.game.id);
     expect(storage(dir).load()).toEqual([]);
@@ -374,4 +371,3 @@ describe('GameStorage', { tags: ['integration'] }, () => {
     expect(storeDb.loadReview(review.gameId)).toBeNull();
   });
 });
-

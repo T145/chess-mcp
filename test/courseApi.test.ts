@@ -95,10 +95,14 @@ async function startServer(): Promise<TestServer> {
     courses,
     courseProgress: progress
   });
-  const server = createServer((req, res) => { app(req, res); });
+  const server = createServer((req, res) => {
+    app(req, res);
+  });
   const wss = attachWebSocket(server, gameStore, { courses, courseProgress: progress });
 
-  await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve); });
+  await new Promise<void>((resolve) => {
+    server.listen(0, '127.0.0.1', resolve);
+  });
   const port = (server.address() as AddressInfo).port;
 
   return {
@@ -111,7 +115,11 @@ async function startServer(): Promise<TestServer> {
       await mcpHandler.close();
       await courseMcpHandler.close();
       server.closeAllConnections();
-      await new Promise<void>((resolve) => { server.close(() => { resolve(); }); });
+      await new Promise<void>((resolve) => {
+        server.close(() => {
+          resolve();
+        });
+      });
     }
   };
 }
@@ -231,9 +239,7 @@ describe('course HTTP API and WebSocket', { tags: ['integration'] }, () => {
         { learnerId: 'learner-1', answer: { from: 'f1', to: 'b5' } }
       );
       expect(wrongMove.body.correct).toBe(false);
-      expect(wrongMove.body.feedback).toBe(
-        'That move does not develop a piece or fight for e5.'
-      );
+      expect(wrongMove.body.feedback).toBe('That move does not develop a piece or fight for e5.');
 
       const rightMove = await post<QuizAnswerResult>(
         server.base,

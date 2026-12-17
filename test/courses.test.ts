@@ -113,19 +113,19 @@ describe('CourseStore', { tags: ['integration'] }, () => {
 
     const badExpected = introLesson();
     badExpected.steps[0] = { ply: 1, prompt: 'Wrong', expected: ['e5'] };
-    expect(() => store.addLesson(id, token, badExpected)).toThrow(/not legal/ui);
+    expect(() => store.addLesson(id, token, badExpected)).toThrow(/not legal/iu);
 
     const badMainline = introLesson('bad-mainline');
     badMainline.moves = ['e5'];
-    expect(() => store.addLesson(id, token, badMainline)).toThrow(/not legal/ui);
+    expect(() => store.addLesson(id, token, badMainline)).toThrow(/not legal/iu);
 
-    expect(() => store.addLesson(id, 'deadbeef', introLesson())).toThrow(/author token/ui);
+    expect(() => store.addLesson(id, 'deadbeef', introLesson())).toThrow(/author token/iu);
 
     store.addLesson(id, token, introLesson());
-    expect(() => store.addLesson(id, token, introLesson())).toThrow(/already exists/ui);
+    expect(() => store.addLesson(id, token, introLesson())).toThrow(/already exists/iu);
 
     const orphanQuiz = { ...choiceQuiz(), id: 'orphan', lessonId: 'missing' };
-    expect(() => store.addQuiz(id, token, orphanQuiz)).toThrow(/unknown lesson/ui);
+    expect(() => store.addQuiz(id, token, orphanQuiz)).toThrow(/unknown lesson/iu);
 
     expect(() => store.publish(id, token)).not.toThrow();
   });
@@ -149,7 +149,9 @@ describe('CourseStore', { tags: ['integration'] }, () => {
     const quiz = updated.course.quizzes.find((entry) => entry.id === 'find-nf3');
     if (!quiz || quiz.kind !== 'move') throw new Error('missing move quiz');
     // Keys are stored as canonical SAN, not as whatever the author typed.
-    expect(quiz.feedbackByMove).toEqual({ d4: 'd4 is reasonable, but Nf3 attacks e5 and develops.' });
+    expect(quiz.feedbackByMove).toEqual({
+      d4: 'd4 is reasonable, but Nf3 attacks e5 and develops.'
+    });
     expect(updated.course.quizzes).toHaveLength(1);
 
     expect(() =>
@@ -157,12 +159,12 @@ describe('CourseStore', { tags: ['integration'] }, () => {
         ...moveQuiz(),
         feedbackByMove: { e5: 'Illegal here.' }
       })
-    ).toThrow(/not legal/ui);
+    ).toThrow(/not legal/iu);
     expect(() =>
       store.updateQuiz(created.course.id, created.token, { ...moveQuiz(), id: 'missing' })
-    ).toThrow(/does not exist/ui);
+    ).toThrow(/does not exist/iu);
     expect(() => store.updateQuiz(created.course.id, 'deadbeef', moveQuiz())).toThrow(
-      /author token/ui
+      /author token/iu
     );
   });
 
@@ -174,7 +176,7 @@ describe('CourseStore', { tags: ['integration'] }, () => {
       authorKind: 'llm',
       authorName: 'Coach'
     });
-    expect(() => store.publish(created.course.id, created.token)).toThrow(/at least one lesson/ui);
+    expect(() => store.publish(created.course.id, created.token)).toThrow(/at least one lesson/iu);
   });
 
   it('replaces a lesson in place and rejects a bad replacement', () => {
@@ -216,16 +218,19 @@ describe('CourseStore', { tags: ['integration'] }, () => {
 
     // An unknown id is a create, not an update.
     expect(() => store.updateLesson(id, token, { ...introLesson(), id: 'missing' })).toThrow(
-      /does not exist/ui
+      /does not exist/iu
     );
     // A bad token cannot rewrite a lesson.
-    expect(() => store.updateLesson(id, 'deadbeef', introLesson())).toThrow(/author token/ui);
+    expect(() => store.updateLesson(id, 'deadbeef', introLesson())).toThrow(/author token/iu);
 
     // A rejected replacement leaves the stored lesson untouched.
     const illegalMoves = { ...introLesson(), moves: ['e5'] };
-    expect(() => store.updateLesson(id, token, illegalMoves)).toThrow(/not legal/ui);
-    const illegalExpected = { ...introLesson(), steps: [{ ply: 1, prompt: 'Wrong', expected: ['e5'] }] };
-    expect(() => store.updateLesson(id, token, illegalExpected)).toThrow(/not legal/ui);
+    expect(() => store.updateLesson(id, token, illegalMoves)).toThrow(/not legal/iu);
+    const illegalExpected = {
+      ...introLesson(),
+      steps: [{ ply: 1, prompt: 'Wrong', expected: ['e5'] }]
+    };
+    expect(() => store.updateLesson(id, token, illegalExpected)).toThrow(/not legal/iu);
     const duplicateVariations = {
       ...introLesson(),
       variations: [
@@ -233,10 +238,10 @@ describe('CourseStore', { tags: ['integration'] }, () => {
         { id: 'same', title: 'Two', fromPly: 0, moves: ['d4'] }
       ]
     };
-    expect(() => store.updateLesson(id, token, duplicateVariations)).toThrow(/duplicate id/ui);
+    expect(() => store.updateLesson(id, token, duplicateVariations)).toThrow(/duplicate id/iu);
     // A step past the end of the mainline is rejected too.
     const plyTooFar = { ...introLesson(), steps: [{ ply: 6, prompt: 'Past the end.' }] };
-    expect(() => store.updateLesson(id, token, plyTooFar)).toThrow(/ply/ui);
+    expect(() => store.updateLesson(id, token, plyTooFar)).toThrow(/ply/iu);
 
     const stored = store.get(id).lessons[0];
     expect(stored?.title).toBe('The Ruy Lopez (corrected)');

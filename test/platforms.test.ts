@@ -147,7 +147,7 @@ describe('platform account links', { tags: ['unit'] }, () => {
       expect(unrated.links?.[0]?.ratingType).toBeNull();
 
       await expect(service.link(alice.profile.id, 'lichess', 'nobody')).rejects.toThrow(
-        /not found/ui
+        /not found/iu
       );
     } finally {
       store.dispose();
@@ -270,7 +270,9 @@ describe('platform game import', { tags: ['unit'] }, () => {
               createdAt: 1_767_442_800_000
             }
           ];
-          return Promise.resolve(textResponse(`${lines.map((line) => JSON.stringify(line)).join('\n')}\n`));
+          return Promise.resolve(
+            textResponse(`${lines.map((line) => JSON.stringify(line)).join('\n')}\n`)
+          );
         }
         if (url.includes('/api/user/')) {
           return Promise.resolve(
@@ -330,9 +332,7 @@ describe('platform game import', { tags: ['unit'] }, () => {
         }
         if (url.endsWith('/stats')) return Promise.resolve(jsonResponse({}));
         if (url.includes('/pub/player/')) {
-          return Promise.resolve(
-            jsonResponse({ username: 'Hikaru', avatar: CHESSCOM_AVATAR })
-          );
+          return Promise.resolve(jsonResponse({ username: 'Hikaru', avatar: CHESSCOM_AVATAR }));
         }
         return Promise.resolve(jsonResponse({}, 404));
       };

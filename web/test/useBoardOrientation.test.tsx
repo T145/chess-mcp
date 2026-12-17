@@ -13,17 +13,23 @@ describe('the board orientation', { tags: ['component'] }, () => {
   it('flips between the two sides', () => {
     const { result } = renderHook(() => useBoardOrientation('white'));
 
-    act(() => { result.current.flip(); });
+    act(() => {
+      result.current.flip();
+    });
     expect(result.current.orientation).toBe('black');
 
-    act(() => { result.current.flip(); });
+    act(() => {
+      result.current.flip();
+    });
     expect(result.current.orientation).toBe('white');
   });
 
   it('accepts an explicit side, for a seat that changed', () => {
     const { result } = renderHook(() => useBoardOrientation('white'));
 
-    act(() => { result.current.setOrientation('black'); });
+    act(() => {
+      result.current.setOrientation('black');
+    });
 
     expect(result.current.orientation).toBe('black');
   });

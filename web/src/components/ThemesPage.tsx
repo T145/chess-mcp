@@ -7,9 +7,9 @@ export function ThemesPage() {
       <section className="py-10 sm:py-14">
         <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Board & pieces</h1>
         <p className="mt-3 max-w-2xl text-sm leading-6 text-muted">
-          Choose the board, the backdrop behind it, and the piece set used everywhere. Your
-          choices follow this browser, and signing in saves them to your account so they return
-          on any device pointed at this server.
+          Choose the board, the backdrop behind it, and the piece set used everywhere. Your choices
+          follow this browser, and signing in saves them to your account so they return on any
+          device pointed at this server.
         </p>
       </section>
 

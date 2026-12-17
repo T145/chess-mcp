@@ -155,11 +155,7 @@ function pgnResult(status: Readonly<GameStatus>): string {
 function cleanNote(note: string | undefined): string | undefined {
   if (!note) return undefined;
   // PGN comments cannot contain braces or newlines, and notes stay short.
-  const cleaned = note
-    .replaceAll(/[{}]/ug, '')
-    .replaceAll(/\s+/ug, ' ')
-    .trim()
-    .slice(0, 500);
+  const cleaned = note.replaceAll(/[{}]/gu, '').replaceAll(/\s+/gu, ' ').trim().slice(0, 500);
   return cleaned.length > 0 ? cleaned : undefined;
 }
 
@@ -176,9 +172,7 @@ function publicSeat(seat: Readonly<SeatState>): PublicSeat {
     kind: seat.kind,
     name: seat.name,
     ...(seat.profileId ? { profileId: seat.profileId } : {}),
-    ...(seat.bot
-      ? { bot: { presetId: seat.bot.presetId, rating: seat.bot.rating } }
-      : {})
+    ...(seat.bot ? { bot: { presetId: seat.bot.presetId, rating: seat.bot.rating } } : {})
   };
 }
 
@@ -283,9 +277,7 @@ export class Game implements GameView {
     game.lastMove = game.moves.at(-1) ?? null;
     game.drawOffer = snapshot.drawOffer;
     game.status =
-      snapshot.status.phase === 'playing'
-        ? statusFromPosition(game.chess)
-        : { ...snapshot.status };
+      snapshot.status.phase === 'playing' ? statusFromPosition(game.chess) : { ...snapshot.status };
     game.updatedAt = snapshot.updatedAt;
     if (snapshot.clock) {
       // Resume a live game from its saved banks, but keep the clock paused when
@@ -341,7 +333,8 @@ export class Game implements GameView {
 
   /** True while one colour is seated and the other seat is still open. */
   private get awaitingOpponent(): boolean {
-    const open = Number(this.seats.white.kind === 'open') + Number(this.seats.black.kind === 'open');
+    const open =
+      Number(this.seats.white.kind === 'open') + Number(this.seats.black.kind === 'open');
     return open === 1;
   }
 

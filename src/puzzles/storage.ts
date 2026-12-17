@@ -50,7 +50,9 @@ export class PuzzleStorage {
   }
 
   count(): number {
-    const row = this.db.prepare<[], { total: number }>('SELECT COUNT(*) AS total FROM puzzles').get();
+    const row = this.db
+      .prepare<[], { total: number }>('SELECT COUNT(*) AS total FROM puzzles')
+      .get();
     return row?.total ?? 0;
   }
 
@@ -107,7 +109,10 @@ export class PuzzleStorage {
    * in the same database); it is relaxed before the rating band and the theme,
    * so a solver who rated everything still gets a puzzle.
    */
-  next(query: Readonly<PuzzleQuery> = {}, skipAttemptedBy: string | null = null): StoredPuzzle | null {
+  next(
+    query: Readonly<PuzzleQuery> = {},
+    skipAttemptedBy: string | null = null
+  ): StoredPuzzle | null {
     const theme = query.theme ?? null;
     const rating = query.rating;
     const levels = [

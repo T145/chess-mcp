@@ -192,7 +192,10 @@ export class PieceThemeAssetService {
     if (this.isComplete(theme)) this.complete.add(theme.id);
   }
 
-  private fetchAsset(theme: Readonly<RuntimePieceThemeDefinition>, code: PieceCode): Promise<Buffer> {
+  private fetchAsset(
+    theme: Readonly<RuntimePieceThemeDefinition>,
+    code: PieceCode
+  ): Promise<Buffer> {
     const source = theme.assetSource;
     if (source.type === 'chesscom') {
       return this.fetchSizedPiece(CHESSCOM_BASE, source.slug, code);
@@ -256,9 +259,7 @@ export class PieceThemeAssetService {
 
       const bytes = Buffer.from(await response.arrayBuffer());
       const isPngBytes =
-        bytes.length > 8 &&
-        bytes[0] === 0x89 &&
-        bytes.subarray(1, 4).toString('latin1') === 'PNG';
+        bytes.length > 8 && bytes[0] === 0x89 && bytes.subarray(1, 4).toString('latin1') === 'PNG';
       if (!isPngBytes) throw new Error(`expected a PNG at ${url}`);
       return bytes;
     } catch (error) {

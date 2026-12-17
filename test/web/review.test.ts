@@ -102,7 +102,9 @@ describe('best-move arrow', { tags: ['unit'] }, () => {
   });
 
   it('draws nothing for a good move, the engine choice, or a missing review', () => {
-    expect(bestMoveArrow(reviewSummary({ moves: [moveReview({ quality: 'best' })] }), 1)).toBeNull();
+    expect(
+      bestMoveArrow(reviewSummary({ moves: [moveReview({ quality: 'best' })] }), 1)
+    ).toBeNull();
     expect(bestMoveArrow(reviewSummary({ moves: [blunder] }), null)).toBeNull();
     expect(bestMoveArrow(null, 1)).toBeNull();
   });

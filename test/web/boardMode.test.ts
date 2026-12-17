@@ -9,10 +9,7 @@ import {
 } from '../../web/src/lib/boardMode.js';
 import { moveReview, publicGame, record } from './fixtures.js';
 
-const MOVES = [
-  record('e4', 'e2', 'e4', 'white'),
-  record('e5', 'e7', 'e5', 'black')
-];
+const MOVES = [record('e4', 'e2', 'e4', 'white'), record('e5', 'e7', 'e5', 'black')];
 
 const GAME = publicGame({
   moves: MOVES,

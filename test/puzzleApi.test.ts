@@ -128,20 +128,18 @@ describe('puzzle API', { tags: ['integration'] }, () => {
       expect(((await next.json()) as { puzzle: PuzzleView }).puzzle.id).toBe('p1');
       expect(seen).toEqual({ rating: 1200, theme: 'mateIn1' });
 
-      const solved = await post<PuzzleAttemptResult>(
-        server.base,
-        '/api/puzzles/p1/attempt',
-        { move: 'a1a8', step: 0 }
-      );
+      const solved = await post<PuzzleAttemptResult>(server.base, '/api/puzzles/p1/attempt', {
+        move: 'a1a8',
+        step: 0
+      });
       expect(solved.status).toBe(200);
       expect(solved.body.correct).toBe(true);
       expect(solved.body.solved).toBe(true);
 
-      const invalid = await post<{ error: string }>(
-        server.base,
-        '/api/puzzles/p1/attempt',
-        { move: 'not-a-move', step: 0 }
-      );
+      const invalid = await post<{ error: string }>(server.base, '/api/puzzles/p1/attempt', {
+        move: 'not-a-move',
+        step: 0
+      });
       expect(invalid.status).toBe(400);
       expect(invalid.body.error).toContain('Invalid request');
 

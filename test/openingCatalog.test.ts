@@ -28,7 +28,18 @@ describe('opening catalog', { tags: ['unit'] }, () => {
 
     const najdorf = catalog.find((entry) => entry.eco === 'B90');
     expect(najdorf).toBeDefined();
-    expect(najdorf?.moves).toEqual(['e4', 'c5', 'Nf3', 'd6', 'd4', 'cxd4', 'Nxd4', 'Nf6', 'Nc3', 'a6']);
+    expect(najdorf?.moves).toEqual([
+      'e4',
+      'c5',
+      'Nf3',
+      'd6',
+      'd4',
+      'cxd4',
+      'Nxd4',
+      'Nf6',
+      'Nc3',
+      'a6'
+    ]);
 
     // The first Ruy Lopez line wins over the later duplicate name.
     const ruy = catalog.find((entry) => entry.eco === 'C60');
@@ -76,9 +87,9 @@ describe('opening catalog', { tags: ['unit'] }, () => {
     expect(openingSide('Ruy Lopez: Morphy Defense', ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5', 'a6'])).toBe(
       'white'
     );
-    expect(openingSide('Italian Game: Giuoco Piano', ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Bc5'])).toBe(
-      'white'
-    );
+    expect(
+      openingSide('Italian Game: Giuoco Piano', ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Bc5'])
+    ).toBe('white');
     expect(openingSide("King's Indian Attack: Sicilian Variation", ['Nf3', 'd5', 'g3'])).toBe(
       'white'
     );

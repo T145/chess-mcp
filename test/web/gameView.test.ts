@@ -15,8 +15,12 @@ function stubStorage(entries: Readonly<Record<string, string>> = {}): void {
   const values = new Map(Object.entries(entries));
   vi.stubGlobal('localStorage', {
     getItem: (key: string) => values.get(key) ?? null,
-    setItem: (key: string, value: string) => { values.set(key, value); },
-    removeItem: (key: string) => { values.delete(key); }
+    setItem: (key: string, value: string) => {
+      values.set(key, value);
+    },
+    removeItem: (key: string) => {
+      values.delete(key);
+    }
   });
 }
 
@@ -41,9 +45,7 @@ function storedAccount(id: string): StoredAccount {
 describe('board positions by ply', { tags: ['unit'] }, () => {
   it('rewinds to the start, replays one ply at a time, and clamps to the live position', () => {
     expect(fenAtPly(played, 0)).toBe(publicGame().initialFen);
-    expect(fenAtPly(played, 1)).toBe(
-      'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1'
-    );
+    expect(fenAtPly(played, 1)).toBe('rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1');
     expect(fenAtPly(played, 2)).toBe(
       'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2'
     );
@@ -85,9 +87,7 @@ describe('seat helpers', { tags: ['unit'] }, () => {
     expect(statusHint(publicGame(), true, false, null, false)).toBe('Hotseat: move either side');
     expect(statusHint(publicGame(), false, false, null, true)).toBe('Spectating live');
     expect(statusHint(publicGame(), false, true, null, false)).toBe('Your move');
-    expect(statusHint(publicGame(), false, false, null, false)).toBe(
-      'Waiting for the opponent'
-    );
+    expect(statusHint(publicGame(), false, false, null, false)).toBe('Waiting for the opponent');
   });
 });
 
@@ -103,7 +103,9 @@ describe('this browser seat', { tags: ['unit'] }, () => {
 
   it('falls back to the signed-in account that holds a seat', () => {
     stubStorage();
-    const game = publicGame({ seats: { white: { kind: 'human', name: 'Alice', profileId: 'p1' } } });
+    const game = publicGame({
+      seats: { white: { kind: 'human', name: 'Alice', profileId: 'p1' } }
+    });
 
     // Account seats authenticate with the session cookie, so the token is empty.
     expect(seatIdentity(game, 'game-1', storedAccount('p1'))).toEqual({

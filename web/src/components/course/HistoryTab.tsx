@@ -14,9 +14,7 @@ export function HistoryTab({
           Lesson history
         </p>
         {lesson?.history ? (
-          <p className="mt-2 whitespace-pre-line text-sm leading-6 text-ink">
-            {lesson.history}
-          </p>
+          <p className="mt-2 whitespace-pre-line text-sm leading-6 text-ink">{lesson.history}</p>
         ) : (
           <p className="mt-2 text-sm">
             No lesson history yet. The author can add it when writing the lesson.
@@ -30,13 +28,11 @@ export function HistoryTab({
           Course history
         </p>
         {course.history ? (
-          <p className="mt-2 whitespace-pre-line text-sm leading-6 text-ink">
-            {course.history}
-          </p>
+          <p className="mt-2 whitespace-pre-line text-sm leading-6 text-ink">{course.history}</p>
         ) : (
           <p className="mt-2 text-sm">
-            No course history yet. The author can set it with set_course_history on the course
-            MCP endpoint.
+            No course history yet. The author can set it with set_course_history on the course MCP
+            endpoint.
           </p>
         )}
       </section>

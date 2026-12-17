@@ -54,7 +54,9 @@ export function MissPreview({
         }`}
         aria-pressed={selected}
         title={`Show the board after ${cell.san}`}
-        onClick={() => { onSelectStep?.(cell.step); }}
+        onClick={() => {
+          onSelectStep?.(cell.step);
+        }}
       >
         {cell.san}
       </button>
@@ -62,9 +64,7 @@ export function MissPreview({
   };
 
   return (
-    <div
-      className={`border-l-2 border-[#ff7769]/70 bg-panel-2/50 py-1 pl-2 ${className}`}
-    >
+    <div className={`border-l-2 border-[#ff7769]/70 bg-panel-2/50 py-1 pl-2 ${className}`}>
       <div className="flex items-center gap-1 text-[11px]">
         <MoveBadge quality="miss" size={12} />
         <span className="font-semibold text-[#ff7769]">{move.san} was a miss</span>
@@ -76,8 +76,8 @@ export function MissPreview({
       </div>
       <p className="mt-0.5 text-[10px] leading-4 text-muted">
         {missReason(move)} The engine preferred{' '}
-        <span className="font-semibold text-ink">{best}</span> (
-        {formatEval(move.evalBeforeCp)} → {formatEval(move.evalAfterCp)}).
+        <span className="font-semibold text-ink">{best}</span> ({formatEval(move.evalBeforeCp)} →{' '}
+        {formatEval(move.evalAfterCp)}).
       </p>
       {rows.length > 0 && (
         <div className="mt-1.5 space-y-0.5 font-mono text-[11px] text-muted">
@@ -93,4 +93,3 @@ export function MissPreview({
     </div>
   );
 }
-

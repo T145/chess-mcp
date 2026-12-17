@@ -86,7 +86,9 @@ export function Sidebar({
       setMenuOpen(false);
     };
     window.addEventListener('pointerdown', onPointerDown);
-    return () =>{  window.removeEventListener('pointerdown', onPointerDown); };
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown);
+    };
   }, [menuOpen]);
 
   const closeAll = (): void => {
@@ -101,8 +103,7 @@ export function Sidebar({
   };
 
   const gamesActive = pathname === '/' || pathname.startsWith('/game/');
-  const classroomActive =
-    pathname.startsWith('/classroom') || pathname.startsWith('/course/');
+  const classroomActive = pathname.startsWith('/classroom') || pathname.startsWith('/course/');
   const themesActive = pathname === '/themes';
   const puzzlesActive = pathname.startsWith('/puzzles');
 
@@ -210,7 +211,13 @@ export function Sidebar({
         />
 
         <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto p-2">
-          <SidebarLink to="/" label="Games" active={gamesActive} compact={compact} onClick={closeAll}>
+          <SidebarLink
+            to="/"
+            label="Games"
+            active={gamesActive}
+            compact={compact}
+            onClick={closeAll}
+          >
             <HomeIcon className="h-4 w-4" />
           </SidebarLink>
           <SidebarLink
@@ -247,7 +254,9 @@ export function Sidebar({
             <button
               type="button"
               className={`btn btn-primary w-full py-2 text-xs ${compact ? 'justify-center px-0' : ''}`}
-              onClick={() =>{  setMenuOpen((open) => !open); }}
+              onClick={() => {
+                setMenuOpen((open) => !open);
+              }}
               aria-expanded={menuOpen}
               aria-haspopup="menu"
               title="New"
@@ -265,7 +274,9 @@ export function Sidebar({
                   type="button"
                   role="menuitem"
                   className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs text-ink hover:bg-white/10"
-                  onClick={() =>{  startNew(onNewGame); }}
+                  onClick={() => {
+                    startNew(onNewGame);
+                  }}
                 >
                   <PlusIcon className="h-4 w-4 text-muted" />
                   New game
@@ -274,7 +285,9 @@ export function Sidebar({
                   type="button"
                   role="menuitem"
                   className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs text-ink hover:bg-white/10"
-                  onClick={() =>{  startNew(onNewCourse); }}
+                  onClick={() => {
+                    startNew(onNewCourse);
+                  }}
                 >
                   <BookIcon className="h-4 w-4 text-muted" />
                   New course

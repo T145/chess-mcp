@@ -116,7 +116,9 @@ export function registerCourseTools(server: McpServer, ctx: Readonly<CourseMcpCo
     },
     ({ course_id }) => {
       const course = courses.get(course_id);
-      return textResult(`${formatCourseSummary(course)}\n\nJSON:\n${JSON.stringify(course, null, 2)}`);
+      return textResult(
+        `${formatCourseSummary(course)}\n\nJSON:\n${JSON.stringify(course, null, 2)}`
+      );
     }
   );
 
@@ -188,7 +190,7 @@ export function registerCourseTools(server: McpServer, ctx: Readonly<CourseMcpCo
       description:
         'Course authoring only. Append a quiz item. `move` quizzes are graded against accepted ' +
         'SAN moves in a FEN; `choice` quizzes have 2–8 options and one answerId. Set ' +
-        '`wrongFeedback` (and each wrong option\'s `feedback`) to explain incorrect answers. ' +
+        "`wrongFeedback` (and each wrong option's `feedback`) to explain incorrect answers. " +
         'Requires the author token.',
       inputSchema: z.object({
         course_id: COURSE_ID,
@@ -269,9 +271,7 @@ export function registerCourseTools(server: McpServer, ctx: Readonly<CourseMcpCo
     },
     ({ course_id, author_token, history }) => {
       const course = courses.setHistory(course_id, author_token, history);
-      return textResult(
-        ['Course history updated.', '', formatCourseSummary(course)].join('\n')
-      );
+      return textResult(['Course history updated.', '', formatCourseSummary(course)].join('\n'));
     }
   );
 

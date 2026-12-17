@@ -42,7 +42,9 @@ export function ProfileAvatar({
           className="h-full w-full object-cover"
           decoding="async"
           referrerPolicy="no-referrer"
-          onError={() =>{  setBrokenUrl(src); }}
+          onError={() => {
+            setBrokenUrl(src);
+          }}
         />
       )}
     </span>

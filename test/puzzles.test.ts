@@ -122,10 +122,7 @@ describe('puzzle import', { tags: ['integration'] }, () => {
       const skippable = Buffer.from([
         0x50, 0x2a, 0x4d, 0x18, 0x04, 0x00, 0x00, 0x00, 0x01, 0x02, 0x03, 0x04
       ]);
-      writeFileSync(
-        file,
-        Buffer.concat([skippable, zstdCompressSync(Buffer.from(csv, 'utf8'))])
-      );
+      writeFileSync(file, Buffer.concat([skippable, zstdCompressSync(Buffer.from(csv, 'utf8'))]));
 
       const count = await importLichessPuzzles({ file, storage, maxRows: 10, perTheme: 10 });
       expect(count).toBe(2);

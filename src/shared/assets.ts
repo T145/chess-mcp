@@ -8,7 +8,9 @@ import { readFileSync } from 'node:fs';
 export function isPngFile(file: string): boolean {
   try {
     const bytes = readFileSync(file);
-    return bytes.length > 8 && bytes[0] === 0x89 && bytes.subarray(1, 4).toString('latin1') === 'PNG';
+    return (
+      bytes.length > 8 && bytes[0] === 0x89 && bytes.subarray(1, 4).toString('latin1') === 'PNG'
+    );
   } catch {
     return false;
   }

@@ -24,12 +24,7 @@ import { Chess } from 'chess.js';
 
 import { hostBotPlatform, installBots, isPresetInstalled } from '../src/bots/cache.js';
 import { hostBotSearch, openBotSession } from '../src/bots/runtime.js';
-import {
-  BOT_PRESETS,
-  goTokens,
-  isPresetSupported,
-  type BotPreset
-} from '../src/shared/bots.js';
+import { BOT_PRESETS, goTokens, isPresetSupported, type BotPreset } from '../src/shared/bots.js';
 
 const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 /** A cold start on a shared runner is slow; the search itself is the preset's. */
@@ -69,7 +64,9 @@ async function checkPreset(preset: Readonly<BotPreset>, dataDir: string): Promis
   await installBots({
     dataDir,
     ids: [preset.id],
-    log: (message) => { console.log(`  ${message}`); }
+    log: (message) => {
+      console.log(`  ${message}`);
+    }
   });
 
   if (!isPresetInstalled(preset, dataDir)) {
@@ -82,7 +79,9 @@ async function checkPreset(preset: Readonly<BotPreset>, dataDir: string): Promis
     1,
     dataDir,
     null,
-    (message) => { console.log(`  ${message}`); }
+    (message) => {
+      console.log(`  ${message}`);
+    }
   );
   try {
     const move = await session.move(

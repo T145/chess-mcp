@@ -48,9 +48,7 @@ function isStoredAccount(value: unknown): value is StoredAccount {
     typeof value.id === 'string' &&
     typeof value.username === 'string' &&
     typeof value.name === 'string' &&
-    (value.imageUrl === undefined ||
-      value.imageUrl === null ||
-      typeof value.imageUrl === 'string')
+    (value.imageUrl === undefined || value.imageUrl === null || typeof value.imageUrl === 'string')
   );
 }
 

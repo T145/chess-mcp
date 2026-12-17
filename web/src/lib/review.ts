@@ -161,7 +161,7 @@ export function bestLineMoves(fen: string, pv: readonly string[]): VariationMove
   const chess = new Chess(fen);
   const moves: VariationMove[] = [];
   for (const uci of pv) {
-    const match = /^([a-h][1-8])([a-h][1-8])([qrbn])?$/ui.exec(uci);
+    const match = /^([a-h][1-8])([a-h][1-8])([qrbn])?$/iu.exec(uci);
     if (!match?.[1] || !match[2]) break;
     try {
       const played = chess.move({
@@ -188,11 +188,7 @@ export function bestLineMoves(fen: string, pv: readonly string[]): VariationMove
 }
 
 /** Number the variation into the same two-column rows as the move list. */
-export function bestLineRows(
-  fen: string,
-  pv: readonly string[],
-  ply: number
-): VariationRow[] {
+export function bestLineRows(fen: string, pv: readonly string[], ply: number): VariationRow[] {
   const moves = bestLineMoves(fen, pv);
   if (moves.length === 0) return [];
 

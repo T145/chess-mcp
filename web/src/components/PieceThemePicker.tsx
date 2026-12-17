@@ -48,7 +48,9 @@ export function PieceThemePicker() {
   useEffect(() => {
     void loadPieceThemeCatalog();
     const timer = window.setInterval(() => void loadPieceThemeCatalog(), 1_500);
-    return () =>{  window.clearInterval(timer); };
+    return () => {
+      window.clearInterval(timer);
+    };
   }, []);
 
   return (
@@ -62,7 +64,9 @@ export function PieceThemePicker() {
               key={theme.id}
               type="button"
               aria-pressed={active}
-              onClick={() =>{  setPieceTheme(theme.id); }}
+              onClick={() => {
+                setPieceTheme(theme.id);
+              }}
               className={`rounded-xl border p-2 text-left transition-colors ${
                 active
                   ? 'border-accent bg-accent/10'

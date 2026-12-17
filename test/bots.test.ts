@@ -6,7 +6,13 @@ import { BotDriver } from '../src/bots/driver.js';
 import { boardHistory } from '../src/bots/history.js';
 import { samplePolicy } from '../src/bots/policy.js';
 import { seededRandom } from '../src/bots/random.js';
-import { pickBackend, botHashMb, botTuningOptions, type BotMoveContext, type BotSession } from '../src/bots/runtime.js';
+import {
+  pickBackend,
+  botHashMb,
+  botTuningOptions,
+  type BotMoveContext,
+  type BotSession
+} from '../src/bots/runtime.js';
 import {
   BOT_PRESETS,
   DEFAULT_BOT_PRESET,
@@ -36,7 +42,9 @@ async function until(predicate: () => boolean, timeoutMs = 3_000): Promise<void>
   while (!predicate()) {
     if (Date.now() - started > timeoutMs) throw new Error('Timed out waiting for the bot.');
     // oxlint-disable-next-line no-await-in-loop -- polling is the point of this helper
-    await new Promise((resolve) => { setTimeout(resolve, 10); });
+    await new Promise((resolve) => {
+      setTimeout(resolve, 10);
+    });
   }
 }
 
@@ -177,9 +185,14 @@ describe('bot catalog', { tags: ['unit'] }, () => {
     ).toEqual(['wtime', '800', 'btime', '60000', 'movetime', '700']);
 
     // Without a turn, the smaller clock is the safe ceiling.
-    expect(
-      goTokens(preset('lc0').search, { whiteMs: 4_000, blackMs: 60_000 })
-    ).toEqual(['wtime', '4000', 'btime', '60000', 'movetime', '3900']);
+    expect(goTokens(preset('lc0').search, { whiteMs: 4_000, blackMs: 60_000 })).toEqual([
+      'wtime',
+      '4000',
+      'btime',
+      '60000',
+      'movetime',
+      '3900'
+    ]);
   });
 
   it('applies the documented Stockfish settings from the host and time control', () => {
@@ -465,7 +478,12 @@ describe('bot driver', { tags: ['unit'] }, () => {
       log: () => {},
       book: null,
       thinkDelayMs: () => 0,
-      createSession: () => Promise.resolve(fakeSession('e5', (fen) => { calls.push(fen); }))
+      createSession: () =>
+        Promise.resolve(
+          fakeSession('e5', (fen) => {
+            calls.push(fen);
+          })
+        )
     });
     driver.start();
 
@@ -476,7 +494,9 @@ describe('bot driver', { tags: ['unit'] }, () => {
     expect(calls).toHaveLength(1);
 
     store.resign(created.game.id, created.token);
-    await new Promise((resolve) => { setTimeout(resolve, 50); });
+    await new Promise((resolve) => {
+      setTimeout(resolve, 50);
+    });
     expect(store.get(created.game.id).moveCount).toBe(2);
 
     await driver.dispose();
@@ -500,10 +520,17 @@ describe('bot driver', { tags: ['unit'] }, () => {
       log: () => {},
       book: null,
       thinkDelayMs: () => 0,
-      createSession: () => Promise.resolve(fakeSession('e5', (fen) => { calls.push(fen); }))
+      createSession: () =>
+        Promise.resolve(
+          fakeSession('e5', (fen) => {
+            calls.push(fen);
+          })
+        )
     });
     driver.start();
-    await new Promise((resolve) => { setTimeout(resolve, 50); });
+    await new Promise((resolve) => {
+      setTimeout(resolve, 50);
+    });
 
     expect(calls).toHaveLength(0);
     expect(store.get(created.game.id).moveCount).toBe(0);
@@ -552,9 +579,6 @@ describe('bot driver', { tags: ['unit'] }, () => {
     store.dispose();
   });
 });
-
-
-
 
 describe('bot driver context', { tags: ['unit'] }, () => {
   it('passes the board history and ply to the session', async () => {
@@ -642,4 +666,3 @@ describe('bot driver context', { tags: ['unit'] }, () => {
     store.dispose();
   });
 });
-

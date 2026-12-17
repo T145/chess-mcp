@@ -60,7 +60,11 @@ export function ProfileCard({
             className="flex min-w-0 flex-1 items-center gap-2 rounded-lg p-1 text-left transition-colors hover:bg-white/5"
             title="Account settings"
           >
-            <ProfileAvatar name={account.name} imageUrl={account.imageUrl} className="h-8 w-8 text-xs" />
+            <ProfileAvatar
+              name={account.name}
+              imageUrl={account.imageUrl}
+              className="h-8 w-8 text-xs"
+            />
             <span className="min-w-0 flex-1">
               <span className="block truncate text-xs font-semibold leading-4 text-ink">
                 {account.name}

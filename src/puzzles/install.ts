@@ -241,8 +241,7 @@ export class PuzzleInstaller {
     this.onProgress?.({
       receivedBytes,
       totalBytes,
-      percent:
-        totalBytes > 0 ? Math.min(100, Math.round((receivedBytes / totalBytes) * 100)) : null
+      percent: totalBytes > 0 ? Math.min(100, Math.round((receivedBytes / totalBytes) * 100)) : null
     });
   }
 
@@ -380,10 +379,7 @@ export class PuzzleInstaller {
   }
 
   /** Fetch one byte range, resuming its part file and retrying dropped streams. */
-  private async transferPart(
-    index: number,
-    plan: Readonly<DownloadPlan>
-  ): Promise<PartOutcome> {
+  private async transferPart(index: number, plan: Readonly<DownloadPlan>): Promise<PartOutcome> {
     for (let attempt = 1; ; attempt += 1) {
       try {
         // oxlint-disable-next-line no-await-in-loop -- retries are sequential by design

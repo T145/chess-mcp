@@ -43,11 +43,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-async function request<T>(
-  baseUrl: string,
-  apiPath: string,
-  options?: RequestOptions
-): Promise<T> {
+async function request<T>(baseUrl: string, apiPath: string, options?: RequestOptions): Promise<T> {
   const headers = new Headers();
   if (options?.body !== undefined) headers.set('content-type', 'application/json');
 
@@ -206,7 +202,6 @@ async function playGame(
   }
 }
 
-
 /** `pnpm bots -- play --bot maia3 --rating 1500 --create white` */
 export async function playCommand(argv: readonly string[]): Promise<void> {
   const { values } = parseArgs({
@@ -302,4 +297,3 @@ Options:
   --data-dir <dir>   Data directory holding engine/bots and openings
   --engine <path>    Override the engine binary or ONNX model file
   --no-book          Never use the opening book`;
-

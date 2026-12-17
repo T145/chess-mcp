@@ -11,11 +11,7 @@ import type {
 import { MOVE_QUALITIES } from '../../../src/shared/protocol';
 import { formatEval, winProbability } from '../../../src/shared/eval';
 import { fenAfterPly, lastBookPly } from '../../../src/shared/openings';
-import {
-  EVAL_MARKER_COLORS,
-  isEvalMarkerQuality,
-  QUALITY_STYLES
-} from '../lib/review';
+import { EVAL_MARKER_COLORS, isEvalMarkerQuality, QUALITY_STYLES } from '../lib/review';
 import { MissPreview } from './MissPreview';
 import { MoveBadge } from './MoveBadge';
 import { OpeningLabel } from './OpeningLabel';
@@ -124,7 +120,12 @@ function EvalGraph({
         onSelectPly(Math.max(0, Math.min(last, Math.round(ratio * last))));
       }}
     >
-      <svg viewBox="0 0 100 40" preserveAspectRatio="none" className="h-20 w-full" aria-hidden="true">
+      <svg
+        viewBox="0 0 100 40"
+        preserveAspectRatio="none"
+        className="h-20 w-full"
+        aria-hidden="true"
+      >
         <defs>
           <clipPath id={whiteClip}>
             <rect x="0" y="0" width="100" height={GRAPH_MIDLINE} />
@@ -192,7 +193,10 @@ function EvalGraph({
   );
 }
 
-function QualityCounts({ review, color }: Readonly<{ review: ReviewSummary; color: 'white' | 'black' }>) {
+function QualityCounts({
+  review,
+  color
+}: Readonly<{ review: ReviewSummary; color: 'white' | 'black' }>) {
   const counts = review.counts[color];
   const shown = MOVE_QUALITIES.filter(
     (quality: MoveQuality) => quality !== 'forced' && counts[quality] > 0
@@ -241,7 +245,9 @@ function ReviewMoveCell({
       data-active={selected ? 'true' : undefined}
       title={detail}
       aria-label={`${move.san}, ${detail}`}
-      onClick={() =>{  onSelect(move.ply); }}
+      onClick={() => {
+        onSelect(move.ply);
+      }}
       className={`flex min-w-0 items-center gap-0.5 rounded px-1 py-0.5 text-left font-mono text-xs transition-colors ${
         selected ? 'bg-accent/20' : 'hover:bg-white/5'
       }`}
@@ -249,9 +255,7 @@ function ReviewMoveCell({
       <span className="flex w-5 shrink-0 items-center justify-start">
         <MoveBadge quality={move.quality} size={14} />
       </span>
-      <span className={selected ? 'font-semibold text-accent-strong' : 'text-ink'}>
-        {move.san}
-      </span>
+      <span className={selected ? 'font-semibold text-accent-strong' : 'text-ink'}>{move.san}</span>
     </button>
   );
 }
@@ -282,8 +286,11 @@ function ReviewMoveList({
     active?.scrollIntoView({ block: 'start' });
   }, [selectedPly]);
 
-  const rows: Array<{ number: number; white: MoveReview | undefined; black: MoveReview | undefined }> =
-    [];
+  const rows: Array<{
+    number: number;
+    white: MoveReview | undefined;
+    black: MoveReview | undefined;
+  }> = [];
   for (let index = 0; index < review.moves.length; index += 2) {
     rows.push({
       number: index / 2 + 1,
@@ -352,8 +359,7 @@ export function ReviewPanel({
       opening: move.opening ?? null
     }));
     const bookPly = lastBookPly(bookPlies);
-    const openingFen =
-      bookPly === null ? null : fenAfterPly(game.initialFen, game.moves, bookPly);
+    const openingFen = bookPly === null ? null : fenAfterPly(game.initialFen, game.moves, bookPly);
 
     return (
       <div className="scroll-thin min-h-0 space-y-3 overflow-y-auto p-3 lg:flex-1">

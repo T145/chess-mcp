@@ -103,7 +103,10 @@ export class BoardAssetService {
   catalog(): BoardCatalogResponse {
     const themes: BoardThemeEntry[] = ALL_BOARD_THEMES.map((theme) => {
       const ready = this.textureFile(theme.id) !== null;
-      return { ...theme, textureUrl: ready ? `/board-assets/${theme.id}.${textureExtension(theme)}` : null };
+      return {
+        ...theme,
+        textureUrl: ready ? `/board-assets/${theme.id}.${textureExtension(theme)}` : null
+      };
     });
     const backgrounds: BoardBackgroundEntry[] = BOARD_BACKGROUNDS.map((background) => ({
       ...background,
@@ -135,7 +138,9 @@ export class BoardAssetService {
 
   private async downloadAll(): Promise<void> {
     this.status = { ...this.status, phase: 'downloading', error: null };
-    this.log(`Boards: checking ${TEXTURE_COUNT} textures and ${BOARD_BACKGROUNDS.length} backdrops`);
+    this.log(
+      `Boards: checking ${TEXTURE_COUNT} textures and ${BOARD_BACKGROUNDS.length} backdrops`
+    );
     await mkdir(this.root, { recursive: true });
     await mkdir(this.backgroundsRoot, { recursive: true });
 
@@ -167,7 +172,9 @@ export class BoardAssetService {
         await this.downloadTexture(theme);
       } catch (error) {
         failures += 1;
-        this.log(`Board ${theme.id} failed: ${error instanceof Error ? error.message : String(error)}`);
+        this.log(
+          `Board ${theme.id} failed: ${error instanceof Error ? error.message : String(error)}`
+        );
       }
     }
     return failures + (await this.processTextures(index + 1));
@@ -226,7 +233,12 @@ export class BoardAssetService {
     }
     const maxAttempts = index === BOARD_SIZES.length - 1 ? ATTEMPTS : 1;
     try {
-      return await this.fetchFile(`${BOARD_TEXTURE_BASE}/${slug}/${size}.png`, 'png', 1, maxAttempts);
+      return await this.fetchFile(
+        `${BOARD_TEXTURE_BASE}/${slug}/${size}.png`,
+        'png',
+        1,
+        maxAttempts
+      );
     } catch (error) {
       return this.fetchTexture(slug, index + 1, error);
     }

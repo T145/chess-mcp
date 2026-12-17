@@ -5,12 +5,7 @@ import { UserError } from '../errors.js';
 import type { GameStorage } from '../storage.js';
 import type { GameStore, StoreEvent } from '../store.js';
 import type { OpeningBook, LoadedBook } from '../shared/openings.js';
-import type {
-  EngineStatus,
-  MoveRecord,
-  ReviewState,
-  ReviewSummary
-} from '../shared/protocol.js';
+import type { EngineStatus, MoveRecord, ReviewState, ReviewSummary } from '../shared/protocol.js';
 import { annotateWithBook } from './annotate.js';
 import { REVIEW_CLASSIFIER_VERSION, buildReview } from './classify.js';
 
@@ -92,7 +87,9 @@ export class ReviewService {
     this.unsubscribeStore =
       options.autoAnalyze === false
         ? () => {}
-        : this.store.subscribe((event) => { this.onStoreEvent(event); });
+        : this.store.subscribe((event) => {
+            this.onStoreEvent(event);
+          });
   }
 
   subscribe(listener: ReviewListener): () => void {
@@ -290,7 +287,9 @@ export class ReviewService {
     this.running = true;
     this.queued.delete(gameId);
     void this.analyze(gameId)
-      .catch((error: unknown) =>{  this.fail(gameId, error); })
+      .catch((error: unknown) => {
+        this.fail(gameId, error);
+      })
       .finally(() => {
         this.running = false;
         this.pump();
@@ -386,14 +385,21 @@ export class ReviewService {
       try {
         listener(state.gameId, state);
       } catch (error) {
-        this.log(`Review listener failed: ${error instanceof Error ? error.message : String(error)}`);
+        this.log(
+          `Review listener failed: ${error instanceof Error ? error.message : String(error)}`
+        );
       }
     }
   }
 }
 
-
 export type ReviewRoutes = Pick<
   ReviewService,
-  'start' | 'waitForCompletion' | 'state' | 'engineStatus' | 'retryEngineInstall' | 'subscribe' | 'subscribeEngine'
+  | 'start'
+  | 'waitForCompletion'
+  | 'state'
+  | 'engineStatus'
+  | 'retryEngineInstall'
+  | 'subscribe'
+  | 'subscribeEngine'
 >;

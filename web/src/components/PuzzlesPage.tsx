@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import type { MoveInput, MoveRecord } from '../../../src/shared/protocol';
-import type { PuzzleMove, PuzzleRating, PuzzleStatus, PuzzleView } from '../../../src/shared/puzzles';
+import type {
+  PuzzleMove,
+  PuzzleRating,
+  PuzzleStatus,
+  PuzzleView
+} from '../../../src/shared/puzzles';
 import { isRecord } from '../../../src/shared/guards';
 import { api } from '../lib/api';
 import type { StoredAccount } from '../lib/account';
@@ -76,7 +81,10 @@ function moveToUci(move: Readonly<MoveInput>): string {
   return `${move.from}${move.to}${move.promotion ?? ''}`;
 }
 
-function toMoveRecord(move: Readonly<PuzzleMove> | null, color: 'white' | 'black'): MoveRecord | null {
+function toMoveRecord(
+  move: Readonly<PuzzleMove> | null,
+  color: 'white' | 'black'
+): MoveRecord | null {
   return move ? { san: '', from: move.from, to: move.to, color } : null;
 }
 
@@ -313,7 +321,11 @@ export function PuzzlesPage({ account }: Readonly<{ account: StoredAccount | nul
                               : 'text-muted'
                         }
                       >
-                        {lastDelta > 0 ? ` (+${lastDelta})` : lastDelta < 0 ? ` (${lastDelta})` : ' (±0)'}
+                        {lastDelta > 0
+                          ? ` (+${lastDelta})`
+                          : lastDelta < 0
+                            ? ` (${lastDelta})`
+                            : ' (±0)'}
                       </span>
                     )}
                   </span>
@@ -455,10 +467,7 @@ function PuzzleBoard({
   return (
     <section className="flex min-h-0 min-w-0 items-center justify-center">
       <div ref={boardSlotRef} className="flex h-full w-full items-center justify-center">
-        <div
-          className="w-full"
-          style={boardSize > 0 ? { width: boardSize } : undefined}
-        >
+        <div className="w-full" style={boardSize > 0 ? { width: boardSize } : undefined}>
           {fen && puzzle ? (
             <Board
               position={fen}

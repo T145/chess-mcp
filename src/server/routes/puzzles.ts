@@ -76,8 +76,6 @@ export function registerPuzzleRoutes(app: Express, ctx: Readonly<ServerContext>)
     // tracked per client address so they cannot skip ahead either.
     const profile = sessionProfile(ctx.profiles, req);
     const clientKey = req.ip ?? req.socket.remoteAddress ?? 'unknown';
-    res.json(
-      puzzles.attempt(req.params.id, body.move, body.step, profile?.id ?? null, clientKey)
-    );
+    res.json(puzzles.attempt(req.params.id, body.move, body.step, profile?.id ?? null, clientKey));
   });
 }

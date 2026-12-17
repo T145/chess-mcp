@@ -63,16 +63,18 @@ function archiveEntries(archivePath: string): string[] {
   if (result.status !== 0) {
     throw new Error(`Could not inspect the engine archive: ${result.stderr.trim()}`);
   }
-  return result.stdout
-    .split(/\r?\n/u)
-    .filter((entry) => entry.length > 0);
+  return result.stdout.split(/\r?\n/u).filter((entry) => entry.length > 0);
 }
 
 function powershellQuote(value: string): string {
   return `'${value.replaceAll("'", "''")}'`;
 }
 
-function extractArchive(archivePath: string, destination: string, asset: Readonly<ReleaseAsset>): void {
+function extractArchive(
+  archivePath: string,
+  destination: string,
+  asset: Readonly<ReleaseAsset>
+): void {
   const fromTar = spawnSync('tar', ['-xf', archivePath, '-C', destination], {
     encoding: 'utf8',
     windowsHide: true
@@ -325,4 +327,3 @@ export class EngineInstaller {
     }
   }
 }
-

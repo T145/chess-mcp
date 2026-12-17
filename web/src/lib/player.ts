@@ -10,9 +10,7 @@ const NAME_KEY = 'chess-mcp:name';
 
 function isPlayerIdentity(value: unknown): value is PlayerIdentity {
   if (!isRecord(value)) return false;
-  return (
-    (value.seat === 'white' || value.seat === 'black') && typeof value.token === 'string'
-  );
+  return (value.seat === 'white' || value.seat === 'black') && typeof value.token === 'string';
 }
 
 function playerKey(gameId: string): string {

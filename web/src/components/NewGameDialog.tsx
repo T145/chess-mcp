@@ -87,7 +87,9 @@ function BotPicker({
         className="input"
         value={preset.id}
         aria-label={`${label} engine`}
-        onChange={(event) =>{  onPreset(event.target.value); }}
+        onChange={(event) => {
+          onPreset(event.target.value);
+        }}
       >
         {AVAILABLE_BOTS.map((entry) => (
           <option key={entry.id} value={entry.id}>
@@ -100,7 +102,9 @@ function BotPicker({
           className="input"
           value={rating}
           aria-label={`${label} rating`}
-          onChange={(event) =>{  onRating(Number(event.target.value)); }}
+          onChange={(event) => {
+            onRating(Number(event.target.value));
+          }}
         >
           {preset.ratings.map((level) => (
             <option key={level} value={level}>
@@ -234,14 +238,16 @@ export function NewGameDialog({
                 <input
                   className="input"
                   value={name}
-                  onChange={(event) =>{  setName(event.target.value); }}
+                  onChange={(event) => {
+                    setName(event.target.value);
+                  }}
                   maxLength={40}
                   placeholder="Player"
                 />
               </label>
               <p className="rounded-lg border border-line bg-panel-2 px-3 py-2 text-[11px] leading-4 text-muted">
-                Playing as a guest. Sign in from the sidebar to keep this identity across games
-                and browser restarts.
+                Playing as a guest. Sign in from the sidebar to keep this identity across games and
+                browser restarts.
               </p>
             </>
           ))}
@@ -255,7 +261,9 @@ export function NewGameDialog({
               <button
                 key={option.value}
                 type="button"
-                onClick={() =>{  chooseOpponent(option.value); }}
+                onClick={() => {
+                  chooseOpponent(option.value);
+                }}
                 className={`rounded-xl border px-3 py-2.5 text-left transition-colors ${
                   opponent === option.value
                     ? 'border-accent/70 bg-accent/10'
@@ -278,7 +286,9 @@ export function NewGameDialog({
               <select
                 className="input"
                 value={botPreset.id}
-                onChange={(event) =>{  chooseBot(event.target.value); }}
+                onChange={(event) => {
+                  chooseBot(event.target.value);
+                }}
               >
                 {AVAILABLE_BOTS.map((entry) => (
                   <option key={entry.id} value={entry.id}>
@@ -296,7 +306,9 @@ export function NewGameDialog({
                 <select
                   className="input"
                   value={rating}
-                  onChange={(event) =>{  setRating(Number(event.target.value)); }}
+                  onChange={(event) => {
+                    setRating(Number(event.target.value));
+                  }}
                 >
                   {botPreset.ratings.map((level) => (
                     <option key={level} value={level}>
@@ -330,8 +342,8 @@ export function NewGameDialog({
               onRating={setBlackRating}
             />
             <p className="rounded-lg border border-line bg-panel-2 px-3 py-2 text-[11px] leading-4 text-muted">
-              Both seats are engines. The server plays the whole game on this machine and you
-              watch live; no seat token is issued, so nobody can move for either side.
+              Both seats are engines. The server plays the whole game on this machine and you watch
+              live; no seat token is issued, so nobody can move for either side.
             </p>
           </div>
         )}
@@ -346,7 +358,9 @@ export function NewGameDialog({
                 <button
                   key={option.value}
                   type="button"
-                  onClick={() =>{  setColor(option.value); }}
+                  onClick={() => {
+                    setColor(option.value);
+                  }}
                   className={`rounded-xl border px-3 py-2.5 text-left transition-colors ${
                     color === option.value
                       ? 'border-accent/70 bg-accent/10'
@@ -379,7 +393,9 @@ export function NewGameDialog({
                         key={preset.id}
                         type="button"
                         className={presetClass(timeControl === preset.id)}
-                        onClick={() =>{  setTimeControl(preset.id); }}
+                        onClick={() => {
+                          setTimeControl(preset.id);
+                        }}
                         aria-pressed={timeControl === preset.id}
                       >
                         {preset.label}
@@ -392,7 +408,9 @@ export function NewGameDialog({
             <button
               type="button"
               className={`w-full ${presetClass(timeControl === null)}`}
-              onClick={() =>{  setTimeControl(null); }}
+              onClick={() => {
+                setTimeControl(null);
+              }}
               aria-pressed={timeControl === null}
             >
               No clock

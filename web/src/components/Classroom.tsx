@@ -18,7 +18,8 @@ function CourseCard({
     ? course.lessons.reduce(
         (sum, lesson) =>
           sum +
-          lesson.steps.filter((step) => entry.completed.includes(`${lesson.id}:${step.ply}`)).length,
+          lesson.steps.filter((step) => entry.completed.includes(`${lesson.id}:${step.ply}`))
+            .length,
         0
       )
     : 0;
@@ -44,9 +45,7 @@ function CourseCard({
       <div className="min-w-0">
         <h3 className="truncate text-sm font-semibold">{displayCourseTitle(course)}</h3>
         <p className="mt-0.5 truncate text-[11px] text-muted">
-          {course.opening
-            ? `${course.opening.name} (${course.opening.eco})`
-            : 'Free-form course'}
+          {course.opening ? `${course.opening.name} (${course.opening.eco})` : 'Free-form course'}
         </p>
       </div>
 
@@ -111,9 +110,9 @@ export function Classroom({ onNewCourse }: Readonly<{ onNewCourse: () => void }>
             Learn openings with an <span className="text-accent-strong">AI coach</span>.
           </h1>
           <p className="mt-4 max-w-xl text-sm leading-6 text-muted sm:text-base">
-            Pick an opening, give the authoring prompt to an agent, and practise the mainline,
-            side lines, and quizzes on a real board. Progress is saved to your account, or to
-            this browser while signed out.
+            Pick an opening, give the authoring prompt to an agent, and practise the mainline, side
+            lines, and quizzes on a real board. Progress is saved to your account, or to this
+            browser while signed out.
           </p>
         </div>
 

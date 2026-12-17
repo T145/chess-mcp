@@ -114,7 +114,9 @@ describe('course seeded from a game', { tags: ['unit'] }, () => {
     expect(request.description).toContain('Engine analysis (depth 14): White 90.0% accuracy');
     expect(request.description).toContain('Errors: White 0 mistakes, 0 misses, 0 blunders');
     // Sorted by cost, capped at five entries, and phrased in pawns.
-    expect(request.description).toContain('- Ply 6: black played e4 (blunder, lost 6.0 pawns; best was d4)');
+    expect(request.description).toContain(
+      '- Ply 6: black played e4 (blunder, lost 6.0 pawns; best was d4)'
+    );
     expect(request.description).toContain('- Ply 2: black played e4');
     expect(request.description).not.toContain('- Ply 1:');
   });

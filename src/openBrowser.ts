@@ -39,7 +39,9 @@ export function openInBrowser(
 
   try {
     const child = spawn(command, [...args], { detached: true, stdio: 'ignore' });
-    child.on('error', (error) => { onError?.(`Could not open a browser: ${error.message}`); });
+    child.on('error', (error) => {
+      onError?.(`Could not open a browser: ${error.message}`);
+    });
     child.unref();
   } catch (error) {
     onError?.(

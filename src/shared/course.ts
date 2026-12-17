@@ -239,4 +239,3 @@ export interface QuizAnswerResult {
 export interface PublishCourseRequest {
   readonly token: string;
 }
-

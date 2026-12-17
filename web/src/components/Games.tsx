@@ -6,20 +6,9 @@ import { api } from '../lib/api';
 import { BRAND_MARK } from '../lib/brand';
 import { errorMessage } from '../lib/errors';
 import { mergeGame, useLive } from '../lib/live';
-import {
-  getIdentity,
-  getPlayerName,
-  saveIdentity,
-  type PlayerIdentity
-} from '../lib/player';
+import { getIdentity, getPlayerName, saveIdentity, type PlayerIdentity } from '../lib/player';
 import { Link, navigate } from '../lib/router';
-import {
-  activeColor,
-  describeStatus,
-  resultLabel,
-  seatKindLabel,
-  seatLabel
-} from '../lib/status';
+import { activeColor, describeStatus, resultLabel, seatKindLabel, seatLabel } from '../lib/status';
 import { describeTimeControl } from '../../../src/shared/timeControl';
 import { ChevronRightIcon, CrownIcon, HistoryIcon, PlusIcon, SwapIcon } from './Icons';
 import { ImportGamesDialog } from './ImportGamesDialog';
@@ -40,7 +29,9 @@ function SeatRow({ game, color }: Readonly<{ game: PublicGame; color: Color }>) 
         } ${active ? 'live-dot ring-2 ring-accent/50' : ''}`}
         aria-hidden
       />
-      <span className="w-10 text-[10px] font-bold uppercase tracking-wider text-muted">{color}</span>
+      <span className="w-10 text-[10px] font-bold uppercase tracking-wider text-muted">
+        {color}
+      </span>
       <span
         className={`flex min-w-0 flex-1 items-center gap-1 ${
           seat.kind === 'open' ? 'text-muted' : 'font-medium'
@@ -49,7 +40,9 @@ function SeatRow({ game, color }: Readonly<{ game: PublicGame; color: Color }>) 
         {won && <CrownIcon className="h-3.5 w-3.5 shrink-0 text-yellow-400" />}
         <span className="truncate">{seatLabel(seat)}</span>
       </span>
-      <span className={`chip ${seat.kind === 'llm' ? 'chip-llm' : seat.kind === 'open' ? 'chip-open' : ''}`}>
+      <span
+        className={`chip ${seat.kind === 'llm' ? 'chip-llm' : seat.kind === 'open' ? 'chip-open' : ''}`}
+      >
         {seatKindLabel(seat)}
       </span>
     </div>
@@ -114,7 +107,9 @@ function GameCard({ game, onJoin, onSwap, busy }: Readonly<GameCardProps>) {
             type="button"
             className="btn btn-secondary flex-1 py-1.5 text-xs"
             disabled={busy}
-            onClick={() =>{  onJoin(game, seat); }}
+            onClick={() => {
+              onJoin(game, seat);
+            }}
           >
             Join {seat}
           </button>
@@ -125,7 +120,9 @@ function GameCard({ game, onJoin, onSwap, busy }: Readonly<GameCardProps>) {
             className="btn btn-ghost py-1.5 text-xs"
             disabled={busy}
             title="Swap seats before the first move"
-            onClick={() =>{  onSwap(game, identity); }}
+            onClick={() => {
+              onSwap(game, identity);
+            }}
           >
             <SwapIcon className="h-3.5 w-3.5" />
             Swap colors
@@ -176,7 +173,10 @@ export function Games({ onNewGame, account = null, onOpenAccount = NOOP }: Reado
     }
   };
 
-  const swap = async (game: Readonly<PublicGame>, identity: Readonly<PlayerIdentity>): Promise<void> => {
+  const swap = async (
+    game: Readonly<PublicGame>,
+    identity: Readonly<PlayerIdentity>
+  ): Promise<void> => {
     setPending(game.id);
     setError(null);
     try {
@@ -211,7 +211,9 @@ export function Games({ onNewGame, account = null, onOpenAccount = NOOP }: Reado
           <button
             type="button"
             className="btn btn-secondary h-10 px-4"
-            onClick={() =>{  setImportOpen(true); }}
+            onClick={() => {
+              setImportOpen(true);
+            }}
           >
             <HistoryIcon className="h-4 w-4" />
             Import games
@@ -233,13 +235,7 @@ export function Games({ onNewGame, account = null, onOpenAccount = NOOP }: Reado
 
         {sorted.length === 0 ? (
           <div className="panel flex flex-col items-center px-6 py-16 text-center">
-            <img
-              src={BRAND_MARK.src}
-              alt=""
-              width={56}
-              height={56}
-              className="mb-3 h-14 w-14"
-            />
+            <img src={BRAND_MARK.src} alt="" width={56} height={56} className="mb-3 h-14 w-14" />
             <h3 className="text-lg font-semibold">No games yet</h3>
             <p className="mt-1 max-w-sm text-sm text-muted">
               Create a board as White, Black, or an open hotseat. Then paste the invite prompt into
@@ -269,7 +265,9 @@ export function Games({ onNewGame, account = null, onOpenAccount = NOOP }: Reado
         <ImportGamesDialog
           open
           account={account}
-          onClose={() =>{  setImportOpen(false); }}
+          onClose={() => {
+            setImportOpen(false);
+          }}
           onOpenAccount={() => {
             setImportOpen(false);
             onOpenAccount();

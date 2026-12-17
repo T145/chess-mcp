@@ -107,12 +107,7 @@ export class ProgressStore {
   }
 
   /** Mark a lesson step complete. Idempotent, so replaying a step is harmless. */
-  recordStep(
-    courseId: string,
-    learnerId: string,
-    lessonId: string,
-    ply: number
-  ): ProgressView {
+  recordStep(courseId: string, learnerId: string, lessonId: string, ply: number): ProgressView {
     const lesson = checkId(lessonId, 'lessonId');
     if (!Number.isInteger(ply) || ply < 1) {
       throw new UserError('ply must be a positive integer.');
@@ -189,12 +184,7 @@ export class ProgressStore {
              data = excluded.data,
              updated_at = excluded.updated_at`
         )
-        .run(
-          progress.courseId,
-          progress.learnerId,
-          JSON.stringify(progress),
-          progress.updatedAt
-        );
+        .run(progress.courseId, progress.learnerId, JSON.stringify(progress), progress.updatedAt);
     } catch (error) {
       console.error(`Failed to save progress for ${progress.courseId}:`, error);
     }

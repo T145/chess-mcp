@@ -8,9 +8,9 @@
 
 ## Definition
 
-**desloppify** *(verb, informal, software)* `/diːˈslɒpɪfaɪ/` — from *de-* ("remove") + *slop* (AI-generated filler code/content) + *-ify* ("make").
+**desloppify** _(verb, informal, software)_ `/diːˈslɒpɪfaɪ/` — from _de-_ ("remove") + _slop_ (AI-generated filler code/content) + _-ify_ ("make").
 
- To reduce a codebase to the minimum correct, idiomatic, human-verifiable form: delete redundant, dead, and speculative code; split monolithic files into concept-named modules; merge duplicates; rename to match the concept; reformat with the canonical formatter. Behavior is preserved, and the preservation is proven by a named test.
+To reduce a codebase to the minimum correct, idiomatic, human-verifiable form: delete redundant, dead, and speculative code; split monolithic files into concept-named modules; merge duplicates; rename to match the concept; reformat with the canonical formatter. Behavior is preserved, and the preservation is proven by a named test.
 
 The term is not standard English and is defined only here. Its purpose is stated by the maintainers of the reference projects:
 
@@ -20,7 +20,7 @@ The term is not standard English and is defined only here. Its purpose is stated
 > "A high bar is held for all contributions to this project. … This project requires a human in the loop who understands the work produced by AI."
 > — ripgrep, `AI_POLICY.md`
 
-Derived forms: *desloppification* (n.), *desloppified* (adj.), *desloppifier* (n.).
+Derived forms: _desloppification_ (n.), _desloppified_ (adj.), _desloppifier_ (n.).
 
 ## The one goal
 

@@ -1,6 +1,11 @@
 import type { CSSProperties } from 'react';
 
-import type { Color, ProfileLink, PublicGame, TimeControlCategory } from '../../../src/shared/protocol';
+import type {
+  Color,
+  ProfileLink,
+  PublicGame,
+  TimeControlCategory
+} from '../../../src/shared/protocol';
 import type { MaterialPiece } from '../../../src/shared/material';
 import { formatClockTime } from '../../../src/shared/timeControl';
 import { bestLinkedRating, platformRatingTitle } from '../lib/platforms';
@@ -106,9 +111,7 @@ export function PlayerCard({
   const label = captured.length > 0 ? `Captured ${capturedLabel(captured)}` : null;
   const lowTime = clockMs !== null && clockMs < 20_000;
   const clockClass = `rounded-md border px-2 py-1 font-mono text-sm font-semibold tabular-nums ${
-    lowTime
-      ? 'border-danger/50 bg-danger/15 text-red-200'
-      : 'border-line bg-panel-2 text-ink'
+    lowTime ? 'border-danger/50 bg-danger/15 text-red-200' : 'border-line bg-panel-2 text-ink'
   } ${clockActive ? 'ring-1 ring-accent/50' : ''}`;
 
   return (
@@ -138,9 +141,7 @@ export function PlayerCard({
         )}
         <span
           className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border ${
-            color === 'white'
-              ? 'border-slate-300 bg-slate-100'
-              : 'border-slate-500 bg-slate-700'
+            color === 'white' ? 'border-slate-300 bg-slate-100' : 'border-slate-500 bg-slate-700'
           }`}
           title={`${color} pieces`}
           aria-hidden
@@ -155,7 +156,9 @@ export function PlayerCard({
             </span>
           )}
           {rating === null ? (
-            <span className="shrink-0 text-[10px] uppercase tracking-wider text-muted">{color}</span>
+            <span className="shrink-0 text-[10px] uppercase tracking-wider text-muted">
+              {color}
+            </span>
           ) : (
             <span
               className="shrink-0 text-[10px] font-semibold text-muted"

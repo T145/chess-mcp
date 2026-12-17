@@ -1,9 +1,6 @@
 import { useEffect, useState } from 'react';
 
-import type {
-  ChessPlatform,
-  PlatformGamePreview
-} from '../../../src/shared/protocol';
+import type { ChessPlatform, PlatformGamePreview } from '../../../src/shared/protocol';
 import type { StoredAccount } from '../lib/account';
 import { api } from '../lib/api';
 import { errorMessage } from '../lib/errors';
@@ -81,7 +78,9 @@ function GameChoice({ game, selected, onToggle }: Readonly<GameChoiceProps>) {
           checked={selected}
           disabled={importedGameId !== null}
           aria-label={`Select ${game.white} vs ${game.black}`}
-          onChange={() => { onToggle(game.id); }}
+          onChange={() => {
+            onToggle(game.id);
+          }}
         />
       </div>
 
@@ -93,56 +92,60 @@ function GameChoice({ game, selected, onToggle }: Readonly<GameChoiceProps>) {
           aria-label={`Select board: ${game.white} vs ${game.black}`}
           title={importedGameId ? 'Already in your library' : 'Select this game'}
           disabled={importedGameId !== null}
-          onClick={() => { onToggle(game.id); }}
+          onClick={() => {
+            onToggle(game.id);
+          }}
         >
           <MiniBoard fen={game.fen} className="w-28 sm:w-48" />
         </button>
 
         <div className="min-w-0 flex-1 space-y-1.5">
-        <div className="flex items-center justify-between gap-2 text-[11px] text-muted">
-          <span className="font-semibold text-ink">{game.result}</span>
-          <span>{game.timeClass ?? 'game'} · {formatDate(game.playedAt)}</span>
-        </div>
-
-        <div className="space-y-1 text-xs">
-          <div className="flex items-center gap-2">
-            <span
-              className="h-2 w-2 shrink-0 rounded-full border border-slate-300 bg-slate-100"
-              aria-hidden
-            />
-            <span className="min-w-0 flex-1 truncate font-medium">{game.white}</span>
-            <span className="shrink-0 text-muted">{ratingText(game.whiteRating)}</span>
+          <div className="flex items-center justify-between gap-2 text-[11px] text-muted">
+            <span className="font-semibold text-ink">{game.result}</span>
+            <span>
+              {game.timeClass ?? 'game'} · {formatDate(game.playedAt)}
+            </span>
           </div>
-          <div className="flex items-center gap-2">
-            <span
-              className="h-2 w-2 shrink-0 rounded-full border border-slate-500 bg-slate-700"
-              aria-hidden
-            />
-            <span className="min-w-0 flex-1 truncate font-medium">{game.black}</span>
-            <span className="shrink-0 text-muted">{ratingText(game.blackRating)}</span>
+
+          <div className="space-y-1 text-xs">
+            <div className="flex items-center gap-2">
+              <span
+                className="h-2 w-2 shrink-0 rounded-full border border-slate-300 bg-slate-100"
+                aria-hidden
+              />
+              <span className="min-w-0 flex-1 truncate font-medium">{game.white}</span>
+              <span className="shrink-0 text-muted">{ratingText(game.whiteRating)}</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <span
+                className="h-2 w-2 shrink-0 rounded-full border border-slate-500 bg-slate-700"
+                aria-hidden
+              />
+              <span className="min-w-0 flex-1 truncate font-medium">{game.black}</span>
+              <span className="shrink-0 text-muted">{ratingText(game.blackRating)}</span>
+            </div>
           </div>
-        </div>
 
-        <div className="flex items-center justify-between gap-2 border-t border-line pt-2">
-          {game.url ? (
-            <a
-              href={game.url}
-              target="_blank"
-              rel="noreferrer"
-              className="truncate text-[11px] text-muted underline-offset-2 hover:text-ink hover:underline"
-            >
-              View on {platformLabel(game.platform)}
-            </a>
-          ) : (
-            <span className="text-[11px] text-muted">{platformLabel(game.platform)}</span>
-          )}
+          <div className="flex items-center justify-between gap-2 border-t border-line pt-2">
+            {game.url ? (
+              <a
+                href={game.url}
+                target="_blank"
+                rel="noreferrer"
+                className="truncate text-[11px] text-muted underline-offset-2 hover:text-ink hover:underline"
+              >
+                View on {platformLabel(game.platform)}
+              </a>
+            ) : (
+              <span className="text-[11px] text-muted">{platformLabel(game.platform)}</span>
+            )}
 
-          {importedGameId ? (
-            <Link to={`/game/${importedGameId}`} className="chip chip-llm shrink-0">
-              In library
-            </Link>
-          ) : null}
-        </div>
+            {importedGameId ? (
+              <Link to={`/game/${importedGameId}`} className="chip chip-llm shrink-0">
+                In library
+              </Link>
+            ) : null}
+          </div>
         </div>
       </div>
     </article>
@@ -171,13 +174,13 @@ export function ImportGamesDialog({
   const [notice, setNotice] = useState<string | null>(null);
 
   const linked = account?.links ?? [];
-  const linkedPlatforms = PLATFORMS.filter(
-    (entry) => linked.some((link) => link.platform === entry.id)
+  const linkedPlatforms = PLATFORMS.filter((entry) =>
+    linked.some((link) => link.platform === entry.id)
   );
   const activePlatform =
     platform !== null && linkedPlatforms.some((entry) => entry.id === platform)
       ? platform
-      : linkedPlatforms[0]?.id ?? null;
+      : (linkedPlatforms[0]?.id ?? null);
 
   /** Re-read the list after an import so entries become "In library". */
   const refresh = async (): Promise<void> => {
@@ -343,7 +346,9 @@ export function ImportGamesDialog({
         <input
           className="input"
           value={query}
-          onChange={(event) => { setQuery(event.target.value); }}
+          onChange={(event) => {
+            setQuery(event.target.value);
+          }}
           placeholder="Search player, result, rating, or date"
           aria-label="Search platform games"
         />
@@ -392,7 +397,9 @@ export function ImportGamesDialog({
                 type="button"
                 className="btn btn-ghost px-2.5 py-1.5 text-xs"
                 disabled={busy}
-                onClick={() => { setSelected(new Set()); }}
+                onClick={() => {
+                  setSelected(new Set());
+                }}
               >
                 Clear
               </button>
@@ -410,7 +417,10 @@ export function ImportGamesDialog({
               className="btn btn-secondary px-2.5 py-1.5 text-xs"
               disabled={busy || availableShown.length === 0}
               onClick={() => {
-                void importGames(availableShown.map((game) => game.id), 'the shown games');
+                void importGames(
+                  availableShown.map((game) => game.id),
+                  'the shown games'
+                );
               }}
             >
               Import all shown ({availableShown.length})
@@ -419,7 +429,9 @@ export function ImportGamesDialog({
               type="button"
               className="btn btn-primary px-2.5 py-1.5 text-xs"
               disabled={busy || selectedCount === 0}
-              onClick={() => { void importGames([...selected], 'your selection'); }}
+              onClick={() => {
+                void importGames([...selected], 'your selection');
+              }}
             >
               {busy ? 'Importing…' : `Import selected (${selectedCount})`}
             </button>

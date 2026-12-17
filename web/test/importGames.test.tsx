@@ -44,15 +44,18 @@ const ACCOUNT: StoredAccount = {
 };
 
 const mocks = vi.hoisted(() => ({
-  list: vi.fn<(id: string, platform: ChessPlatform, count: number) => Promise<PlatformGameListResponse>>(),
-  importGames: vi.fn<
-    (
-      id: string,
-      platform: ChessPlatform,
-      count?: number,
-      games?: readonly string[]
-    ) => Promise<ImportGamesResponse>
-  >()
+  list: vi.fn<
+    (id: string, platform: ChessPlatform, count: number) => Promise<PlatformGameListResponse>
+  >(),
+  importGames:
+    vi.fn<
+      (
+        id: string,
+        platform: ChessPlatform,
+        count?: number,
+        games?: readonly string[]
+      ) => Promise<ImportGamesResponse>
+    >()
 }));
 
 vi.mock('../src/lib/api', () => ({
@@ -77,12 +80,7 @@ beforeEach(() => {
 describe('the import games menu', { tags: ['component'] }, () => {
   it('previews a candidate and imports the selected game', async () => {
     render(
-      <ImportGamesDialog
-        open
-        account={ACCOUNT}
-        onClose={() => {}}
-        onOpenAccount={() => {}}
-      />
+      <ImportGamesDialog open account={ACCOUNT} onClose={() => {}} onOpenAccount={() => {}} />
     );
 
     await waitFor(() => {
@@ -90,14 +88,10 @@ describe('the import games menu', { tags: ['component'] }, () => {
     });
     expect(screen.getByText('DrNykterstein')).toBeTruthy();
     expect(screen.getByText('3195')).toBeTruthy();
-    expect(
-      screen.getByRole('checkbox', { name: 'Select Alice vs DrNykterstein' })
-    ).toBeTruthy();
+    expect(screen.getByRole('checkbox', { name: 'Select Alice vs DrNykterstein' })).toBeTruthy();
 
     // The board preview is itself the selection control.
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Select board: Alice vs DrNykterstein' })
-    );
+    fireEvent.click(screen.getByRole('button', { name: 'Select board: Alice vs DrNykterstein' }));
     fireEvent.click(screen.getByRole('button', { name: /Import selected \(1\)/u }));
 
     await waitFor(() => {
@@ -107,12 +101,7 @@ describe('the import games menu', { tags: ['component'] }, () => {
 
   it('filters candidates with the search bar and can import all shown', async () => {
     render(
-      <ImportGamesDialog
-        open
-        account={ACCOUNT}
-        onClose={() => {}}
-        onOpenAccount={() => {}}
-      />
+      <ImportGamesDialog open account={ACCOUNT} onClose={() => {}} onOpenAccount={() => {}} />
     );
     await waitFor(() => {
       expect(mocks.list).toHaveBeenCalled();
@@ -140,17 +129,12 @@ describe('the import games menu', { tags: ['component'] }, () => {
       games: [{ ...CANDIDATE, importedGameId: 'local-1' }]
     });
     render(
-      <ImportGamesDialog
-        open
-        account={ACCOUNT}
-        onClose={() => {}}
-        onOpenAccount={() => {}}
-      />
+      <ImportGamesDialog open account={ACCOUNT} onClose={() => {}} onOpenAccount={() => {}} />
     );
 
-    expect(
-      (await screen.findByRole('link', { name: 'In library' })).getAttribute('href')
-    ).toBe('/game/local-1');
+    expect((await screen.findByRole('link', { name: 'In library' })).getAttribute('href')).toBe(
+      '/game/local-1'
+    );
     expect(
       screen
         .getByRole('checkbox', { name: 'Select Alice vs DrNykterstein' })

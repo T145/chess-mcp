@@ -610,7 +610,6 @@ export const BOARD_BACKGROUNDS: readonly BoardBackgroundDefinition[] = [
   }
 ];
 
-
 /**
  * Boards that ship with a monthly drop, one 1600 px board render each, keyed by
  * the drop catalog id on `assets-themes.chess.com`. The square colours are sampled
@@ -756,7 +755,7 @@ export const DROP_BOARDS: readonly BoardThemeDefinition[] = [
   {
     ...CHESSCOM,
     id: 'drop-htanm',
-    name: 'Valentine\'s 2025',
+    name: "Valentine's 2025",
     light: '#f0f0f0',
     dark: '#f0a0a0',
     texture: null,
@@ -1035,10 +1034,7 @@ export const DROP_BOARDS: readonly BoardThemeDefinition[] = [
 ];
 
 /** Every board the picker offers: the board-library styles, then the drops. */
-export const ALL_BOARD_THEMES: readonly BoardThemeDefinition[] = [
-  ...BOARD_THEMES,
-  ...DROP_BOARDS
-];
+export const ALL_BOARD_THEMES: readonly BoardThemeDefinition[] = [...BOARD_THEMES, ...DROP_BOARDS];
 
 const BOARD_THEME_IDS = new Set(ALL_BOARD_THEMES.map((theme) => theme.id));
 const BACKGROUND_IDS = new Set(BOARD_BACKGROUNDS.map((background) => background.id));

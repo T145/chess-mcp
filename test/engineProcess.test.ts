@@ -22,7 +22,9 @@ async function until(predicate: () => boolean, timeoutMs = 3_000): Promise<void>
   while (!predicate()) {
     if (Date.now() - started > timeoutMs) throw new Error('Timed out waiting for the engine.');
     // oxlint-disable-next-line no-await-in-loop -- polling is the point of this helper
-    await new Promise((resolve) => { setTimeout(resolve, 10); });
+    await new Promise((resolve) => {
+      setTimeout(resolve, 10);
+    });
   }
 }
 
@@ -103,108 +105,122 @@ function fakeEngine(handshake: Handshake): FakeEngine {
   };
 }
 
-describe.skipIf(process.platform === 'win32')('fake engine fixture', { tags: ['integration'] }, () => {
-  it('breaks its stdin without aborting on the closed descriptor', async () => {
-    const fixture = fakeEngine('closed-stdin');
-    const child = spawn(fixture.command, [], { stdio: ['pipe', 'pipe', 'ignore'] });
-    try {
-      const readyok = new Promise<void>((resolve, reject) => {
-        const timer = setTimeout(() => {
-          reject(new Error('the fake engine never answered isready'));
-        }, 3_000);
-        let output = '';
-        child.stdout.on('data', (chunk: Readonly<Buffer>) => {
-          output += chunk.toString();
-          if (output.includes('readyok')) {
-            clearTimeout(timer);
-            resolve();
-          }
+describe.skipIf(process.platform === 'win32')(
+  'fake engine fixture',
+  { tags: ['integration'] },
+  () => {
+    it('breaks its stdin without aborting on the closed descriptor', async () => {
+      const fixture = fakeEngine('closed-stdin');
+      const child = spawn(fixture.command, [], { stdio: ['pipe', 'pipe', 'ignore'] });
+      try {
+        const readyok = new Promise<void>((resolve, reject) => {
+          const timer = setTimeout(() => {
+            reject(new Error('the fake engine never answered isready'));
+          }, 3_000);
+          let output = '';
+          child.stdout.on('data', (chunk: Readonly<Buffer>) => {
+            output += chunk.toString();
+            if (output.includes('readyok')) {
+              clearTimeout(timer);
+              resolve();
+            }
+          });
         });
-      });
-      child.stdin.write('uci\nisready\n');
-      await readyok;
+        child.stdin.write('uci\nisready\n');
+        await readyok;
 
-      // The fixture has now closed fd 0. Libuv aborts the process if it is still
-      // polling that descriptor; the abort lands within a few loop iterations,
-      // which showed up as a SIGABRT core (and an OS crash notice) even though
-      // the tests themselves passed. The fixed fixture stays alive on a timer.
-      await new Promise((resolve) => { setTimeout(resolve, 500); });
-      expect(child.exitCode).toBeNull();
-      expect(child.signalCode).toBeNull();
-    } finally {
-      if (child.exitCode === null && child.signalCode === null) {
-        child.kill('SIGTERM');
-        await once(child, 'exit');
+        // The fixture has now closed fd 0. Libuv aborts the process if it is still
+        // polling that descriptor; the abort lands within a few loop iterations,
+        // which showed up as a SIGABRT core (and an OS crash notice) even though
+        // the tests themselves passed. The fixed fixture stays alive on a timer.
+        await new Promise((resolve) => {
+          setTimeout(resolve, 500);
+        });
+        expect(child.exitCode).toBeNull();
+        expect(child.signalCode).toBeNull();
+      } finally {
+        if (child.exitCode === null && child.signalCode === null) {
+          child.kill('SIGTERM');
+          await once(child, 'exit');
+        }
       }
-    }
-  });
-});
+    });
+  }
+);
 
-describe.skipIf(process.platform === 'win32')('review engine lifecycle', { tags: ['integration'] }, () => {
-  it('says quit so Stockfish stops itself', async () => {
-    const fixture = fakeEngine('live');
-    const engine = await UciEngine.start(fixture.command, { timeoutMs: 15_000 });
+describe.skipIf(process.platform === 'win32')(
+  'review engine lifecycle',
+  { tags: ['integration'] },
+  () => {
+    it('says quit so Stockfish stops itself', async () => {
+      const fixture = fakeEngine('live');
+      const engine = await UciEngine.start(fixture.command, { timeoutMs: 15_000 });
 
-    expect(engine.engineName).toBe('Fakefish');
-    expect(engine.alive).toBe(true);
+      expect(engine.engineName).toBe('Fakefish');
+      expect(engine.alive).toBe(true);
 
-    await engine.dispose();
+      await engine.dispose();
 
-    expect(engine.alive).toBe(false);
-    expect(fixture.quitRecorded()).toBe('quit');
-  });
+      expect(engine.alive).toBe(false);
+      expect(fixture.quitRecorded()).toBe('quit');
+    });
 
-  it('reports a broken pipe as the engine stopping, not as a crash', async () => {
-    const fixture = fakeEngine('closed-stdin');
-    const engine = await UciEngine.start(fixture.command, { timeoutMs: 15_000 });
+    it('reports a broken pipe as the engine stopping, not as a crash', async () => {
+      const fixture = fakeEngine('closed-stdin');
+      const engine = await UciEngine.start(fixture.command, { timeoutMs: 15_000 });
 
-    // The engine no longer reads its stdin, so the search it is handed fails with
-    // EPIPE. That failure is the engine's death: the caller gets a cause, and the
-    // session stops instead of taking the server down.
-    await expect(engine.analyze(START_FEN, { depth: 4, movetimeMs: 2_000 })).rejects.toThrow(
-      /stopped accepting commands/ui
-    );
-    expect(engine.alive).toBe(false);
+      // The engine no longer reads its stdin, so the search it is handed fails with
+      // EPIPE. That failure is the engine's death: the caller gets a cause, and the
+      // session stops instead of taking the server down.
+      await expect(engine.analyze(START_FEN, { depth: 4, movetimeMs: 2_000 })).rejects.toThrow(
+        /stopped accepting commands/iu
+      );
+      expect(engine.alive).toBe(false);
 
-    await engine.dispose();
-    expect(fixture.quitRecorded()).toBeNull();
-  });
+      await engine.dispose();
+      expect(fixture.quitRecorded()).toBeNull();
+    });
 
-  it('leaves an engine that already exited alone instead of writing to it', async () => {
-    const fixture = fakeEngine('exits');
-    const engine = await UciEngine.start(fixture.command, { timeoutMs: 15_000 });
+    it('leaves an engine that already exited alone instead of writing to it', async () => {
+      const fixture = fakeEngine('exits');
+      const engine = await UciEngine.start(fixture.command, { timeoutMs: 15_000 });
 
-    await until(() => !engine.alive);
-    await engine.dispose();
+      await until(() => !engine.alive);
+      await engine.dispose();
 
-    expect(fixture.quitRecorded()).toBeNull();
-  });
-});
+      expect(fixture.quitRecorded()).toBeNull();
+    });
+  }
+);
 
-describe.skipIf(process.platform === 'win32')('bot engine lifecycle', { tags: ['integration'] }, () => {
-  it('says quit so a seated bot releases its engine', async () => {
-    const fixture = fakeEngine('live');
-    const engine = await BotEngine.start({ command: fixture.command });
+describe.skipIf(process.platform === 'win32')(
+  'bot engine lifecycle',
+  { tags: ['integration'] },
+  () => {
+    it('says quit so a seated bot releases its engine', async () => {
+      const fixture = fakeEngine('live');
+      const engine = await BotEngine.start({ command: fixture.command });
 
-    expect(engine.engineName).toBe('Fakefish');
+      expect(engine.engineName).toBe('Fakefish');
 
-    await engine.dispose();
+      await engine.dispose();
 
-    expect(fixture.quitRecorded()).toBe('quit');
-  });
+      expect(fixture.quitRecorded()).toBe('quit');
+    });
 
-  it('fails the seat when the engine stops accepting commands', async () => {
-    const fixture = fakeEngine('closed-stdin');
-    const engine = await BotEngine.start({ command: fixture.command });
+    it('fails the seat when the engine stops accepting commands', async () => {
+      const fixture = fakeEngine('closed-stdin');
+      const engine = await BotEngine.start({ command: fixture.command });
 
-    // An engine that cannot be commanded any more takes no move, and the request
-    // after it reports why instead of waiting out the move timeout.
-    expect(await engine.move(START_FEN, ['depth', '4'], 2_000)).toBe('');
-    expect(() => engine.move(START_FEN, ['depth', '4'], 2_000)).toThrow(
-      /stopped accepting commands/ui
-    );
+      // An engine that cannot be commanded any more takes no move, and the request
+      // after it reports why instead of waiting out the move timeout.
+      expect(await engine.move(START_FEN, ['depth', '4'], 2_000)).toBe('');
+      expect(() => engine.move(START_FEN, ['depth', '4'], 2_000)).toThrow(
+        /stopped accepting commands/iu
+      );
 
-    await engine.dispose();
-    expect(fixture.quitRecorded()).toBeNull();
-  });
-});
+      await engine.dispose();
+      expect(fixture.quitRecorded()).toBeNull();
+    });
+  }
+);

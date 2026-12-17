@@ -34,10 +34,7 @@ export function MoveBadge({ quality, size = 16, className = '' }: Readonly<MoveB
         }}
       >
         {style.symbol || (
-          <span
-            className="block rounded-full bg-current"
-            style={{ width: '35%', height: '35%' }}
-          />
+          <span className="block rounded-full bg-current" style={{ width: '35%', height: '35%' }} />
         )}
       </span>
     );
@@ -54,7 +51,9 @@ export function MoveBadge({ quality, size = 16, className = '' }: Readonly<MoveB
       referrerPolicy="no-referrer"
       draggable={false}
       className={`inline-block shrink-0 select-none ${className}`}
-      onError={() =>{  setFailedUrl(url); }}
+      onError={() => {
+        setFailedUrl(url);
+      }}
     />
   );
 }

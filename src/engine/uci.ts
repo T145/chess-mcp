@@ -173,9 +173,13 @@ export class UciEngine implements EngineSession {
     // A server that exits without disposing must not leave Stockfish running.
     this.untrack = trackChild(process);
     this.readline = createInterface({ input: process.stdout });
-    this.readline.on('line', (line) => { this.handleLine(line); });
+    this.readline.on('line', (line) => {
+      this.handleLine(line);
+    });
 
-    process.on('error', (error) =>{  this.failAll(error); });
+    process.on('error', (error) => {
+      this.failAll(error);
+    });
     process.on('exit', (code, signal) => {
       this.untrack();
       const reason = signal ? `signal ${signal}` : `code ${code ?? 'unknown'}`;
@@ -194,7 +198,9 @@ export class UciEngine implements EngineSession {
      * the caller gets a cause instead of a timeout, and the manager spawns a
      * replacement for the next search.
      */
-    process.stdin.on('error', (error) => { this.pipeFailed(error); });
+    process.stdin.on('error', (error) => {
+      this.pipeFailed(error);
+    });
   }
 
   static async start(
@@ -341,7 +347,9 @@ export class UciEngine implements EngineSession {
       const listener = (line: string): void => {
         if (predicate(line)) finish(undefined, line);
       };
-      const fail = (error: Readonly<Error>): void =>{  finish(error); };
+      const fail = (error: Readonly<Error>): void => {
+        finish(error);
+      };
       const timer = setTimeout(() => {
         finish(new Error(`Stockfish did not respond within ${timeoutMs} ms.`));
       }, timeoutMs);
@@ -404,7 +412,9 @@ export class UciEngine implements EngineSession {
         // A failed spawn rejects the wait; the exit code answers either way, and
         // the `kill` below closes the loop.
         once(this.process, 'exit').catch(() => {}),
-        new Promise<void>((resolve) => { setTimeout(resolve, QUIT_GRACE_MS).unref(); })
+        new Promise<void>((resolve) => {
+          setTimeout(resolve, QUIT_GRACE_MS).unref();
+        })
       ]);
     }
     if (this.process.exitCode === null && this.process.signalCode === null) {
@@ -431,4 +441,3 @@ export async function probeEngine(
     return null;
   }
 }
-

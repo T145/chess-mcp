@@ -349,7 +349,10 @@ export function isPieceThemeId(value: string): boolean {
   return ALL_PIECE_THEMES.some((theme) => theme.id === value);
 }
 
-export function pieceThemeEntry(theme: Readonly<PieceThemeDefinition>, baseUrl?: string): PieceThemeCatalogEntry {
+export function pieceThemeEntry(
+  theme: Readonly<PieceThemeDefinition>,
+  baseUrl?: string
+): PieceThemeCatalogEntry {
   const metadata: PieceThemeMetadata = {
     id: theme.id,
     name: theme.name,
@@ -360,10 +363,20 @@ export function pieceThemeEntry(theme: Readonly<PieceThemeDefinition>, baseUrl?:
     sourceUrl: theme.sourceUrl
   };
   if (theme.kind === 'open') {
-    return { ...metadata, kind: 'open', baseUrl: baseUrl ?? `/piece-theme-assets/${theme.id}`, extension: theme.extension };
+    return {
+      ...metadata,
+      kind: 'open',
+      baseUrl: baseUrl ?? `/piece-theme-assets/${theme.id}`,
+      extension: theme.extension
+    };
   }
   if (theme.kind === 'local') {
-    return { ...metadata, kind: 'local', baseUrl: baseUrl ?? `/piece-theme-assets/${theme.id}`, extension: theme.extension };
+    return {
+      ...metadata,
+      kind: 'local',
+      baseUrl: baseUrl ?? `/piece-theme-assets/${theme.id}`,
+      extension: theme.extension
+    };
   }
   return { ...metadata, kind: 'builtin' };
 }

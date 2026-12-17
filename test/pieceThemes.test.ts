@@ -47,7 +47,9 @@ afterEach(() => {
 
 describe('theme catalog', { tags: ['integration'] }, () => {
   it('has unique ids and the expected sets', () => {
-    const ids = [BUILTIN_PIECE_THEME, ...OPEN_PIECE_THEMES, ...LOCAL_PIECE_THEMES].map((theme) => theme.id);
+    const ids = [BUILTIN_PIECE_THEME, ...OPEN_PIECE_THEMES, ...LOCAL_PIECE_THEMES].map(
+      (theme) => theme.id
+    );
     expect(new Set(ids).size).toBe(ids.length);
     expect(OPEN_PIECE_THEMES).toHaveLength(10);
     expect(LOCAL_PIECE_THEMES).toHaveLength(68);
@@ -64,7 +66,12 @@ describe('theme catalog', { tags: ['integration'] }, () => {
     expect(LOCAL_PIECE_THEMES.some((theme) => theme.name === "Valentine's 2025")).toBe(true);
     // Seasonal ids that only republish NEO or NEO Angle, or ship half-built art,
     // stay out of the catalog rather than appearing as look-alike themes.
-    for (const dropped of ['chesscom-pxaxj', 'chesscom-ejgfv', 'chesscom-8qetl', 'chesscom-b7rof']) {
+    for (const dropped of [
+      'chesscom-pxaxj',
+      'chesscom-ejgfv',
+      'chesscom-8qetl',
+      'chesscom-b7rof'
+    ]) {
       expect(LOCAL_PIECE_THEMES.some((theme) => theme.id === dropped)).toBe(false);
     }
     expect(RUNTIME_PIECE_THEMES).toHaveLength(78);
@@ -137,9 +144,7 @@ describe('PieceThemeAssetService', { tags: ['integration'] }, () => {
 
     await service.ensureAll();
 
-    expect(urls).toContain(
-      'https://images.chesscomfiles.com/chess-themes/pieces/dark/150/wk.png'
-    );
+    expect(urls).toContain('https://images.chesscomfiles.com/chess-themes/pieces/dark/150/wk.png');
     expect(service.assetFile('chesscom-dark', 'wK.png')).not.toBeNull();
     const catalog = service.catalog();
     expect(catalog.status.phase).toBe('ready');
@@ -208,14 +213,12 @@ const PLATFORM_HOMES: readonly (readonly [string, NodeJS.Platform, string])[] = 
  * and served on any runner.
  */
 function platformDataDirs(): readonly (readonly [string, readonly string[]])[] {
-  return PLATFORM_HOMES.map(
-    ([label, platform, homedir]): readonly [string, readonly string[]] => {
-      const flavor = platform === 'win32' ? path.win32 : path.posix;
-      const resolved = resolveDataDir({ platform, homedir, env: {} });
-      const segments = flavor.relative(homedir, resolved).split(flavor.sep);
-      return [label, segments];
-    }
-  );
+  return PLATFORM_HOMES.map(([label, platform, homedir]): readonly [string, readonly string[]] => {
+    const flavor = platform === 'win32' ? path.win32 : path.posix;
+    const resolved = resolveDataDir({ platform, homedir, env: {} });
+    const segments = flavor.relative(homedir, resolved).split(flavor.sep);
+    return [label, segments];
+  });
 }
 
 /**
@@ -241,8 +244,12 @@ async function withThemeServer(
   await service.ensureAll();
 
   const { app, mcpHandler } = createApp(new GameStore(), { pieceThemes: service });
-  const server = createServer((req, res) => { app(req, res); });
-  await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve); });
+  const server = createServer((req, res) => {
+    app(req, res);
+  });
+  await new Promise<void>((resolve) => {
+    server.listen(0, '127.0.0.1', resolve);
+  });
   const port = (server.address() as AddressInfo).port;
 
   try {
@@ -250,7 +257,11 @@ async function withThemeServer(
   } finally {
     await mcpHandler.close();
     server.closeAllConnections();
-    await new Promise<void>((resolve) => { server.close(() => { resolve(); }); });
+    await new Promise<void>((resolve) => {
+      server.close(() => {
+        resolve();
+      });
+    });
   }
 }
 
@@ -287,8 +298,12 @@ describe('theme asset route', { tags: ['integration'] }, () => {
       enabled: false
     });
     const { app, mcpHandler } = createApp(new GameStore(), { pieceThemes: service });
-    const server = createServer((req, res) => { app(req, res); });
-    await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve); });
+    const server = createServer((req, res) => {
+      app(req, res);
+    });
+    await new Promise<void>((resolve) => {
+      server.listen(0, '127.0.0.1', resolve);
+    });
     const port = (server.address() as AddressInfo).port;
     const base = `http://127.0.0.1:${port}`;
 
@@ -298,7 +313,11 @@ describe('theme asset route', { tags: ['integration'] }, () => {
     } finally {
       await mcpHandler.close();
       server.closeAllConnections();
-      await new Promise<void>((resolve) => { server.close(() => { resolve(); }); });
+      await new Promise<void>((resolve) => {
+        server.close(() => {
+          resolve();
+        });
+      });
     }
   });
 });

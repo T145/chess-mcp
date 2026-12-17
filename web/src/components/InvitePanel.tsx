@@ -32,7 +32,12 @@ function agentPrompt(game: Readonly<PublicGame>, seat: Color, origin: string): s
     .join(' ');
 }
 
-export function InvitePanel({ game, onJoin, joining, embedded = false }: Readonly<InvitePanelProps>) {
+export function InvitePanel({
+  game,
+  onJoin,
+  joining,
+  embedded = false
+}: Readonly<InvitePanelProps>) {
   const { copiedKey, copy } = useCopyToClipboard();
   const origin = window.location.origin;
   const gameUrl = `${origin}/game/${game.id}`;
@@ -91,7 +96,9 @@ export function InvitePanel({ game, onJoin, joining, embedded = false }: Readonl
                   type="button"
                   className="btn btn-secondary mt-2 w-full py-1.5 text-xs"
                   disabled={joining}
-                  onClick={() =>{  onJoin(seat); }}
+                  onClick={() => {
+                    onJoin(seat);
+                  }}
                 >
                   Join as {capitalize(seat)}
                 </button>
@@ -111,8 +118,8 @@ export function InvitePanel({ game, onJoin, joining, embedded = false }: Readonl
   }
 }`}</pre>
         <p className="mt-2 text-[11px] leading-4 text-muted">
-          The &quot;type&quot; is required: without it, clients fall back to the legacy SSE transport and
-          fail to connect.
+          The &quot;type&quot; is required: without it, clients fall back to the legacy SSE
+          transport and fail to connect.
         </p>
       </details>
     </section>

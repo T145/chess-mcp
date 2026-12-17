@@ -13,7 +13,11 @@ import type {
 import { attemptPuzzle, puzzleView, type PuzzleAttemptOutcome, type StoredPuzzle } from './core.js';
 import { importLichessPuzzles } from './import.js';
 import { PuzzleInstaller, type PuzzleInstallerOptions } from './install.js';
-import { PuzzleProgressStore, type PuzzleProgressStoreLike, type PuzzleSolver } from './progress.js';
+import {
+  PuzzleProgressStore,
+  type PuzzleProgressStoreLike,
+  type PuzzleSolver
+} from './progress.js';
 import type { PuzzleRelease } from './release.js';
 import { PuzzleRatingStore, type PuzzleRatingStoreLike } from './ratingStore.js';
 import { PuzzleStorage } from './storage.js';
@@ -164,7 +168,10 @@ export class PuzzleService {
    * `skipAttemptedBy` hides puzzles the account already rated so a solve always
    * counts; it is ignored when every matching puzzle was rated.
    */
-  next(query: Readonly<PuzzleQuery> = {}, skipAttemptedBy: string | null = null): PuzzleView | null {
+  next(
+    query: Readonly<PuzzleQuery> = {},
+    skipAttemptedBy: string | null = null
+  ): PuzzleView | null {
     if (this.status.phase !== 'ready') return null;
     const puzzle = this.storage.next(query, skipAttemptedBy);
     return puzzle ? puzzleView(puzzle) : null;
@@ -327,4 +334,3 @@ function solverMoveCount(moves: string): number {
   const count = moves.split(' ').filter((entry) => entry.length > 0).length;
   return Math.ceil(count / 2);
 }
-

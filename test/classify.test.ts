@@ -38,11 +38,7 @@ function evaluation(
 }
 
 /** A reply line (the engine's PV from the position after the played move). */
-function replyEvaluation(
-  fen: string,
-  cpWhite: number,
-  pv: readonly string[]
-): PositionEval {
+function replyEvaluation(fen: string, cpWhite: number, pv: readonly string[]): PositionEval {
   const best = pv[0] ?? null;
   return {
     bestMoveUci: best,
@@ -159,10 +155,7 @@ interface SampleReviewOptions {
  * engine calling that move its own top choice and reporting the game's
  * evaluation. The ply before the sacrifice is the position under test.
  */
-function sampleReview(
-  game: Readonly<SampleGame>,
-  options: Readonly<SampleReviewOptions> = {}
-) {
+function sampleReview(game: Readonly<SampleGame>, options: Readonly<SampleReviewOptions> = {}) {
   const sans = [...game.moves];
   const celebratedSan = sans.pop();
   if (celebratedSan === undefined) throw new Error(`Sample game ${game.id} has no moves.`);
@@ -229,9 +222,7 @@ describe('review classification', { tags: ['unit'] }, () => {
 
   it('promotes the only good move to great', () => {
     const review = oneMove('e4', 0, 0, 'e2e4', -300);
-    expect(winProbability(0) - winProbability(-300)).toBeGreaterThan(
-      REVIEW_THRESHOLDS.greatGap
-    );
+    expect(winProbability(0) - winProbability(-300)).toBeGreaterThan(REVIEW_THRESHOLDS.greatGap);
     expect(review.moves[0]?.quality).toBe('great');
   });
 
@@ -441,7 +432,11 @@ describe('review classification', { tags: ['unit'] }, () => {
     const analyses = fens.map((fen, index) =>
       index === fens.length - 1
         ? { bestMoveUci: null, lines: [], depth: 14 }
-        : evaluation(fen, index === 0 ? 0 : -200, moves[index] ? `${moves[index].from}${moves[index].to}` : null)
+        : evaluation(
+            fen,
+            index === 0 ? 0 : -200,
+            moves[index] ? `${moves[index].from}${moves[index].to}` : null
+          )
     );
     analyses[3] = evaluation(fens[3] ?? START, 0, 'd8h4');
 
@@ -494,12 +489,7 @@ describe('review classification', { tags: ['unit'] }, () => {
       now: 1
     });
 
-    expect(review.moves.map((move) => move.quality)).toEqual([
-      'book',
-      'book',
-      'book',
-      'excellent'
-    ]);
+    expect(review.moves.map((move) => move.quality)).toEqual(['book', 'book', 'book', 'excellent']);
     expect(review.counts.white.book).toBe(2);
     expect(review.counts.black.book).toBe(1);
     expect(review.opening).toEqual({ eco: 'C44', name: "King's Knight Opening" });
@@ -607,4 +597,3 @@ describe('ingenious classification', { tags: ['unit'] }, () => {
     expect(review.moves.at(-1)?.ply).toBe(SAMPLE_GAMES[0].ply);
   });
 });
-

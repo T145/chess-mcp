@@ -62,7 +62,9 @@ export function BoardPicker() {
                   setBoardTheme(theme.id);
                 }}
                 className={`rounded-xl border p-2 text-left transition-colors ${
-                  active ? 'border-accent bg-accent/10' : 'border-line bg-panel-2 hover:border-muted/40'
+                  active
+                    ? 'border-accent bg-accent/10'
+                    : 'border-line bg-panel-2 hover:border-muted/40'
                 }`}
               >
                 <BoardSwatch light={theme.light} dark={theme.dark} textureUrl={theme.textureUrl} />
@@ -115,7 +117,9 @@ export function BoardPicker() {
                   setBoardBackground(entry.id);
                 }}
                 className={`rounded-xl border p-2 text-left transition-colors ${
-                  active ? 'border-accent bg-accent/10' : 'border-line bg-panel-2 hover:border-muted/40'
+                  active
+                    ? 'border-accent bg-accent/10'
+                    : 'border-line bg-panel-2 hover:border-muted/40'
                 }`}
               >
                 <img

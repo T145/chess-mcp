@@ -2,13 +2,7 @@ import type { CourseProgress, PublicCourse } from './course.js';
 
 export type Color = 'white' | 'black';
 export type SeatKind = 'human' | 'llm' | 'bot' | 'open';
-export type GamePhase =
-  | 'playing'
-  | 'checkmate'
-  | 'stalemate'
-  | 'draw'
-  | 'resigned'
-  | 'timeout';
+export type GamePhase = 'playing' | 'checkmate' | 'stalemate' | 'draw' | 'resigned' | 'timeout';
 export type DrawAction = 'offer' | 'accept' | 'decline';
 export type CreateGameColor = Color | 'random' | 'none';
 export type TimeControlCategory = 'bullet' | 'blitz' | 'rapid' | 'daily';
@@ -35,7 +29,6 @@ export interface GameClock extends ClockConfig {
   /** Epoch ms when the side to move started thinking; null once the game ends. */
   readonly turnStartedAt: number | null;
 }
-
 
 export interface PublicSeat {
   readonly kind: SeatKind;
@@ -503,4 +496,3 @@ export interface SwapSeatsResponse {
   /** The seat the caller holds after the swap. */
   readonly seat: Color;
 }
-

@@ -194,7 +194,9 @@ export class BotDriver {
     const delay = this.thinkDelayMs(random);
     // Skip the cosmetic pause entirely when the mover is nearly out of time.
     const remaining = budget ? (seat === 'white' ? budget.whiteMs : budget.blackMs) : Infinity;
-    await sleep(clock ? (remaining < 1_000 ? 0 : Math.min(delay, CLOCKED_THINK_DELAY_MAX_MS)) : delay);
+    await sleep(
+      clock ? (remaining < 1_000 ? 0 : Math.min(delay, CLOCKED_THINK_DELAY_MAX_MS)) : delay
+    );
 
     // The position may have moved on (resignation, flag fall, deletion) while
     // the engine searched; never apply a stale move.
@@ -253,4 +255,3 @@ export class BotDriver {
     }
   }
 }
-

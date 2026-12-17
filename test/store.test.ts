@@ -34,12 +34,12 @@ describe('GameStore', { tags: ['unit'] }, () => {
     const store = new GameStore();
     const { id, whiteToken, blackToken } = seatedGame(store);
 
-    expect(() => store.move(id, 'e4')).toThrow(/seat token/ui);
-    expect(() => store.move(id, 'e4', 'not-a-token')).toThrow(/invalid seat token/ui);
-    expect(() => store.move(id, 'e5', whiteToken)).toThrow(/illegal move/ui);
+    expect(() => store.move(id, 'e4')).toThrow(/seat token/iu);
+    expect(() => store.move(id, 'e4', 'not-a-token')).toThrow(/invalid seat token/iu);
+    expect(() => store.move(id, 'e5', whiteToken)).toThrow(/illegal move/iu);
 
     store.move(id, 'e4', whiteToken);
-    expect(() => store.move(id, 'Nf3', whiteToken)).toThrow(/black's turn/ui);
+    expect(() => store.move(id, 'Nf3', whiteToken)).toThrow(/black's turn/iu);
     store.move(id, 'e5', blackToken);
 
     expect(store.getPublic(id).moves.map((move) => move.san)).toEqual(['e4', 'e5']);
@@ -60,7 +60,7 @@ describe('GameStore', { tags: ['unit'] }, () => {
     const store = new GameStore();
     const { id } = seatedGame(store);
 
-    expect(() => store.join(id, 'white', 'Mallory', 'human')).toThrow(/already claimed/ui);
+    expect(() => store.join(id, 'white', 'Mallory', 'human')).toThrow(/already claimed/iu);
   });
 
   it('swaps seats and keeps each player’s token with them', () => {
@@ -78,7 +78,7 @@ describe('GameStore', { tags: ['unit'] }, () => {
     expect(swapped.game.pgn).toContain('[Black "Alice"]');
 
     // Alice now has Black, so she cannot move first.
-    expect(() => store.move(id, 'e4', whiteToken)).toThrow(/white's turn/ui);
+    expect(() => store.move(id, 'e4', whiteToken)).toThrow(/white's turn/iu);
     store.move(id, 'e4', blackToken);
     expect(store.getPublic(id).moves[0]?.san).toBe('e4');
   });
@@ -88,14 +88,14 @@ describe('GameStore', { tags: ['unit'] }, () => {
     const { id, whiteToken } = seatedGame(store);
     store.move(id, 'e4', whiteToken);
 
-    expect(() => store.swapSeats(id, whiteToken)).toThrow(/before the first move/ui);
+    expect(() => store.swapSeats(id, whiteToken)).toThrow(/before the first move/iu);
   });
 
   it('refuses to swap seats with an invalid token', () => {
     const store = new GameStore();
     const { id } = seatedGame(store);
 
-    expect(() => store.swapSeats(id, 'not-a-token')).toThrow(/invalid seat token/ui);
+    expect(() => store.swapSeats(id, 'not-a-token')).toThrow(/invalid seat token/iu);
   });
 
   it('creates a timed game and flags the side to move on tick', () => {
@@ -214,7 +214,7 @@ describe('GameStore', { tags: ['unit'] }, () => {
     const store = new GameStore();
     const { id } = { id: store.create({ as: 'none', name: 'Hotseat', kind: 'human' }).game.id };
 
-    expect(() => store.resign(id)).toThrow(/seat/ui);
+    expect(() => store.resign(id)).toThrow(/seat/iu);
     store.resign(id, undefined, 'white');
     expect(store.getPublic(id).status.winner).toBe('black');
   });
@@ -245,7 +245,9 @@ describe('GameStore', { tags: ['unit'] }, () => {
     const store = new GameStore();
     const events: string[] = [];
     const unsubscribe = store.subscribe((event) => {
-      events.push(event.type === 'game' ? `game:${event.game.moves.length}` : `deleted:${event.id}`);
+      events.push(
+        event.type === 'game' ? `game:${event.game.moves.length}` : `deleted:${event.id}`
+      );
     });
 
     const created = store.create({ as: 'none', name: 'Hotseat', kind: 'human' });
@@ -268,6 +270,6 @@ describe('GameStore', { tags: ['unit'] }, () => {
 
     store.delete(first.game.id);
     expect(store.list().map((game) => game.id)).toEqual([second.game.id]);
-    expect(() => store.get(first.game.id)).toThrow(/not found/ui);
+    expect(() => store.get(first.game.id)).toThrow(/not found/iu);
   });
 });

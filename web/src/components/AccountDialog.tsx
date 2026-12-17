@@ -4,11 +4,7 @@ import type { ChessPlatform } from '../../../src/shared/protocol';
 import { api } from '../lib/api';
 import { clearAccount, saveAccount, type StoredAccount } from '../lib/account';
 import { errorMessage } from '../lib/errors';
-import {
-  PLATFORMS,
-  platformLabel,
-  platformProfileUrl
-} from '../lib/platforms';
+import { PLATFORMS, platformLabel, platformProfileUrl } from '../lib/platforms';
 import { Dialog } from './Dialog';
 import { ProfileAvatar } from './ProfileAvatar';
 
@@ -156,7 +152,9 @@ export function AccountDialog({ open, onClose, account, onChange }: AccountDialo
       if (result.imported > 0) {
         const skipped =
           result.skipped > 0 ? ` ${result.skipped} were already saved or unsupported.` : '';
-        setNotice(`Imported ${result.imported} ${label} games.${skipped} Close this dialog to review them.`);
+        setNotice(
+          `Imported ${result.imported} ${label} games.${skipped} Close this dialog to review them.`
+        );
       } else {
         setNotice(
           result.skipped > 0
@@ -251,7 +249,9 @@ export function AccountDialog({ open, onClose, account, onChange }: AccountDialo
                 <input
                   className="input"
                   value={remoteImage}
-                  onChange={(event) => { setImageUrl(event.target.value); }}
+                  onChange={(event) => {
+                    setImageUrl(event.target.value);
+                  }}
                   maxLength={2000}
                   placeholder={imageUrl.startsWith('data:') ? 'Uploaded image' : 'https://…'}
                 />
@@ -274,15 +274,16 @@ export function AccountDialog({ open, onClose, account, onChange }: AccountDialo
                   <button
                     type="button"
                     className="btn btn-ghost px-2.5 py-1.5 text-xs"
-                    onClick={() => { setImageUrl(''); }}
+                    onClick={() => {
+                      setImageUrl('');
+                    }}
                   >
                     Remove
                   </button>
                 )}
               </div>
               <p className="text-[11px] leading-4 text-muted">
-                PNG, JPEG, WebP, or GIF up to 256 KB. Uploads are stored with your local
-                account.
+                PNG, JPEG, WebP, or GIF up to 256 KB. Uploads are stored with your local account.
               </p>
             </div>
           </div>
@@ -298,7 +299,9 @@ export function AccountDialog({ open, onClose, account, onChange }: AccountDialo
                   className="input px-1.5 py-0.5 text-[11px]"
                   value={importCount}
                   aria-label="Games to import"
-                  onChange={(event) => { setImportCount(Number(event.target.value)); }}
+                  onChange={(event) => {
+                    setImportCount(Number(event.target.value));
+                  }}
                 >
                   {[5, 10, 20].map((count) => (
                     <option key={count} value={count}>
@@ -309,8 +312,8 @@ export function AccountDialog({ open, onClose, account, onChange }: AccountDialo
               </label>
             </div>
             <p className="mt-1 text-[11px] leading-4 text-muted">
-              Link Chess.com or Lichess to show its rating beside your username, use its
-              picture when you have none, and import finished games for review.
+              Link Chess.com or Lichess to show its rating beside your username, use its picture
+              when you have none, and import finished games for review.
             </p>
 
             <div className="mt-2 space-y-2">
@@ -398,7 +401,9 @@ export function AccountDialog({ open, onClose, account, onChange }: AccountDialo
             <input
               className="input"
               value={renameTo}
-              onChange={(event) => { setRenameTo(event.target.value); }}
+              onChange={(event) => {
+                setRenameTo(event.target.value);
+              }}
               maxLength={40}
               placeholder={account.name}
             />
@@ -440,7 +445,9 @@ export function AccountDialog({ open, onClose, account, onChange }: AccountDialo
             <button
               type="button"
               className={modeClass(mode === 'signin')}
-              onClick={() => { setMode('signin'); }}
+              onClick={() => {
+                setMode('signin');
+              }}
               aria-pressed={mode === 'signin'}
             >
               Sign in
@@ -448,7 +455,9 @@ export function AccountDialog({ open, onClose, account, onChange }: AccountDialo
             <button
               type="button"
               className={modeClass(mode === 'signup')}
-              onClick={() => { setMode('signup'); }}
+              onClick={() => {
+                setMode('signup');
+              }}
               aria-pressed={mode === 'signup'}
             >
               Create account
@@ -467,7 +476,9 @@ export function AccountDialog({ open, onClose, account, onChange }: AccountDialo
             <input
               className="input"
               value={username}
-              onChange={(event) => { setUsername(event.target.value); }}
+              onChange={(event) => {
+                setUsername(event.target.value);
+              }}
               maxLength={24}
               autoComplete="username"
               placeholder="alice"
@@ -482,7 +493,9 @@ export function AccountDialog({ open, onClose, account, onChange }: AccountDialo
               <input
                 className="input"
                 value={displayName}
-                onChange={(event) => { setDisplayName(event.target.value); }}
+                onChange={(event) => {
+                  setDisplayName(event.target.value);
+                }}
                 maxLength={40}
                 placeholder="Alice"
               />
@@ -497,7 +510,9 @@ export function AccountDialog({ open, onClose, account, onChange }: AccountDialo
               className="input"
               type="password"
               value={password}
-              onChange={(event) => { setPassword(event.target.value); }}
+              onChange={(event) => {
+                setPassword(event.target.value);
+              }}
               maxLength={200}
               autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
               placeholder={mode === 'signup' ? 'At least 8 characters' : ''}
@@ -523,4 +538,3 @@ export function AccountDialog({ open, onClose, account, onChange }: AccountDialo
     </Dialog>
   );
 }
-

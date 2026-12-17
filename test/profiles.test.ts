@@ -19,7 +19,11 @@ describe('ProfileStore accounts', { tags: ['integration'] }, () => {
     const profiles = new ProfileStore({ dataDir: dir });
     const db = openDatabase(dir);
     try {
-      const alice = profiles.signup({ username: ' Alice ', password: 'correct horse', name: 'Alice' });
+      const alice = profiles.signup({
+        username: ' Alice ',
+        password: 'correct horse',
+        name: 'Alice'
+      });
 
       expect(alice.profile.id).toMatch(/^[a-f0-9]{8}$/u);
       expect(alice.profile.username).toBe('alice');
@@ -42,15 +46,13 @@ describe('ProfileStore accounts', { tags: ['integration'] }, () => {
       expect(sessions).toHaveLength(1);
       expect(sessions?.[0]?.token_hash).toMatch(/^[a-f0-9]{64}$/u);
       expect(sessions?.[0]?.token_hash).not.toBe(alice.sessionToken);
-      expect(() =>
-        profiles.signup({ username: 'ALICE', password: 'another password' })
-      ).toThrow(/already taken/ui);
+      expect(() => profiles.signup({ username: 'ALICE', password: 'another password' })).toThrow(
+        /already taken/iu
+      );
       expect(() => profiles.signup({ username: 'a', password: 'long enough' })).toThrow(
-        /username must be/ui
+        /username must be/iu
       );
-      expect(() => profiles.signup({ username: 'bob', password: 'short' })).toThrow(
-        /at least 8/ui
-      );
+      expect(() => profiles.signup({ username: 'bob', password: 'short' })).toThrow(/at least 8/iu);
     } finally {
       db.close();
       profiles.dispose();
@@ -67,10 +69,10 @@ describe('ProfileStore accounts', { tags: ['integration'] }, () => {
     expect(profiles.sessionProfile(signedIn.sessionToken)?.id).toBe(signedIn.profile.id);
 
     expect(() => profiles.signin('alice', 'wrong password')).toThrow(
-      /invalid username or password/ui
+      /invalid username or password/iu
     );
     expect(() => profiles.signin('nobody', 'correct horse')).toThrow(
-      /invalid username or password/ui
+      /invalid username or password/iu
     );
 
     profiles.signout(signedIn.sessionToken);
@@ -113,7 +115,11 @@ describe('ProfileStore accounts', { tags: ['integration'] }, () => {
     let reloaded: ProfileStore | null = null;
     const image = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==';
     try {
-      const alice = profiles.signup({ username: 'alice', password: 'correct horse', name: 'Alice' });
+      const alice = profiles.signup({
+        username: 'alice',
+        password: 'correct horse',
+        name: 'Alice'
+      });
       expect(alice.profile.imageUrl).toBeNull();
 
       const updated = profiles.update(alice.profile.id, { imageUrl: image });
@@ -124,9 +130,9 @@ describe('ProfileStore accounts', { tags: ['integration'] }, () => {
       expect(
         profiles.update(alice.profile.id, { imageUrl: 'https://example.com/me.png' }).imageUrl
       ).toBe('https://example.com/me.png');
-      expect(() =>
-        profiles.update(alice.profile.id, { imageUrl: 'javascript:alert(1)' })
-      ).toThrow(/image must be/ui);
+      expect(() => profiles.update(alice.profile.id, { imageUrl: 'javascript:alert(1)' })).toThrow(
+        /image must be/iu
+      );
 
       reloaded = new ProfileStore({ dataDir: dir });
       expect(reloaded.get(alice.profile.id).imageUrl).toBe('https://example.com/me.png');
@@ -156,7 +162,11 @@ describe('ProfileStore accounts', { tags: ['integration'] }, () => {
     let reloaded: ProfileStore | null = null;
     const avatar = 'https://images.chesscomfiles.com/uploads/v1/user/15448422.png';
     try {
-      const alice = profiles.signup({ username: 'alice', password: 'correct horse', name: 'Alice' });
+      const alice = profiles.signup({
+        username: 'alice',
+        password: 'correct horse',
+        name: 'Alice'
+      });
       expect(alice.profile.links).toEqual([]);
 
       const linked = profiles.setLink(alice.profile.id, {
@@ -352,7 +362,6 @@ describe('ProfileStore accounts', { tags: ['integration'] }, () => {
     } finally {
       db?.close();
 
-
       rmSync(dir, { recursive: true, force: true });
     }
   });
@@ -364,7 +373,11 @@ describe('ProfileStore accounts', { tags: ['integration'] }, () => {
     let restoredProfiles: ProfileStore | null = null;
     let restoredStore: GameStore | null = null;
     try {
-      const alice = profiles.signup({ username: 'alice', password: 'correct horse', name: 'Alice' });
+      const alice = profiles.signup({
+        username: 'alice',
+        password: 'correct horse',
+        name: 'Alice'
+      });
       const bob = profiles.signup({ username: 'bob', password: 'correct horse', name: 'Bob' });
 
       const first = store.create({
@@ -397,15 +410,16 @@ describe('ProfileStore accounts', { tags: ['integration'] }, () => {
       store.move(second.game.id, 'd5', alice.sessionToken);
       expect(store.getPublic(second.game.id).moves.map((move) => move.san)).toEqual(['d4', 'd5']);
 
-      expect(store.gamesForProfile(alice.profile.id).map((game) => game.id).toSorted()).toEqual(
-        [first.game.id, second.game.id].toSorted()
-      );
+      expect(
+        store
+          .gamesForProfile(alice.profile.id)
+          .map((game) => game.id)
+          .toSorted()
+      ).toEqual([first.game.id, second.game.id].toSorted());
 
       // Another account's session maps to its own seat, not Alice's.
-      expect(() => store.move(first.game.id, 'Nf3', bob.sessionToken)).toThrow(/white's turn/ui);
-      expect(() => store.move(first.game.id, 'Nf3', 'not-a-token')).toThrow(
-        /invalid seat token/ui
-      );
+      expect(() => store.move(first.game.id, 'Nf3', bob.sessionToken)).toThrow(/white's turn/iu);
+      expect(() => store.move(first.game.id, 'Nf3', 'not-a-token')).toThrow(/invalid seat token/iu);
 
       // The account link and the session both survive a restart.
       restoredProfiles = new ProfileStore({ dataDir: dir });
@@ -434,7 +448,7 @@ describe('ProfileStore accounts', { tags: ['integration'] }, () => {
     });
 
     expect(() => store.join(created.game.id, 'black', 'Alice', 'human', alice.profile.id)).toThrow(
-      /already holds the white seat/ui
+      /already holds the white seat/iu
     );
   });
 

@@ -17,8 +17,7 @@ function lessonLine(lesson: Readonly<Course['lessons'][number]>): string {
 }
 
 function quizLine(quiz: Course['quizzes'][number]): string {
-  const answer =
-    quiz.kind === 'move' ? quiz.accepted.join('/') : `option ${quiz.answerId}`;
+  const answer = quiz.kind === 'move' ? quiz.accepted.join('/') : `option ${quiz.answerId}`;
   return `${quiz.id} (${quiz.kind}): ${quiz.prompt} → ${answer}`;
 }
 

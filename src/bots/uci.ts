@@ -49,13 +49,17 @@ export class BotEngine {
     // A server that exits without disposing must not leave a bot engine running.
     this.untrack = trackChild(child);
     this.lines = createInterface({ input: child.stdout });
-    this.lines.on('line', (line) => { this.onLine(line); });
+    this.lines.on('line', (line) => {
+      this.onLine(line);
+    });
     child.stderr.on('data', (chunk: Readonly<Buffer>) => {
       // lc0 narrates net loading on stderr; keep a short tail for diagnostics.
       this.stderrTail.push(chunk.toString());
       if (this.stderrTail.length > 8) this.stderrTail.shift();
     });
-    child.on('error', (error) => { this.fail(error); });
+    child.on('error', (error) => {
+      this.fail(error);
+    });
     child.on('exit', (code, signal) => {
       this.untrack();
       this.fail(new Error(`Engine exited (${signal ?? `code ${code ?? 'unknown'}`}).`));
@@ -68,7 +72,9 @@ export class BotEngine {
      * the kind of thing that produces one: the failure is the engine's, so it is
      * recorded as such and the seat stops instead of taking the server with it.
      */
-    child.stdin.on('error', (error) => { this.pipeFailed(error); });
+    child.stdin.on('error', (error) => {
+      this.pipeFailed(error);
+    });
   }
 
   static async start(options: Readonly<BotEngineOptions>): Promise<BotEngine> {

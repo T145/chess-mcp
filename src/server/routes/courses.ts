@@ -20,11 +20,7 @@ import type { ServerContext } from '../types.js';
  * using the learner id it stores locally. The account id always wins so the same
  * learner picks up their progress after signing in on another browser.
  */
-function learnerIdFor(
-  ctx: Readonly<ServerContext>,
-  req: CookieRequest,
-  supplied: string
-): string {
+function learnerIdFor(ctx: Readonly<ServerContext>, req: CookieRequest, supplied: string): string {
   return sessionProfile(ctx.profiles, req)?.id ?? supplied;
 }
 

@@ -6,10 +6,14 @@ import { useAsyncAction } from '../src/lib/useAsyncAction';
 /** A promise that a test resolves by hand, so the in-flight state is observable. */
 function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
   let settle!: (value: T) => void;
-  const promise = new Promise<T>((resolve) => { settle = resolve; });
+  const promise = new Promise<T>((resolve) => {
+    settle = resolve;
+  });
   return {
     promise,
-    resolve: (value: T) => { settle(value); }
+    resolve: (value: T) => {
+      settle(value);
+    }
   };
 }
 
@@ -19,7 +23,9 @@ describe('the async action helper', { tags: ['component'] }, () => {
     const gate = deferred<string>();
     let outcome = Promise.resolve<string | undefined>('never started');
 
-    act(() => { outcome = result.current.run(() => gate.promise); });
+    act(() => {
+      outcome = result.current.run(() => gate.promise);
+    });
     expect(result.current.busy).toBe(true);
 
     await act(async () => {
@@ -67,10 +73,14 @@ describe('the async action helper', { tags: ['component'] }, () => {
   it('lets the caller set or clear the message directly', () => {
     const { result } = renderHook(() => useAsyncAction());
 
-    act(() => { result.current.setError('copied by hand'); });
+    act(() => {
+      result.current.setError('copied by hand');
+    });
     expect(result.current.error).toBe('copied by hand');
 
-    act(() => { result.current.setError(null); });
+    act(() => {
+      result.current.setError(null);
+    });
     expect(result.current.error).toBeNull();
   });
 });

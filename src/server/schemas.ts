@@ -30,7 +30,12 @@ import type { PuzzleAttemptRequest } from '../shared/puzzles.js';
 const botSeatSchema = z.object({
   presetId: z.string().min(1).max(40),
   rating: z.number().int().min(0).max(5000).optional(),
-  seed: z.number().int().min(0).max(2 ** 31 - 1).optional(),
+  seed: z
+    .number()
+    .int()
+    .min(0)
+    .max(2 ** 31 - 1)
+    .optional(),
   seat: z.enum(['white', 'black']).optional()
 });
 

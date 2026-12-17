@@ -173,7 +173,7 @@ describe('ReviewService', { tags: ['integration'] }, () => {
       autoAnalyze: false
     });
     const created = store.create({ as: 'none', name: 'Hotseat', kind: 'human' });
-    expect(() => service.start(created.game.id)).toThrow(/still running/ui);
+    expect(() => service.start(created.game.id)).toThrow(/still running/iu);
     service.dispose();
     store.dispose();
   });
@@ -315,10 +315,9 @@ describe('ReviewService', { tags: ['integration'] }, () => {
     await service.waitForCompletion(created.game.id, 2_000);
 
     store.delete(created.game.id);
-    expect(() => service.state(created.game.id)).toThrow(/not found/ui);
+    expect(() => service.state(created.game.id)).toThrow(/not found/iu);
 
     service.dispose();
     store.dispose();
   });
 });
-

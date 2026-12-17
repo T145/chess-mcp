@@ -18,16 +18,16 @@ the SVG at 136×256; the tile, arm, board and spark are vector.
 
 ## Palette
 
-| Token | Hex |
-| --- | --- |
-| Tile | `#151a20` (gradient to `#10151a`) |
-| Queen | `#ebecd0` |
-| Highlight | `#ffffff` |
-| Steel (arm) | `#d7dfe4` |
-| Joint | `#6d7d89` |
-| Spark | `#f0a93b` |
-| Board light | `#f0d9b5` |
-| Board dark | `#b58863` |
+| Token       | Hex                               |
+| ----------- | --------------------------------- |
+| Tile        | `#151a20` (gradient to `#10151a`) |
+| Queen       | `#ebecd0`                         |
+| Highlight   | `#ffffff`                         |
+| Steel (arm) | `#d7dfe4`                         |
+| Joint       | `#6d7d89`                         |
+| Spark       | `#f0a93b`                         |
+| Board light | `#f0d9b5`                         |
+| Board dark  | `#b58863`                         |
 
 ## Drawing notes
 

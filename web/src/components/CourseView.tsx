@@ -257,7 +257,9 @@ function CourseSession({
     const timer = window.setTimeout(() => {
       setPly((current) => Math.min(current + 1, lesson.moves.length));
     }, COACH_DELAY_MS);
-    return () =>{  window.clearTimeout(timer); };
+    return () => {
+      window.clearTimeout(timer);
+    };
   }, [activeQuiz, lesson, ply, stepByPly]);
 
   const submitStep = useCallback(
@@ -293,7 +295,11 @@ function CourseSession({
   );
 
   const submitQuiz = useCallback(
-    async (quiz: Readonly<QuizItem>, answer: Readonly<CourseMoveInput>, chosen: string | null): Promise<void> => {
+    async (
+      quiz: Readonly<QuizItem>,
+      answer: Readonly<CourseMoveInput>,
+      chosen: string | null
+    ): Promise<void> => {
       clearPrompt();
       // Show the played move on the board immediately, and do not let an old
       // result (or a historical green card) linger over the new attempt.
@@ -594,7 +600,9 @@ function CourseSession({
                         <select
                           className="input py-2 text-sm"
                           value={Math.min(lessonIndex, course.lessons.length - 1)}
-                          onChange={(event) =>{  selectLesson(Number(event.target.value)); }}
+                          onChange={(event) => {
+                            selectLesson(Number(event.target.value));
+                          }}
                         >
                           {course.lessons.map((entry, index) => (
                             <option key={entry.id} value={index}>
@@ -685,8 +693,8 @@ function CourseSession({
                             Lesson questions
                           </p>
                           <div className="mt-2 space-y-2.5">
-            {lessonQuestions.map((quiz) => quizCard(quiz))}
-          </div>
+                            {lessonQuestions.map((quiz) => quizCard(quiz))}
+                          </div>
                         </div>
                       ) : (
                         <div className="rounded-xl border border-line bg-panel-2 p-3">
@@ -704,8 +712,8 @@ function CourseSession({
                       <div>
                         <p className="text-xs font-bold uppercase tracking-wider">Course review</p>
                         <div className="mt-2 space-y-2.5">
-            {courseReviewQuizzes.map((quiz) => quizCard(quiz))}
-          </div>
+                          {courseReviewQuizzes.map((quiz) => quizCard(quiz))}
+                        </div>
                       </div>
                     )}
                   </>
@@ -744,7 +752,9 @@ function CourseSession({
                   type="button"
                   className="btn btn-secondary flex-1 py-2"
                   disabled={lessonIndex <= 0}
-                  onClick={() =>{  selectLesson(lessonIndex - 1); }}
+                  onClick={() => {
+                    selectLesson(lessonIndex - 1);
+                  }}
                   aria-label="Previous lesson"
                   title="Previous lesson"
                 >
@@ -763,7 +773,9 @@ function CourseSession({
                     setHint(true);
                   }}
                   title={
-                    mainlineComplete ? 'Replay this lesson from the start' : 'Shows the move on the board.'
+                    mainlineComplete
+                      ? 'Replay this lesson from the start'
+                      : 'Shows the move on the board.'
                   }
                 >
                   {mainlineComplete ? 'Replay' : 'Hint'}
@@ -772,7 +784,9 @@ function CourseSession({
                   type="button"
                   className="btn btn-secondary flex-1 py-2"
                   disabled={lessonIndex >= course.lessons.length - 1}
-                  onClick={() =>{  selectLesson(lessonIndex + 1); }}
+                  onClick={() => {
+                    selectLesson(lessonIndex + 1);
+                  }}
                   aria-label="Next lesson"
                   title="Next lesson"
                 >
@@ -786,4 +800,3 @@ function CourseSession({
     </div>
   );
 }
-

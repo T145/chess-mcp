@@ -111,7 +111,11 @@ export function useBoardCatalog(): {
   readonly themes: readonly BoardThemeEntry[];
   readonly backgrounds: readonly BoardBackgroundEntry[];
 } {
-  return useSyncExternalStore(subscribe, () => state, () => state);
+  return useSyncExternalStore(
+    subscribe,
+    () => state,
+    () => state
+  );
 }
 
 /** Light-square colour for the current board. */

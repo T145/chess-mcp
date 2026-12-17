@@ -24,7 +24,13 @@ import {
   type BotVariant
 } from '../shared/bots.js';
 import type { ClockConfig, TimeControlCategory } from '../shared/protocol.js';
-import { botCacheDir, botCapabilities, findOnPath, hostBotPlatform, variantInstalled } from './cache.js';
+import {
+  botCacheDir,
+  botCapabilities,
+  findOnPath,
+  hostBotPlatform,
+  variantInstalled
+} from './cache.js';
 import { BotEngine } from './uci.js';
 
 export interface BotLaunch {
@@ -169,11 +175,7 @@ function variantCommand(
 }
 
 /** Build a variant's argv, substituting the cache path and backend switch. */
-function variantArgs(
-  variant: Readonly<BotVariant>,
-  dataDir: string,
-  backend?: string
-): string[] {
+function variantArgs(variant: Readonly<BotVariant>, dataDir: string, backend?: string): string[] {
   const root = botCacheDir(dataDir);
   const args = (variant.args ?? []).map((arg) => arg.replaceAll('{cache}', root));
   if (backend) args.push(`--backend=${backend}`);

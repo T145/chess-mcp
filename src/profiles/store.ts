@@ -205,7 +205,8 @@ export class ProfileStore {
   /** Change the account's display name and/or avatar. */
   update(id: string, input: Readonly<UpdateProfileRequest>): PublicProfile {
     const snapshot = this.entry(id);
-    const name = input.name === undefined ? snapshot.profile.name : cleanDisplayName(input.name, 'Player');
+    const name =
+      input.name === undefined ? snapshot.profile.name : cleanDisplayName(input.name, 'Player');
     const imageUrl =
       input.imageUrl === undefined
         ? (snapshot.profile.imageUrl ?? null)
@@ -271,8 +272,7 @@ export class ProfileStore {
       rating: link.rating,
       ratingType: link.ratingType,
       avatarUrl: link.avatarUrl,
-      linkedAt:
-        existing.find((entry) => entry.platform === link.platform)?.linkedAt ?? Date.now(),
+      linkedAt: existing.find((entry) => entry.platform === link.platform)?.linkedAt ?? Date.now(),
       updatedAt: Date.now()
     };
     const links = [...existing.filter((entry) => entry.platform !== link.platform), next].toSorted(
@@ -418,7 +418,11 @@ export class ProfileStore {
         boardThemeId: saved.boardThemeId,
         boardBackgroundId: saved.boardBackgroundId
       };
-      if (values.pieceThemeId === null && values.boardThemeId === null && values.boardBackgroundId === null) {
+      if (
+        values.pieceThemeId === null &&
+        values.boardThemeId === null &&
+        values.boardBackgroundId === null
+      ) {
         continue;
       }
       this.preferences.set(saved.profileId, values);
@@ -436,7 +440,10 @@ export class ProfileStore {
         linkedAt: saved.linkedAt,
         updatedAt: saved.updatedAt
       });
-      this.linked.set(saved.profileId, links.toSorted((a, b) => a.linkedAt - b.linkedAt));
+      this.linked.set(
+        saved.profileId,
+        links.toSorted((a, b) => a.linkedAt - b.linkedAt)
+      );
     }
 
     this.evictIfNeeded();
@@ -481,4 +488,3 @@ export type ProfileRoutes = Pick<
   | 'removeLink'
   | 'profileForToken'
 >;
-

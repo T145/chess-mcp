@@ -18,11 +18,11 @@ name: Publish to MCP Registry
 # stay under io.github.T145/.
 on:
   push:
-    tags: ["v*"]
+    tags: ['v*']
   workflow_dispatch:
     inputs:
       tag:
-        description: "Existing release tag to publish or recover metadata for (for example v1.2.0)"
+        description: 'Existing release tag to publish or recover metadata for (for example v1.2.0)'
         required: true
         type: string
 

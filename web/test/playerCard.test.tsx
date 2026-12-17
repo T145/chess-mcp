@@ -12,10 +12,7 @@ vi.mock('../src/lib/api', () => ({ api: {} }));
 // The avatar's <img> would be fetched by the simulated DOM and aborted at
 // teardown; this stub keeps the assertion on the data the card passes it.
 vi.mock('../src/components/ProfileAvatar', () => ({
-  ProfileAvatar: ({
-    name,
-    imageUrl
-  }: Readonly<{ name: string; imageUrl?: string | null }>) => (
+  ProfileAvatar: ({ name, imageUrl }: Readonly<{ name: string; imageUrl?: string | null }>) => (
     <span data-testid="profile-avatar" data-src={imageUrl ?? ''}>
       {name}
     </span>

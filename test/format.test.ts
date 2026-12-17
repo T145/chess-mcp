@@ -55,9 +55,7 @@ describe('MCP text formatting', { tags: ['unit'] }, () => {
     const timed = game({ ...RAPID, baseMs: 1_000, incrementMs: 0 });
     timed.settleClock(Date.now() + 2_000);
 
-    expect(describeStatus(timed.toPublic())).toBe(
-      'Timeout — Black wins (white ran out of time).'
-    );
+    expect(describeStatus(timed.toPublic())).toBe('Timeout — Black wins (white ran out of time).');
     expect(formatState(timed, { includePgn: false })).toContain('Clock: 10 + 5 — White 0:00');
   });
 });

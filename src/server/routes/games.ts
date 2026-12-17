@@ -87,8 +87,7 @@ export function registerGameRoutes(app: Express, ctx: Readonly<ServerContext>): 
     const color: Color | 'none' =
       body.color === 'random' ? (randomInt(2) === 0 ? 'white' : 'black') : body.color;
     const timeControl = parseTimeControl(body.timeControl);
-    const profile =
-      profileFromToken(profiles, body.profileToken) ?? sessionProfile(profiles, req);
+    const profile = profileFromToken(profiles, body.profileToken) ?? sessionProfile(profiles, req);
 
     // Validate every bot before anything is created: a rejected seat must not
     // leave an empty game behind.
@@ -112,9 +111,7 @@ export function registerGameRoutes(app: Express, ctx: Readonly<ServerContext>): 
         );
       }
       if (!bots.installed(preset.id)) {
-        throw new UserError(
-          `${preset.name} is not installed. Run: pnpm bots install ${preset.id}`
-        );
+        throw new UserError(`${preset.name} is not installed. Run: pnpm bots install ${preset.id}`);
       }
 
       let rating: number;
@@ -186,8 +183,7 @@ export function registerGameRoutes(app: Express, ctx: Readonly<ServerContext>): 
 
   app.post('/api/games/:id/join', (req, res) => {
     const body = parseBody(joinSeatSchema, req.body);
-    const profile =
-      profileFromToken(profiles, body.profileToken) ?? sessionProfile(profiles, req);
+    const profile = profileFromToken(profiles, body.profileToken) ?? sessionProfile(profiles, req);
     const joined = store.join(
       req.params.id,
       body.seat,
@@ -207,23 +203,13 @@ export function registerGameRoutes(app: Express, ctx: Readonly<ServerContext>): 
 
   app.post('/api/games/:id/moves', (req, res) => {
     const body = parseBody(moveSchema, req.body);
-    const game = store.move(
-      req.params.id,
-      body.move,
-      actingToken(req, body.token),
-      body.note
-    );
+    const game = store.move(req.params.id, body.move, actingToken(req, body.token), body.note);
     res.json({ game });
   });
 
   app.post('/api/games/:id/draw', (req, res) => {
     const body = parseBody(drawSchema, req.body);
-    const game = store.draw(
-      req.params.id,
-      body.action,
-      actingToken(req, body.token),
-      body.seat
-    );
+    const game = store.draw(req.params.id, body.action, actingToken(req, body.token), body.seat);
     res.json({ game });
   });
 
@@ -255,4 +241,3 @@ export function registerGameRoutes(app: Express, ctx: Readonly<ServerContext>): 
     res.json({ ok: true });
   });
 }
-

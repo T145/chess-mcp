@@ -27,13 +27,15 @@ interface FakeEngine extends PositionEngine {
   readonly calls: Array<{ fen: string; depth: number; multipv: number }>;
 }
 
-function fakeEngine(options: {
-  readonly lines?: (fen: string) => RawEngineLine[];
-  readonly status?: Partial<EngineStatus>;
-  readonly rejectWait?: string;
-  /** Simulate an install in progress: the wait never settles. */
-  readonly pendingWait?: boolean;
-} = {}): FakeEngine {
+function fakeEngine(
+  options: {
+    readonly lines?: (fen: string) => RawEngineLine[];
+    readonly status?: Partial<EngineStatus>;
+    readonly rejectWait?: string;
+    /** Simulate an install in progress: the wait never settles. */
+    readonly pendingWait?: boolean;
+  } = {}
+): FakeEngine {
   const calls: Array<{ fen: string; depth: number; multipv: number }> = [];
   return {
     calls,
@@ -120,31 +122,29 @@ describe('analyzePosition', { tags: ['unit'] }, () => {
   it('rejects bad input and unavailable engines with actionable messages', async () => {
     const engine = fakeEngine();
 
-    await expect(analyzePosition(engine, { fen: 'nope' })).rejects.toThrow(/valid FEN/ui);
-    await expect(
-      analyzePosition(engine, { fen: AFTER_NG5, moves: ['g8f6'] })
-    ).rejects.toThrow(/algebraic/ui);
-    await expect(
-      analyzePosition(engine, { fen: AFTER_NG5, moves: ['Ng8f6'] })
-    ).rejects.toThrow(/long algebraic/ui);
-    await expect(
-      analyzePosition(engine, { fen: AFTER_NG5, moves: ['Qd8h4'] })
-    ).rejects.toThrow(/algebraic/ui);
+    await expect(analyzePosition(engine, { fen: 'nope' })).rejects.toThrow(/valid FEN/iu);
+    await expect(analyzePosition(engine, { fen: AFTER_NG5, moves: ['g8f6'] })).rejects.toThrow(
+      /algebraic/iu
+    );
+    await expect(analyzePosition(engine, { fen: AFTER_NG5, moves: ['Ng8f6'] })).rejects.toThrow(
+      /long algebraic/iu
+    );
+    await expect(analyzePosition(engine, { fen: AFTER_NG5, moves: ['Qd8h4'] })).rejects.toThrow(
+      /algebraic/iu
+    );
 
     await expect(
       analyzePosition(fakeEngine({ rejectWait: 'no binary' }), { fen: AFTER_NG5 })
-    ).rejects.toThrow(/Stockfish is not available: no binary/ui);
+    ).rejects.toThrow(/Stockfish is not available: no binary/iu);
 
     await expect(
       analyzePosition(fakeEngine({ status: { phase: 'installing' }, pendingWait: true }), {
         fen: AFTER_NG5,
         waitSeconds: 1
       })
-    ).rejects.toThrow(/installing/ui);
+    ).rejects.toThrow(/installing/iu);
 
-    await expect(analyzePosition(engine, { fen: AFTER_NG5 })).rejects.toThrow(
-      /no analysis/ui
-    );
+    await expect(analyzePosition(engine, { fen: AFTER_NG5 })).rejects.toThrow(/no analysis/iu);
   });
 
   it('refuses a position that cannot arise in a legal game', async () => {
@@ -152,12 +152,12 @@ describe('analyzePosition', { tags: ['unit'] }, () => {
     // The g8-knight never left, so Black has three knights: 33 men on the board.
     const impossible = 'r1bqk1nr/pppp2pp/2n2n2/2b1pp2/2B1P3/2NP1N2/PPP2PPP/R1BQK2R w KQkq - 2 6';
     await expect(analyzePosition(engine, { fen: impossible })).rejects.toThrow(
-      /black has 17 men on the board/ui
+      /black has 17 men on the board/iu
     );
     // White to move while Black is in check: a king that could already be taken.
     await expect(
       analyzePosition(engine, { fen: '4k3/8/8/8/8/8/8/4R1K1 w - - 0 1' })
-    ).rejects.toThrow(/black king on e8 can be captured/ui);
+    ).rejects.toThrow(/black king on e8 can be captured/iu);
     // Nothing reached the engine, so the session is still good for the next call.
     expect(engine.calls).toHaveLength(0);
   });

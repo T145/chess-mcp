@@ -123,14 +123,16 @@ export const api = {
     return request(`/api/games/${encodeURIComponent(id)}`);
   },
 
-  createGame(body: Readonly<{
-    name: string;
-    color: CreateGameColor;
-    timeControl?: string | null;
-    profileToken?: string | null;
-    bot?: BotSeatRequest | null;
-    bots?: readonly BotSeatRequest[] | null;
-  }>): Promise<CreateGameResponse> {
+  createGame(
+    body: Readonly<{
+      name: string;
+      color: CreateGameColor;
+      timeControl?: string | null;
+      profileToken?: string | null;
+      bot?: BotSeatRequest | null;
+      bots?: readonly BotSeatRequest[] | null;
+    }>
+  ): Promise<CreateGameResponse> {
     return request('/api/games', { method: 'POST', body: JSON.stringify(body) });
   },
 
@@ -217,7 +219,12 @@ export const api = {
     });
   },
 
-  move(id: string, move: Readonly<MoveInput>, token?: string, note?: string): Promise<{ game: PublicGame }> {
+  move(
+    id: string,
+    move: Readonly<MoveInput>,
+    token?: string,
+    note?: string
+  ): Promise<{ game: PublicGame }> {
     return request(`/api/games/${encodeURIComponent(id)}/moves`, {
       method: 'POST',
       body: JSON.stringify({ move, token: requestToken(token), note })
@@ -298,10 +305,7 @@ export const api = {
     return request(`/api/puzzles/next${search.length > 0 ? `?${search}` : ''}`);
   },
 
-  attemptPuzzle(
-    id: string,
-    body: Readonly<PuzzleAttemptRequest>
-  ): Promise<PuzzleAttemptResult> {
+  attemptPuzzle(id: string, body: Readonly<PuzzleAttemptRequest>): Promise<PuzzleAttemptResult> {
     return request(`/api/puzzles/${encodeURIComponent(id)}/attempt`, {
       method: 'POST',
       body: JSON.stringify(body)
@@ -368,7 +372,11 @@ export const api = {
     );
   },
 
-  answerQuiz(id: string, quizId: string, body: Readonly<QuizAnswerRequest>): Promise<QuizAnswerResult> {
+  answerQuiz(
+    id: string,
+    quizId: string,
+    body: Readonly<QuizAnswerRequest>
+  ): Promise<QuizAnswerResult> {
     return request(
       `/api/courses/${encodeURIComponent(id)}/quizzes/${encodeURIComponent(quizId)}/answer`,
       { method: 'POST', body: JSON.stringify(body) }

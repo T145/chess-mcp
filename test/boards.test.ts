@@ -81,7 +81,6 @@ describe('board catalog', { tags: ['integration'] }, () => {
   });
 });
 
-
 describe('BoardAssetService', { tags: ['integration'] }, () => {
   it('downloads textures and backdrops once, then serves them', async () => {
     const dir = tempDir();
@@ -204,7 +203,6 @@ describe('board routes', { tags: ['integration'] }, () => {
     }
   });
 });
-
 
 describe('drop boards', { tags: ['integration'] }, () => {
   it('ships a board render per drop, with sampled square colours', () => {

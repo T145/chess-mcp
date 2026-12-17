@@ -125,11 +125,11 @@ engines and the Maia ONNX model), `themes/`, `openings/`, and `puzzles/`.
 
 Default locations:
 
-| Platform | Directory |
-| --- | --- |
-| Windows | `%USERPROFILE%\Saved Games\chess-mcp` |
-| macOS | `~/Library/Application Support/chess-mcp` |
-| Linux | `$XDG_DATA_HOME/chess-mcp` (default `~/.local/share/chess-mcp`) |
+| Platform | Directory                                                       |
+| -------- | --------------------------------------------------------------- |
+| Windows  | `%USERPROFILE%\Saved Games\chess-mcp`                           |
+| macOS    | `~/Library/Application Support/chess-mcp`                       |
+| Linux    | `$XDG_DATA_HOME/chess-mcp` (default `~/.local/share/chess-mcp`) |
 
 Override the location with `--data-dir <path>` or the `CHESS_MCP_DATA_DIR`
 environment variable. Seat ownership survives restarts: only the SHA-256 hash
@@ -189,8 +189,7 @@ Stockfish, piece-theme, board-theme, opening-book, and puzzle downloads.
 
 Chess.com renders each piece at a size chosen by a URL path segment. The service
 requests the 300 px master render and falls back to 150 px for the one set that
-never published the larger size (`dark`); anything larger than 300 px answers
-403. Cached files are reused as-is, so switching resolution needs the matching
+never published the larger size (`dark`); anything larger than 300 px answers 403. Cached files are reused as-is, so switching resolution needs the matching
 `<data-dir>/themes/chesscom-*` folders removed once.
 
 Chess.com's seasonal sets — the monthly bot drop pieces — are not part of the
@@ -272,12 +271,12 @@ and the PGN tags/board orientation follow automatically. Nothing needs recreatin
 
 Games can carry a clock, using the usual ranked presets:
 
-| Category | Presets |
-| --- | --- |
-| Bullet | `1+0`, `1+1`, `2+1` |
-| Blitz | `3+0`, `3+2`, `5+0` |
-| Rapid | `10+0`, `10+5`, `15+10` |
-| Daily | `1d`, `3d`, `7d` |
+| Category | Presets                 |
+| -------- | ----------------------- |
+| Bullet   | `1+0`, `1+1`, `2+1`     |
+| Blitz    | `3+0`, `3+2`, `5+0`     |
+| Rapid    | `10+0`, `10+5`, `15+10` |
+| Daily    | `1d`, `3d`, `7d`        |
 
 Pass `timeControl` (REST) or `time_control` (MCP) with the preset id; omit it for an
 untimed game. The clock is enforced on the server: the side to move is charged for its
@@ -432,17 +431,17 @@ failed CUDA start falls back to the CPU build.
 
 The catalog ships one human-like model and eight engines:
 
-| Preset | Style | Strength | Platforms | License |
-| --- | --- | --- | --- | --- |
-| `maia3` | Human-like (Maia-3 79M ONNX) | relative 600–2600 | Windows, macOS, Linux | AGPL-3.0 |
-| `4ku` | Minimalist 4 KB engine | intermediate | Windows, Linux | MIT |
-| `koivisto` | Sharp, tactical NNUE | superhuman | Windows, Linux | GPL-3.0 |
-| `stockfish` | Universal reference engine | superhuman | Windows, macOS, Linux | GPL-3.0 |
-| `lc0` | AlphaZero-style MCTS (Leela Chess Zero, BT4) | full strength; GPU when available | Windows, macOS, Linux | GPL-3.0 |
-| `reckless` | Fast, forcing Rust NNUE | superhuman (SPCC #2) | Windows, macOS, Linux | AGPL-3.0 |
-| `plentychess` | Threat-aware NNUE, deep positional play | superhuman (SPCC top three) | Windows, macOS, Linux | GPL-3.0 |
-| `pawnocchio` | Concrete, tactical Zig NNUE | superhuman (CCRL #4–5) | Windows, macOS, Linux | GPL-3.0 |
-| `integral` | Deep NNUE search that scales with threads | superhuman (CCRL #9) | Windows | No license file (source available) |
+| Preset        | Style                                        | Strength                          | Platforms             | License                            |
+| ------------- | -------------------------------------------- | --------------------------------- | --------------------- | ---------------------------------- |
+| `maia3`       | Human-like (Maia-3 79M ONNX)                 | relative 600–2600                 | Windows, macOS, Linux | AGPL-3.0                           |
+| `4ku`         | Minimalist 4 KB engine                       | intermediate                      | Windows, Linux        | MIT                                |
+| `koivisto`    | Sharp, tactical NNUE                         | superhuman                        | Windows, Linux        | GPL-3.0                            |
+| `stockfish`   | Universal reference engine                   | superhuman                        | Windows, macOS, Linux | GPL-3.0                            |
+| `lc0`         | AlphaZero-style MCTS (Leela Chess Zero, BT4) | full strength; GPU when available | Windows, macOS, Linux | GPL-3.0                            |
+| `reckless`    | Fast, forcing Rust NNUE                      | superhuman (SPCC #2)              | Windows, macOS, Linux | AGPL-3.0                           |
+| `plentychess` | Threat-aware NNUE, deep positional play      | superhuman (SPCC top three)       | Windows, macOS, Linux | GPL-3.0                            |
+| `pawnocchio`  | Concrete, tactical Zig NNUE                  | superhuman (CCRL #4–5)            | Windows, macOS, Linux | GPL-3.0                            |
+| `integral`    | Deep NNUE search that scales with threads    | superhuman (CCRL #9)              | Windows               | No license file (source available) |
 
 ### Seating a bot in the app
 
@@ -657,20 +656,20 @@ from the same pinned download; the catalog is cached as
 
 Courses are authored over the **separate** `/mcp/courses` endpoint:
 
-| Tool | Purpose |
-| --- | --- |
-| `list_openings` | Search the catalog by ECO code or name; each result shows the colour the opening is normally learned as. |
-| `get_opening_line` | Resolve an ECO/name to its SAN line and main perspective. |
-| `analyze_position` | Run Stockfish on a FEN (optionally after a SAN continuation) and return the evaluation from White's side, the best move in SAN, and the principal variation (1–3 lines, depth 6–24). Read-only; no game tools. |
-| `create_course` | Create a draft (optional opening, learner colour, title). The learner colour defaults to the opening's perspective (Black for the Caro-Kann) and can be overridden. Returns a course id and author token. |
-| `add_lesson` | Append a lesson: `startFen`, mainline `moves`, prompts per ply (`steps`), optional `variations`, optional `side`, and `history`. Every move is validated with chess.js. |
-| `update_lesson` | Replace a lesson that already exists (same id) without moving it or detaching the quizzes that reference it. The whole lesson is re-validated, so send the complete lesson rather than a patch. |
-| `add_quiz` | Append a `move` quiz (accepted SAN in a FEN) or `choice` quiz (2–8 options, one answer). Use `wrongFeedback` and per-option `feedback` to explain incorrect answers; `feedbackByMove` explains the specific moves a learner may try. |
-| `update_quiz` | Replace a quiz that already exists (same id) — for example to add `feedbackByMove` after a learner reported a confusing question. |
-| `publish_course` | Mark the course ready; requires at least one lesson. |
-| `set_course_history` | Replace the course-level historical context shown in the History tab. |
-| `get_course` / `list_courses` | Read the summary and full JSON. |
-| `validate_course` | Non-fatal gaps: no lessons/quizzes, missing explanations, steps asking about the opponent’s move, custom start positions. |
+| Tool                          | Purpose                                                                                                                                                                                                                              |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `list_openings`               | Search the catalog by ECO code or name; each result shows the colour the opening is normally learned as.                                                                                                                             |
+| `get_opening_line`            | Resolve an ECO/name to its SAN line and main perspective.                                                                                                                                                                            |
+| `analyze_position`            | Run Stockfish on a FEN (optionally after a SAN continuation) and return the evaluation from White's side, the best move in SAN, and the principal variation (1–3 lines, depth 6–24). Read-only; no game tools.                       |
+| `create_course`               | Create a draft (optional opening, learner colour, title). The learner colour defaults to the opening's perspective (Black for the Caro-Kann) and can be overridden. Returns a course id and author token.                            |
+| `add_lesson`                  | Append a lesson: `startFen`, mainline `moves`, prompts per ply (`steps`), optional `variations`, optional `side`, and `history`. Every move is validated with chess.js.                                                              |
+| `update_lesson`               | Replace a lesson that already exists (same id) without moving it or detaching the quizzes that reference it. The whole lesson is re-validated, so send the complete lesson rather than a patch.                                      |
+| `add_quiz`                    | Append a `move` quiz (accepted SAN in a FEN) or `choice` quiz (2–8 options, one answer). Use `wrongFeedback` and per-option `feedback` to explain incorrect answers; `feedbackByMove` explains the specific moves a learner may try. |
+| `update_quiz`                 | Replace a quiz that already exists (same id) — for example to add `feedbackByMove` after a learner reported a confusing question.                                                                                                    |
+| `publish_course`              | Mark the course ready; requires at least one lesson.                                                                                                                                                                                 |
+| `set_course_history`          | Replace the course-level historical context shown in the History tab.                                                                                                                                                                |
+| `get_course` / `list_courses` | Read the summary and full JSON.                                                                                                                                                                                                      |
+| `validate_course`             | Non-fatal gaps: no lessons/quizzes, missing explanations, steps asking about the opponent’s move, custom start positions.                                                                                                            |
 
 Authoring loop for an agent:
 
@@ -837,7 +836,7 @@ and the first wrong move ends the attempt with a score equal to the fraction of
 solution moves the server saw the solver complete (2 of 3 solved, then a slip,
 scores 0.67). That fraction is the verified frontier rather than a
 client-declared step, so a solver can neither jump to the last move nor choose a
-cheaper miss. Partial credit only *softens* the loss — a missed puzzle never
+cheaper miss. Partial credit only _softens_ the loss — a missed puzzle never
 gains Elo, however far the solver got — and solving after a miss does not change
 the rating. The rating starts at 1200, uses K = 40 for the first 30 rated
 puzzles and K = 20 afterwards, floors at 100, and is computed against the
@@ -948,13 +947,13 @@ through, as public Lichess games, with the move each one is famous for. Every on
 of them is labelled ingenious by the classifier, and a quiet one-way sacrifice
 stays merely brilliant:
 
-| Game | Move | Material the move leaves on offer |
-| --- | --- | --- |
-| [fdqudly3](https://lichess.org/fdqudly3) | 28.Nf5 | the knight in 3 ways, the d5 rook in 3, the queen, the other rook — 8 ways, 19 points |
-| [EwVfHAMD](https://lichess.org/EwVfHAMD) | 22.g3 | the d8 knight in 3 ways, the f3 knight in 2, the queen, the rook — 7 ways, 14 points |
-| [jbTCWYmG](https://lichess.org/jbTCWYmG) | 31...Qc1 | the queen in 2 ways, the e5 knight in 2, the d3 rook — 5 ways, 17 points |
-| [rKvRe1BT](https://lichess.org/rKvRe1BT) | 25.Rc1 | the b2 rook in 2 ways, the f8 knight in 2, the queen, the c1 rook — 6 ways, 16 points |
-| [HbqvW63j](https://lichess.org/HbqvW63j) | 30...Qxc5 | the queen in 3 ways, the g2 rook in 2 — 5 ways, 14 points |
+| Game                                     | Move      | Material the move leaves on offer                                                     |
+| ---------------------------------------- | --------- | ------------------------------------------------------------------------------------- |
+| [fdqudly3](https://lichess.org/fdqudly3) | 28.Nf5    | the knight in 3 ways, the d5 rook in 3, the queen, the other rook — 8 ways, 19 points |
+| [EwVfHAMD](https://lichess.org/EwVfHAMD) | 22.g3     | the d8 knight in 3 ways, the f3 knight in 2, the queen, the rook — 7 ways, 14 points  |
+| [jbTCWYmG](https://lichess.org/jbTCWYmG) | 31...Qc1  | the queen in 2 ways, the e5 knight in 2, the d3 rook — 5 ways, 17 points              |
+| [rKvRe1BT](https://lichess.org/rKvRe1BT) | 25.Rc1    | the b2 rook in 2 ways, the f8 knight in 2, the queen, the c1 rook — 6 ways, 16 points |
+| [HbqvW63j](https://lichess.org/HbqvW63j) | 30...Qxc5 | the queen in 3 ways, the g2 rook in 2 — 5 ways, 14 points                             |
 
 ### Opening book
 
@@ -973,7 +972,7 @@ later boots read one file instead of replaying the lines. `pnpm openings:check`
 re-downloads the dataset into a temporary directory and spot-checks the Ruy
 Lopez.
 
-A game is "in book" only while *every* ply so far is in the dataset, starting
+A game is "in book" only while _every_ ply so far is in the dataset, starting
 from the standard initial position. Positions are matched by FEN (move counters
 ignored), so transpositions work, and the name shown is the deepest named
 position reached. Games started from a custom FEN are never labelled. Like the
@@ -1016,21 +1015,21 @@ only.
 The game endpoint is `/mcp`; course authoring tools live separately on
 `/mcp/courses` (see [Opening courses](#opening-courses-authoring)).
 
-| Tool | Purpose |
-| --- | --- |
-| `signup` | Create an account (`username`, `password`, optional `name`). Returns a profile id and a session token. |
-| `signin` | Sign in with `username`/`password` and return a session token. |
-| `signout` | End a session token. |
-| `get_profile` | Read a profile by `profile_id` or session token, with every game where it holds a seat. |
-| `create_game` | Create a game and claim white, black, or no seat (`none`), with an optional `time_control` preset and optional session `profile_token`. Returns a game id and seat token. |
-| `join_game` | Claim an open seat, optionally as an account via `profile_token`. Returns a seat token. |
-| `list_games` | List active games with players, turn, status, and last move. |
-| `get_game` | Full state: ASCII board, FEN, PGN, seats, turn/check/result, legal moves. Pass `seat_token` to include your own move notes. |
-| `make_move` | Play SAN (`Nf3`, `O-O`, `e8=Q`) or UCI (`e2e4`, `e7e8q`). Optional `note` records your board check privately until the game ends. Enforces turn and seat token. |
-| `wait_for_move` | Pass your seat token: returns immediately when it is your turn, otherwise long-polls until the opponent moves, the game ends, or a timeout (1–120s) expires. |
-| `draw` | `offer`, `accept`, or `decline` a draw. |
-| `resign` | Resign. |
-| `review_game` | Analyze a finished game with Stockfish and return accuracy, move labels, and key moments. Waits briefly for the engine download/analysis. |
+| Tool            | Purpose                                                                                                                                                                   |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `signup`        | Create an account (`username`, `password`, optional `name`). Returns a profile id and a session token.                                                                    |
+| `signin`        | Sign in with `username`/`password` and return a session token.                                                                                                            |
+| `signout`       | End a session token.                                                                                                                                                      |
+| `get_profile`   | Read a profile by `profile_id` or session token, with every game where it holds a seat.                                                                                   |
+| `create_game`   | Create a game and claim white, black, or no seat (`none`), with an optional `time_control` preset and optional session `profile_token`. Returns a game id and seat token. |
+| `join_game`     | Claim an open seat, optionally as an account via `profile_token`. Returns a seat token.                                                                                   |
+| `list_games`    | List active games with players, turn, status, and last move.                                                                                                              |
+| `get_game`      | Full state: ASCII board, FEN, PGN, seats, turn/check/result, legal moves. Pass `seat_token` to include your own move notes.                                               |
+| `make_move`     | Play SAN (`Nf3`, `O-O`, `e8=Q`) or UCI (`e2e4`, `e7e8q`). Optional `note` records your board check privately until the game ends. Enforces turn and seat token.           |
+| `wait_for_move` | Pass your seat token: returns immediately when it is your turn, otherwise long-polls until the opponent moves, the game ends, or a timeout (1–120s) expires.              |
+| `draw`          | `offer`, `accept`, or `decline` a draw.                                                                                                                                   |
+| `resign`        | Resign.                                                                                                                                                                   |
+| `review_game`   | Analyze a finished game with Stockfish and return accuracy, move labels, and key moments. Waits briefly for the engine download/analysis.                                 |
 
 Game state includes a text board, so an agent can play without extra round trips:
 
@@ -1056,52 +1055,52 @@ Legal moves (20): a6, a5, ...
 Mutating game routes accept the account session cookie in place of `token`.
 Guest games still use the per-game seat token returned by create/join.
 
-| Method + path | Purpose |
-| --- | --- |
-| `GET /api/health` | Health and active game count |
-| `GET /api/piece-themes` | Piece-theme catalog plus local asset download status |
-| `GET /piece-theme-assets/:pieceThemeId/:file` | Piece images for a runtime set (`wK.svg` or `wK.png`) |
-| `GET /api/boards` | Board and backdrop catalogs plus their download status |
-| `GET /board-assets/:boardId.png` | Square texture for a board |
-| `GET /background-assets/:backgroundId` | Drop backdrop drawn behind the board |
-| `GET /api/games` | Public game list |
-| `GET /api/auth/session` | Current signed-in profile, or `{ profile: null }` |
-| `POST /api/auth/signup` | Create an account `{ username, password, name? }`; sets the session cookie |
-| `POST /api/auth/signin` | Sign in `{ username, password }`; sets the session cookie |
-| `POST /api/auth/signout` | Delete the session and clear the cookie |
-| `GET /api/profiles/:id` | Profile plus the games where it holds a seat |
-| `PATCH /api/profiles/:id` | Edit your display name and/or avatar `{ name?, imageUrl? }` (requires the session cookie) |
-| `POST /api/games` | Create a game (`name`, `color`: white, black, random, or none; optional `timeControl`, optional `bot: { presetId, rating?, seed?, seat? }`, or `bots: [...]` with explicit seats and `color: "none"` for a bot-vs-bot spectate game). A signed-in account is linked automatically. |
-| `GET /api/bots` | Bot catalog with `ratings`, `defaultRating`, `ratingNote`, and whether each preset is installed |
-| `GET /api/games/:id` | Public game state |
-| `POST /api/games/:id/join` | Claim `{ name, seat }`; a signed-in account is linked automatically |
-| `POST /api/games/:id/swap-seats` | Exchange the two seats `{ token }` — only before the first move |
-| `POST /api/games/:id/moves` | Play `{ move, token? }` |
-| `POST /api/games/:id/draw` | `{ action, token?, seat? }` |
-| `POST /api/games/:id/resign` | `{ token?, seat? }` |
-| `GET /api/engine` | Engine status: available / installing / unavailable / failed, download progress, depth |
-| `POST /api/engine/install` | Retry the automatic Stockfish install |
-| `GET /api/openings` | Opening-book status: phase, position count, data provenance |
-| `GET /api/openings/book` | Position index as text (`ETag`/`304` aware); `503` until downloaded |
-| `GET /api/openings/catalog` | Named opening lines as text (`ETag`/`304` aware); `503` until built |
-| `POST /api/openings/install` | Retry the opening-book download |
-| `GET /api/puzzles` | Puzzle index status: phase, count, provenance, progress |
-| `GET /api/puzzles/rating` | The signed-in account's puzzle ELO (`{ rating: null }` when signed out) |
-| `POST /api/puzzles/install` | Retry the Lichess puzzle download/import |
-| `GET /api/puzzles/next?rating=…&theme=…` | Random puzzle near a rating and/or carrying a theme; signed-in callers default to their band and prefer unrated puzzles |
-| `POST /api/puzzles/:id/attempt` | Check a UCI solution move `{ move, step }` in order; rates the settled attempt for signed-in callers |
-| `GET /api/games/:id/review` | Review state, loading a saved review if present |
-| `POST /api/games/:id/review` | Start (or reuse) a review; `400` while the game is running |
-| `DELETE /api/games/:id` | Delete a game |
-| `GET /api/courses` | List courses; a signed-in account's progress is included automatically, or add `?learnerId=…` while signed out |
-| `POST /api/courses` | Create a human-authored course (`name`, `side`, optional `title`/`description`/`opening`) |
-| `GET /api/courses/:id` | Full course state |
-| `POST /api/courses/:id/publish` | Publish with the author token `{ token }` |
-| `DELETE /api/courses/:id` | Delete a course and its progress |
-| `GET /api/courses/:id/progress?learnerId=…` | Per-learner completed steps and quiz counts; the signed-in account wins, or pass `learnerId` while signed out |
-| `POST /api/courses/:id/lessons/:lessonId/attempt` | Grade a step move `{ learnerId, ply, move }`; `learnerId` is used only while signed out |
-| `POST /api/courses/:id/quizzes/:quizId/answer` | Grade a quiz answer `{ learnerId, answer }`; `learnerId` is used only while signed out |
-| `GET /ws` | WebSocket: `snapshot`, `game`, `deleted`, `review`, `engine`, `courses`, `course`, `course-deleted`, `course-progress`, `hello` |
+| Method + path                                     | Purpose                                                                                                                                                                                                                                                                            |
+| ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/health`                                 | Health and active game count                                                                                                                                                                                                                                                       |
+| `GET /api/piece-themes`                           | Piece-theme catalog plus local asset download status                                                                                                                                                                                                                               |
+| `GET /piece-theme-assets/:pieceThemeId/:file`     | Piece images for a runtime set (`wK.svg` or `wK.png`)                                                                                                                                                                                                                              |
+| `GET /api/boards`                                 | Board and backdrop catalogs plus their download status                                                                                                                                                                                                                             |
+| `GET /board-assets/:boardId.png`                  | Square texture for a board                                                                                                                                                                                                                                                         |
+| `GET /background-assets/:backgroundId`            | Drop backdrop drawn behind the board                                                                                                                                                                                                                                               |
+| `GET /api/games`                                  | Public game list                                                                                                                                                                                                                                                                   |
+| `GET /api/auth/session`                           | Current signed-in profile, or `{ profile: null }`                                                                                                                                                                                                                                  |
+| `POST /api/auth/signup`                           | Create an account `{ username, password, name? }`; sets the session cookie                                                                                                                                                                                                         |
+| `POST /api/auth/signin`                           | Sign in `{ username, password }`; sets the session cookie                                                                                                                                                                                                                          |
+| `POST /api/auth/signout`                          | Delete the session and clear the cookie                                                                                                                                                                                                                                            |
+| `GET /api/profiles/:id`                           | Profile plus the games where it holds a seat                                                                                                                                                                                                                                       |
+| `PATCH /api/profiles/:id`                         | Edit your display name and/or avatar `{ name?, imageUrl? }` (requires the session cookie)                                                                                                                                                                                          |
+| `POST /api/games`                                 | Create a game (`name`, `color`: white, black, random, or none; optional `timeControl`, optional `bot: { presetId, rating?, seed?, seat? }`, or `bots: [...]` with explicit seats and `color: "none"` for a bot-vs-bot spectate game). A signed-in account is linked automatically. |
+| `GET /api/bots`                                   | Bot catalog with `ratings`, `defaultRating`, `ratingNote`, and whether each preset is installed                                                                                                                                                                                    |
+| `GET /api/games/:id`                              | Public game state                                                                                                                                                                                                                                                                  |
+| `POST /api/games/:id/join`                        | Claim `{ name, seat }`; a signed-in account is linked automatically                                                                                                                                                                                                                |
+| `POST /api/games/:id/swap-seats`                  | Exchange the two seats `{ token }` — only before the first move                                                                                                                                                                                                                    |
+| `POST /api/games/:id/moves`                       | Play `{ move, token? }`                                                                                                                                                                                                                                                            |
+| `POST /api/games/:id/draw`                        | `{ action, token?, seat? }`                                                                                                                                                                                                                                                        |
+| `POST /api/games/:id/resign`                      | `{ token?, seat? }`                                                                                                                                                                                                                                                                |
+| `GET /api/engine`                                 | Engine status: available / installing / unavailable / failed, download progress, depth                                                                                                                                                                                             |
+| `POST /api/engine/install`                        | Retry the automatic Stockfish install                                                                                                                                                                                                                                              |
+| `GET /api/openings`                               | Opening-book status: phase, position count, data provenance                                                                                                                                                                                                                        |
+| `GET /api/openings/book`                          | Position index as text (`ETag`/`304` aware); `503` until downloaded                                                                                                                                                                                                                |
+| `GET /api/openings/catalog`                       | Named opening lines as text (`ETag`/`304` aware); `503` until built                                                                                                                                                                                                                |
+| `POST /api/openings/install`                      | Retry the opening-book download                                                                                                                                                                                                                                                    |
+| `GET /api/puzzles`                                | Puzzle index status: phase, count, provenance, progress                                                                                                                                                                                                                            |
+| `GET /api/puzzles/rating`                         | The signed-in account's puzzle ELO (`{ rating: null }` when signed out)                                                                                                                                                                                                            |
+| `POST /api/puzzles/install`                       | Retry the Lichess puzzle download/import                                                                                                                                                                                                                                           |
+| `GET /api/puzzles/next?rating=…&theme=…`          | Random puzzle near a rating and/or carrying a theme; signed-in callers default to their band and prefer unrated puzzles                                                                                                                                                            |
+| `POST /api/puzzles/:id/attempt`                   | Check a UCI solution move `{ move, step }` in order; rates the settled attempt for signed-in callers                                                                                                                                                                               |
+| `GET /api/games/:id/review`                       | Review state, loading a saved review if present                                                                                                                                                                                                                                    |
+| `POST /api/games/:id/review`                      | Start (or reuse) a review; `400` while the game is running                                                                                                                                                                                                                         |
+| `DELETE /api/games/:id`                           | Delete a game                                                                                                                                                                                                                                                                      |
+| `GET /api/courses`                                | List courses; a signed-in account's progress is included automatically, or add `?learnerId=…` while signed out                                                                                                                                                                     |
+| `POST /api/courses`                               | Create a human-authored course (`name`, `side`, optional `title`/`description`/`opening`)                                                                                                                                                                                          |
+| `GET /api/courses/:id`                            | Full course state                                                                                                                                                                                                                                                                  |
+| `POST /api/courses/:id/publish`                   | Publish with the author token `{ token }`                                                                                                                                                                                                                                          |
+| `DELETE /api/courses/:id`                         | Delete a course and its progress                                                                                                                                                                                                                                                   |
+| `GET /api/courses/:id/progress?learnerId=…`       | Per-learner completed steps and quiz counts; the signed-in account wins, or pass `learnerId` while signed out                                                                                                                                                                      |
+| `POST /api/courses/:id/lessons/:lessonId/attempt` | Grade a step move `{ learnerId, ply, move }`; `learnerId` is used only while signed out                                                                                                                                                                                            |
+| `POST /api/courses/:id/quizzes/:quizId/answer`    | Grade a quiz answer `{ learnerId, answer }`; `learnerId` is used only while signed out                                                                                                                                                                                             |
+| `GET /ws`                                         | WebSocket: `snapshot`, `game`, `deleted`, `review`, `engine`, `courses`, `course`, `course-deleted`, `course-progress`, `hello`                                                                                                                                                    |
 
 ## Architecture
 
@@ -1232,21 +1231,21 @@ server.json           MCP Registry metadata: stdio + streamable-http package ent
 
 ## Scripts
 
-| Command | Behavior |
-| --- | --- |
-| `pnpm dev` | tsx watch + Vite middleware on port 6464 (HMR, no build) |
-| `pnpm build` | Typecheck server and web, then build the SPA into `dist/web` |
-| `pnpm start` | Run the built server and SPA |
+| Command                                | Behavior                                                                                                                               |
+| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm dev`                             | tsx watch + Vite middleware on port 6464 (HMR, no build)                                                                               |
+| `pnpm build`                           | Typecheck server and web, then build the SPA into `dist/web`                                                                           |
+| `pnpm start`                           | Run the built server and SPA                                                                                                           |
 | `pnpm bots list\|install\|play\|match` | Bots: install engines/Maia-3, play against a running app, or run bot-vs-bot locally (see [Local bots](#local-bots-maia-3-and-engines)) |
-| `pnpm bots:check` | Install the pinned bot builds for this host, then make each one play a move (CI runs it on Windows, macOS, and Linux) |
-| `pnpm lint` | Strict Oxlint; warnings and unused suppressions fail the run |
-| `pnpm lint:fix` | Apply Oxlint's safe fixes |
-| `pnpm typecheck` | Server, web, and test TypeScript checks |
-| `pnpm test` | Vitest: rules, store, review/engine, MCP + stdio round-trip, REST + WebSocket |
-| `pnpm test:watch` | Vitest in watch mode |
-| `pnpm check` | lint + typecheck + tests |
-| `pnpm validate` | check + production build |
-| `pnpm registry:version <semver>` | Sync the version in `package.json`, `server.json`, and `src/version.ts` |
+| `pnpm bots:check`                      | Install the pinned bot builds for this host, then make each one play a move (CI runs it on Windows, macOS, and Linux)                  |
+| `pnpm lint`                            | Strict Oxlint; warnings and unused suppressions fail the run                                                                           |
+| `pnpm lint:fix`                        | Apply Oxlint's safe fixes                                                                                                              |
+| `pnpm typecheck`                       | Server, web, and test TypeScript checks                                                                                                |
+| `pnpm test`                            | Vitest: rules, store, review/engine, MCP + stdio round-trip, REST + WebSocket                                                          |
+| `pnpm test:watch`                      | Vitest in watch mode                                                                                                                   |
+| `pnpm check`                           | lint + typecheck + tests                                                                                                               |
+| `pnpm validate`                        | check + production build                                                                                                               |
+| `pnpm registry:version <semver>`       | Sync the version in `package.json`, `server.json`, and `src/version.ts`                                                                |
 
 ## Linting
 
@@ -1395,14 +1394,14 @@ necessary, not sufficient, for an entry at `github.com/mcp`.
 
 ### What the repository already ships
 
-| File | Purpose |
-| --- | --- |
-| `server.json` | Registry metadata: name `io.github.T145/chess-mcp` plus two npm package entries — `stdio` (`--stdio`) and `streamable-http` (`--port`) |
-| `package.json` → `mcpName` | Ownership proof, must equal the `server.json` name exactly |
-| `package.json` → `repository` | Ties the record to `https://github.com/T145/chess-mcp` for the GitHub card |
-| `scripts/set-version.ts` | Keeps `package.json`, `server.json`, and `src/version.ts` on the release tag's version (`pnpm registry:version <semver>`) |
-| `.github/workflows/publish-mcp.yml` | Tag-driven publish of the npm package and the registry record |
-| `.github/workflows/publish-registry.yml` | Metadata-only registry publish (`workflow_dispatch`), no npm release |
+| File                                     | Purpose                                                                                                                                |
+| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `server.json`                            | Registry metadata: name `io.github.T145/chess-mcp` plus two npm package entries — `stdio` (`--stdio`) and `streamable-http` (`--port`) |
+| `package.json` → `mcpName`               | Ownership proof, must equal the `server.json` name exactly                                                                             |
+| `package.json` → `repository`            | Ties the record to `https://github.com/T145/chess-mcp` for the GitHub card                                                             |
+| `scripts/set-version.ts`                 | Keeps `package.json`, `server.json`, and `src/version.ts` on the release tag's version (`pnpm registry:version <semver>`)              |
+| `.github/workflows/publish-mcp.yml`      | Tag-driven publish of the npm package and the registry record                                                                          |
+| `.github/workflows/publish-registry.yml` | Metadata-only registry publish (`workflow_dispatch`), no npm release                                                                   |
 
 Installed from a registry, the **stdio** entry is the zero-setup path: the host
 runs `npx -y @t145/chess-mcp --stdio`, npm fetches the package, the web app and
@@ -1431,7 +1430,7 @@ after that is a new version, for example 1.0.1:
 
 > npm refuses to **create or publish** a package unless the account has
 > two-factor authentication enabled, or the publish uses a granular access token
-> with *bypass 2FA* enabled. Enable 2FA once at npmjs.com → **Account** →
+> with _bypass 2FA_ enabled. Enable 2FA once at npmjs.com → **Account** →
 > **Two-factor authentication** (auth-and-writes), then `npm publish` prompts for
 > the second factor. Without it the registry answers `403 … Two-factor
 > authentication or granular access token with bypass 2fa enabled is required`,
@@ -1487,8 +1486,8 @@ long-lived secret to leak or rotate. `pnpm` implements the same exchange, so
 3. Make the next CI publish happen **within 2 days**; an unvalidated
    configuration expires and must be recreated.
 4. After the first successful OIDC release, harden the package under
-   **Settings** → **Publishing access** → *Require two-factor authentication and
-   disallow tokens*.
+   **Settings** → **Publishing access** → _Require two-factor authentication and
+   disallow tokens_.
 
 The workflow already has the two requirements: `permissions: id-token: write`,
 and no `NODE_AUTH_TOKEN`. It sets no `registry-url` either: `actions/setup-node`
@@ -1532,7 +1531,7 @@ both shapes and lets the host choose:
 - the **streamable-http** entry describes the npm package with
   `transport.type: "streamable-http"` and the URL
   `http://127.0.0.1:{--port}/mcp` (the `{--port}` token resolves from the
-  `--port` package argument). Only hosts that can launch a process *and then*
+  `--port` package argument). Only hosts that can launch a process _and then_
   connect to its URL use it; others try to speak stdio to a process that is
   waiting on HTTP.
 
@@ -1545,4 +1544,3 @@ needs it.
 ## License
 
 Apache-2.0. See [LICENSE](./LICENSE).
-

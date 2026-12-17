@@ -59,9 +59,7 @@ describe('material on offer', { tags: ['unit'] }, () => {
   });
 
   it('drops the en passant square when the turn flips', () => {
-    expect(flipTurn('4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1')).toBe(
-      '4k3/8/8/3pP3/8/8/8/4K3 b - - 0 1'
-    );
+    expect(flipTurn('4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1')).toBe('4k3/8/8/3pP3/8/8/8/4K3 b - - 0 1');
     expect(flipTurn('4k3/8/8/8/8/8/8/4K3 b - - 3 7')).toBe('4k3/8/8/8/8/8/8/4K3 w - - 3 7');
   });
 });

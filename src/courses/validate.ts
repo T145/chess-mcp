@@ -57,7 +57,7 @@ function cleanText(value: unknown, label: string, max: number, required = false)
   if (typeof value !== 'string') {
     throw new UserError(`${label} must be a string.`);
   }
-  const cleaned = stripControlChars(value).replaceAll(/\r\n?/ug, '\n').trim().slice(0, max);
+  const cleaned = stripControlChars(value).replaceAll(/\r\n?/gu, '\n').trim().slice(0, max);
   if (required && cleaned.length === 0) {
     throw new UserError(`${label} must not be empty.`);
   }
@@ -170,7 +170,11 @@ function normalizeStep(
   );
 
   const hint = optionalText(input.hint, `lesson.steps[${index}].hint`, MAX_HINT);
-  const explanation = optionalText(input.explanation, `lesson.steps[${index}].explanation`, MAX_TEXT);
+  const explanation = optionalText(
+    input.explanation,
+    `lesson.steps[${index}].explanation`,
+    MAX_TEXT
+  );
 
   return {
     ply,
@@ -201,10 +205,7 @@ function normalizeVariation(input: unknown, index: number, line: ReplayedLine): 
 
   const branch = replayLine(fen, input.moves, `lesson.variations[${index}]`);
   const comment = optionalText(input.comment, `lesson.variations[${index}].comment`, MAX_COMMENT);
-  const side =
-    input.side === undefined || input.side === null
-      ? undefined
-      : readColor(input.side);
+  const side = input.side === undefined || input.side === null ? undefined : readColor(input.side);
 
   return {
     id: readIdentifier(input.id, `lesson.variations[${index}].id`),
@@ -230,8 +231,8 @@ export function normalizeLesson(input: unknown): Lesson {
   const variations =
     input.variations === undefined || input.variations === null
       ? []
-      : readArray(input.variations, 'lesson.variations', MAX_VARIATIONS).map(
-          (variation, index) => normalizeVariation(variation, index, line)
+      : readArray(input.variations, 'lesson.variations', MAX_VARIATIONS).map((variation, index) =>
+          normalizeVariation(variation, index, line)
         );
 
   const ids = new Set<string>();
@@ -244,8 +245,7 @@ export function normalizeLesson(input: unknown): Lesson {
 
   const intro = optionalText(input.intro, 'lesson.intro', MAX_DESCRIPTION);
   const history = optionalText(input.history, 'lesson.history', MAX_DESCRIPTION);
-  const side =
-    input.side === undefined || input.side === null ? undefined : readColor(input.side);
+  const side = input.side === undefined || input.side === null ? undefined : readColor(input.side);
 
   return {
     id: readIdentifier(input.id, 'lesson.id'),
@@ -285,7 +285,10 @@ function quizBase(input: Readonly<Record<string, unknown>>): QuizBaseFields {
   };
 }
 
-function normalizeMoveQuiz(input: Readonly<Record<string, unknown>>, base: Readonly<QuizBaseFields>): MoveQuiz {
+function normalizeMoveQuiz(
+  input: Readonly<Record<string, unknown>>,
+  base: Readonly<QuizBaseFields>
+): MoveQuiz {
   const fen = readFen(input.fen, 'quiz.fen');
   const acceptedRaw = readArray(input.accepted, 'quiz.accepted', MAX_ACCEPTED, 1);
   const accepted = acceptedRaw.map((move, index) =>
@@ -307,10 +310,7 @@ function normalizeMoveQuiz(input: Readonly<Record<string, unknown>>, base: Reado
  * grader looks them up by the SAN it computed from the board, not by the raw
  * string the author typed.
  */
-function normalizeMoveFeedback(
-  fen: string,
-  input: unknown
-): Record<string, string> | undefined {
+function normalizeMoveFeedback(fen: string, input: unknown): Record<string, string> | undefined {
   if (input === undefined || input === null) return undefined;
   if (!isRecord(input)) {
     throw new UserError('quiz.feedbackByMove must be an object keyed by a SAN move.');
@@ -318,9 +318,7 @@ function normalizeMoveFeedback(
   const entries = Object.entries(input);
   if (entries.length === 0) return undefined;
   if (entries.length > MAX_FEEDBACK_MOVES) {
-    throw new UserError(
-      `quiz.feedbackByMove must contain at most ${MAX_FEEDBACK_MOVES} entries.`
-    );
+    throw new UserError(`quiz.feedbackByMove must contain at most ${MAX_FEEDBACK_MOVES} entries.`);
   }
 
   const feedback: Record<string, string> = {};
@@ -334,7 +332,10 @@ function normalizeMoveFeedback(
   return feedback;
 }
 
-function normalizeChoiceQuiz(input: Readonly<Record<string, unknown>>, base: Readonly<QuizBaseFields>): ChoiceQuiz {
+function normalizeChoiceQuiz(
+  input: Readonly<Record<string, unknown>>,
+  base: Readonly<QuizBaseFields>
+): ChoiceQuiz {
   const optionsRaw = readArray(input.options, 'quiz.options', MAX_OPTIONS, MIN_OPTIONS);
   const ids = new Set<string>();
   const options = optionsRaw.map((option, index): ChoiceQuizOption => {
@@ -514,4 +515,3 @@ export function courseWarnings(course: Readonly<Course>): string[] {
 
   return warnings;
 }
-

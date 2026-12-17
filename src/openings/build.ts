@@ -9,7 +9,7 @@ export interface OpeningSourceText {
 }
 
 /** `1.` / `1...` tokens, exactly as they appear in the dataset's PGN column. */
-const MOVE_NUMBER = /\d+\.(?:\.\.)?/ug;
+const MOVE_NUMBER = /\d+\.(?:\.\.)?/gu;
 
 /**
  * Turn the five ECO TSVs (`eco\tname\tpgn`) into a position-keyed book.
@@ -105,4 +105,3 @@ export function buildOpeningCatalog(sources: readonly OpeningSourceText[]): Open
     (a, b) => a.eco.localeCompare(b.eco) || a.name.localeCompare(b.name)
   );
 }
-

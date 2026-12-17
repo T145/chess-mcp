@@ -48,7 +48,7 @@ describe('Game rules', { tags: ['unit'] }, () => {
       winner: 'black',
       reason: 'checkmate'
     });
-    expect(() => game.applyMove('Kf2')).toThrow(/game is over/ui);
+    expect(() => game.applyMove('Kf2')).toThrow(/game is over/iu);
   });
 
   it('accepts UCI notation and normalizes to SAN', () => {
@@ -157,7 +157,9 @@ describe('Game rules', { tags: ['unit'] }, () => {
     expect(game.toPublic().pgn).toContain('[Black "White Player"]');
 
     game.applyMove('e4');
-    expect(() =>{  game.swapSeats(); }).toThrow(/before the first move/ui);
+    expect(() => {
+      game.swapSeats();
+    }).toThrow(/before the first move/iu);
   });
 
   it('leaves the PGN result open while the game is running', () => {
@@ -246,7 +248,7 @@ describe('Game clock', { tags: ['unit'] }, () => {
     const game = timedGame({ baseMs: 10_000, incrementMs: 0 }, 0);
 
     expect(game.settleClock(9_999)).toBe(false);
-    expect(() => game.applyMove('e4', 10_000)).toThrow(/game is over/ui);
+    expect(() => game.applyMove('e4', 10_000)).toThrow(/game is over/iu);
 
     expect(game.currentStatus).toEqual({
       phase: 'timeout',

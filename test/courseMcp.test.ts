@@ -115,8 +115,12 @@ async function setup(engine: PositionEngine | null = FAKE_ENGINE): Promise<Harne
     openings: OPENINGS,
     engine
   });
-  const server = createServer((req, res) => { app(req, res); });
-  await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve); });
+  const server = createServer((req, res) => {
+    app(req, res);
+  });
+  await new Promise<void>((resolve) => {
+    server.listen(0, '127.0.0.1', resolve);
+  });
   const port = (server.address() as AddressInfo).port;
   const base = `http://127.0.0.1:${port}`;
   const clients: Client[] = [];
@@ -134,7 +138,11 @@ async function setup(engine: PositionEngine | null = FAKE_ENGINE): Promise<Harne
       await mcpHandler.close();
       await courseMcpHandler.close();
       server.closeAllConnections();
-      await new Promise<void>((resolve) => { server.close(() => { resolve(); }); });
+      await new Promise<void>((resolve) => {
+        server.close(() => {
+          resolve();
+        });
+      });
     }
   };
 }
@@ -194,14 +202,14 @@ describe('course MCP endpoint', { tags: ['integration'] }, () => {
         arguments: { fen: AFTER_NG5, moves: ['g8f6'] }
       });
       expect(coordinate.isError).toBe(true);
-      expect(textOf(coordinate)).toMatch(/algebraic/ui);
+      expect(textOf(coordinate)).toMatch(/algebraic/iu);
 
       const badFen = await harness.course.callTool({
         name: 'analyze_position',
         arguments: { fen: 'not-a-fen' }
       });
       expect(badFen.isError).toBe(true);
-      expect(textOf(badFen)).toMatch(/valid FEN/ui);
+      expect(textOf(badFen)).toMatch(/valid FEN/iu);
     } finally {
       await harness.close();
     }
@@ -215,7 +223,7 @@ describe('course MCP endpoint', { tags: ['integration'] }, () => {
         arguments: { fen: AFTER_NG5 }
       });
       expect(analysed.isError).toBe(true);
-      expect(textOf(analysed)).toMatch(/not enabled/ui);
+      expect(textOf(analysed)).toMatch(/not enabled/iu);
     } finally {
       await harness.close();
     }
@@ -240,7 +248,7 @@ describe('course MCP endpoint', { tags: ['integration'] }, () => {
         }
       });
       expect(coordinateLesson.isError).toBe(true);
-      expect(textOf(coordinateLesson)).toMatch(/algebraic/ui);
+      expect(textOf(coordinateLesson)).toMatch(/algebraic/iu);
 
       const coordinateQuiz = await harness.course.callTool({
         name: 'add_quiz',
@@ -258,7 +266,7 @@ describe('course MCP endpoint', { tags: ['integration'] }, () => {
         }
       });
       expect(coordinateQuiz.isError).toBe(true);
-      expect(textOf(coordinateQuiz)).toMatch(/algebraic/ui);
+      expect(textOf(coordinateQuiz)).toMatch(/algebraic/iu);
 
       // Annotation marks are not part of SAN: they are dropped, and the stored
       // line is the canonical movetext.
@@ -344,9 +352,9 @@ describe('course MCP endpoint', { tags: ['integration'] }, () => {
       expect(textOf(revisedLesson)).toContain('Updated lesson intro');
       // Replaced in place, not appended: same single lesson, new steps.
       expect(harness.courses.get(courseId).lessons).toHaveLength(1);
-      expect(
-        harness.courses.get(courseId).lessons[0]?.steps.map((step) => step.ply)
-      ).toEqual([1, 5]);
+      expect(harness.courses.get(courseId).lessons[0]?.steps.map((step) => step.ply)).toEqual([
+        1, 5
+      ]);
 
       // An id that was never added is a create, not an update.
       const unknownLesson = await harness.course.callTool({
@@ -354,7 +362,7 @@ describe('course MCP endpoint', { tags: ['integration'] }, () => {
         arguments: { course_id: courseId, author_token: token, lesson: lessonInput('missing') }
       });
       expect(unknownLesson.isError).toBe(true);
-      expect(textOf(unknownLesson)).toMatch(/does not exist/ui);
+      expect(textOf(unknownLesson)).toMatch(/does not exist/iu);
 
       const quiz = await harness.course.callTool({
         name: 'add_quiz',
@@ -506,7 +514,7 @@ describe('course MCP endpoint', { tags: ['integration'] }, () => {
         }
       });
       expect(rejected.isError).toBe(true);
-      expect(textOf(rejected)).toMatch(/author token/ui);
+      expect(textOf(rejected)).toMatch(/author token/iu);
 
       // The game endpoint cannot edit courses either: the tool does not exist.
       await expect(
@@ -514,7 +522,7 @@ describe('course MCP endpoint', { tags: ['integration'] }, () => {
           name: 'add_lesson',
           arguments: { course_id: courseId, author_token: 'deadbeef', lesson: lessonInput() }
         })
-      ).rejects.toThrow(/not found/ui);
+      ).rejects.toThrow(/not found/iu);
     } finally {
       await harness.close();
     }

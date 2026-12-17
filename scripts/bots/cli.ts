@@ -95,7 +95,9 @@ async function installCommand(argv: readonly string[]): Promise<void> {
   await installBots({
     dataDir: dataDirFrom(values['data-dir']),
     ...(positionals.length > 0 ? { ids: positionals } : {}),
-    log: (message) => { console.log(message); }
+    log: (message) => {
+      console.log(message);
+    }
   });
   console.log('\nDone. Play with: pnpm bots -- play --bot maia3 --rating 1500 --create white');
 }

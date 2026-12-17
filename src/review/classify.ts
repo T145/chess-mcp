@@ -170,7 +170,7 @@ function promotionFromUci(value: string | undefined): PieceSymbol | undefined {
 }
 
 function moveFromUci(chess: Readonly<Chess>, uci: string): ReturnType<Chess['move']> | null {
-  const match = /^([a-h][1-8])([a-h][1-8])([qrbn])?$/ui.exec(uci);
+  const match = /^([a-h][1-8])([a-h][1-8])([qrbn])?$/iu.exec(uci);
   const from = match?.[1];
   const to = match?.[2];
   if (!from || !to || !isSquare(from) || !isSquare(to)) return null;
@@ -391,8 +391,7 @@ export function buildReview(input: ReviewInput): ReviewSummary {
       winAfter >= REVIEW_THRESHOLDS.brilliantWinFloor;
     const brilliant = sacrificeFrame && isSacrifice(input, index);
     const ingenious = sacrificeFrame && isIngenious(input, index);
-    const missedMate =
-      beforeMover >= MATE_CP - 100 && afterMover < MATE_CP - 100;
+    const missedMate = beforeMover >= MATE_CP - 100 && afterMover < MATE_CP - 100;
 
     const afterLine = lineAt(analyses[index + 1], 1) ?? analyses[index + 1]?.lines[0];
     const mateBeforePlies = matePliesForMover(bestLine, fen, move.color);
@@ -494,4 +493,3 @@ export function buildReview(input: ReviewInput): ReviewSummary {
     book: input.bookKey ?? null
   };
 }
-

@@ -1,13 +1,7 @@
 import { Chess } from 'chess.js';
 
 import { UserError } from '../errors.js';
-import type {
-  Course,
-  CourseMoveInput,
-  Lesson,
-  LessonStep,
-  QuizItem
-} from '../shared/course.js';
+import type { Course, CourseMoveInput, Lesson, LessonStep, QuizItem } from '../shared/course.js';
 import { parseMoveInput } from '../shared/moves.js';
 
 /** Normalize any accepted move input to canonical SAN, or throw a UserError. */
@@ -50,7 +44,12 @@ export interface StepOutcome {
  * Grade a learner's move at one lesson step. The move is never committed to the
  * course; the caller decides whether to advance the view.
  */
-export function evaluateStep(course: Readonly<Course>, lessonId: string, ply: number, move: Readonly<CourseMoveInput>): StepOutcome {
+export function evaluateStep(
+  course: Readonly<Course>,
+  lessonId: string,
+  ply: number,
+  move: Readonly<CourseMoveInput>
+): StepOutcome {
   const lesson = findLesson(course, lessonId);
   const step = findStep(lesson, ply);
   const fens = lessonPositions(lesson);
@@ -79,15 +78,16 @@ export interface QuizOutcome {
 }
 
 /** Grade a quiz answer. Choice answers are option ids; move answers are SAN/UCI. */
-export function evaluateQuiz(quiz: Readonly<QuizItem>, answer: Readonly<CourseMoveInput>): QuizOutcome {
+export function evaluateQuiz(
+  quiz: Readonly<QuizItem>,
+  answer: Readonly<CourseMoveInput>
+): QuizOutcome {
   if (quiz.kind === 'move') {
     const playedSan = parseCourseMove(quiz.fen, answer);
     const correct = quiz.accepted.includes(playedSan);
     // The learner can try any legal move, so prefer the feedback written for the
     // move actually played over the quiz-level fallback.
-    const feedback = correct
-      ? undefined
-      : (quiz.feedbackByMove?.[playedSan] ?? quiz.wrongFeedback);
+    const feedback = correct ? undefined : (quiz.feedbackByMove?.[playedSan] ?? quiz.wrongFeedback);
     return {
       correct,
       correctAnswer: quiz.accepted[0] ?? '',

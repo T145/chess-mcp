@@ -1,0 +1,67 @@
+import { describe, expect, it } from 'vitest';
+
+import { BOARD_BACKGROUNDS } from '../src/shared/boardBackgrounds.js';
+import {
+  ALL_BOARD_THEMES,
+  DEFAULT_BOARD_THEME_ID,
+  baseBoardCatalog,
+  isBackgroundId,
+  isBoardThemeId
+} from '../src/shared/boardCatalog.js';
+import { DROP_BOARDS } from '../src/shared/boardDrops.js';
+import { BOARD_THEMES } from '../src/shared/boardThemes.js';
+
+describe('board catalog', { tags: ['integration'] }, () => {
+  it('exposes distinct boards and backdrops with provenance', () => {
+    expect(BOARD_THEMES.length).toBeGreaterThan(20);
+    expect(BOARD_BACKGROUNDS.length).toBeGreaterThan(40);
+    expect(new Set(BOARD_THEMES.map((theme) => theme.id)).size).toBe(BOARD_THEMES.length);
+    expect(new Set(BOARD_BACKGROUNDS.map((bg) => bg.id)).size).toBe(BOARD_BACKGROUNDS.length);
+
+    // De-duplicated by what is actually rendered, so no two boards share a look.
+    const looks = new Set(
+      BOARD_THEMES.map((theme) => `${theme.light}${theme.dark}${theme.texture}`)
+    );
+    expect(looks.size).toBe(BOARD_THEMES.length);
+
+    for (const theme of BOARD_THEMES) {
+      expect(theme.light).toMatch(/^#[0-9a-f]{6}$/u);
+      expect(theme.dark).toMatch(/^#[0-9a-f]{6}$/u);
+      expect(theme.license).toBe('All rights reserved');
+    }
+
+    expect(isBoardThemeId(DEFAULT_BOARD_THEME_ID)).toBe(true);
+    expect(isBoardThemeId('board-nope')).toBe(false);
+    expect(isBackgroundId(BOARD_BACKGROUNDS[0]?.id ?? '')).toBe(true);
+    expect(isBackgroundId('bg-nope')).toBe(false);
+  });
+
+  it('answers with colours only when no assets are installed', () => {
+    const catalog = baseBoardCatalog();
+    expect(catalog.themes).toHaveLength(ALL_BOARD_THEMES.length);
+    expect(catalog.themes.every((theme) => theme.textureUrl === null)).toBe(true);
+    expect(catalog.backgrounds).toHaveLength(0);
+    expect(catalog.status.phase).toBe('disabled');
+  });
+});
+
+describe('drop boards', { tags: ['integration'] }, () => {
+  it('ships a board render per drop, with sampled square colours', () => {
+    expect(DROP_BOARDS.length).toBeGreaterThan(40);
+    const named = DROP_BOARDS.map((board) => board.name);
+    expect(named).toContain('Endgame Heroes');
+    expect(named).toContain('Band Class');
+    expect(new Set(DROP_BOARDS.map((board) => board.id)).size).toBe(DROP_BOARDS.length);
+
+    for (const board of DROP_BOARDS) {
+      expect(board.texture).toBeNull();
+      expect(board.drop?.file).toMatch(/^200\.(png|jpg)$/u);
+      expect(board.light).toMatch(/^#[0-9a-f]{6}$/u);
+      expect(board.dark).toMatch(/^#[0-9a-f]{6}$/u);
+      expect(isBoardThemeId(board.id)).toBe(true);
+    }
+    // No board id is shared between the two families.
+    const classic = new Set(BOARD_THEMES.map((board) => board.id));
+    expect(DROP_BOARDS.some((board) => classic.has(board.id))).toBe(false);
+  });
+});

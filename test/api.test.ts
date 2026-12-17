@@ -9,7 +9,7 @@ import { createApp } from '../src/server/app.js';
 import type { AppOptions, OpeningsRoutes } from '../src/server/app.js';
 import { attachWebSocket, closeWebSocketServer } from '../src/server/ws.js';
 import { ProfileStore } from '../src/profiles/store.js';
-import { DEFAULT_BOARD_THEME_ID } from '../src/shared/boards.js';
+import { DEFAULT_BOARD_THEME_ID } from '../src/shared/boardCatalog.js';
 import type {
   CreateGameResponse,
   JoinGameResponse,

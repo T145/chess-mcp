@@ -1,0 +1,37 @@
+import { BOARD_BACKGROUNDS } from './boardBackgrounds.js';
+import { DROP_BOARDS } from './boardDrops.js';
+import { BOARD_THEMES } from './boardThemes.js';
+import type { BoardCatalogResponse, BoardThemeDefinition } from './boardTypes.js';
+
+/** The green board, which is also Chess.com's default. */
+export const DEFAULT_BOARD_THEME_ID = 'board-default';
+
+/** Every board the picker offers: the board-library styles, then the drops. */
+export const ALL_BOARD_THEMES: readonly BoardThemeDefinition[] = [...BOARD_THEMES, ...DROP_BOARDS];
+
+const BOARD_THEME_IDS = new Set(ALL_BOARD_THEMES.map((theme) => theme.id));
+const BACKGROUND_IDS = new Set(BOARD_BACKGROUNDS.map((background) => background.id));
+
+/** True for an id that names a board this build knows about. */
+export function isBoardThemeId(value: string): boolean {
+  return BOARD_THEME_IDS.has(value);
+}
+
+/** True for an id that names a backdrop this build knows about. */
+export function isBackgroundId(value: string): boolean {
+  return BACKGROUND_IDS.has(value);
+}
+
+/** Catalog with colours only: no texture or backdrop has downloaded yet. */
+export function baseBoardCatalog(): BoardCatalogResponse {
+  return {
+    themes: ALL_BOARD_THEMES.map((theme) => ({ ...theme, textureUrl: null })),
+    backgrounds: [],
+    status: {
+      phase: 'disabled',
+      ready: 0,
+      total: ALL_BOARD_THEMES.length + BOARD_BACKGROUNDS.length,
+      error: null
+    }
+  };
+}

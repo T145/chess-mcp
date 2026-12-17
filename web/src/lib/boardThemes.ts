@@ -3,16 +3,12 @@ import { useSyncExternalStore } from 'react';
 
 import { api } from './api';
 
-import {
-  BOARD_THEMES,
-  DEFAULT_BOARD_THEME_ID,
-  baseBoardCatalog,
-  type BoardBackgroundEntry,
-  type BoardThemeEntry
-} from '../../../src/shared/boards';
+import { DEFAULT_BOARD_THEME_ID, baseBoardCatalog } from '../../../src/shared/boardCatalog';
+import { BOARD_THEMES } from '../../../src/shared/boardThemes';
+import type { BoardBackgroundEntry, BoardThemeEntry } from '../../../src/shared/boardTypes';
 import { isRecord } from '../../../src/shared/guards';
 
-export type { BoardBackgroundEntry, BoardThemeEntry } from '../../../src/shared/boards';
+export type { BoardBackgroundEntry, BoardThemeEntry } from '../../../src/shared/boardTypes';
 
 const BOARD_KEY = 'chess-mcp:board-theme';
 const BACKGROUND_KEY = 'chess-mcp:board-background';

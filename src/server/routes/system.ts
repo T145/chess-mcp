@@ -1,6 +1,6 @@
 import type { Express, Request, Response } from 'express';
 
-import { baseBoardCatalog } from '../../shared/boards.js';
+import { baseBoardCatalog } from '../../shared/boardCatalog.js';
 import { basePieceThemeCatalog } from '../../shared/pieceThemes.js';
 import {
   unavailableEngineStatus,

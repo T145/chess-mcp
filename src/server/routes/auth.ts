@@ -2,7 +2,7 @@ import type { Express, NextFunction } from 'express';
 
 import { AuthError } from '../../authError.js';
 import { UserError } from '../../errors.js';
-import { isBackgroundId, isBoardThemeId } from '../../shared/boards.js';
+import { isBackgroundId, isBoardThemeId } from '../../shared/boardCatalog.js';
 import { isChessPlatform } from '../../shared/platforms.js';
 import { isPieceThemeId } from '../../shared/pieceThemes.js';
 import {

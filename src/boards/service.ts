@@ -2,14 +2,14 @@ import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
-import {
-  ALL_BOARD_THEMES,
-  BOARD_BACKGROUNDS,
-  type BoardBackgroundEntry,
-  type BoardCatalogResponse,
-  type BoardThemeDefinition,
-  type BoardThemeEntry
-} from '../shared/boards.js';
+import { BOARD_BACKGROUNDS } from '../shared/boardBackgrounds.js';
+import { ALL_BOARD_THEMES } from '../shared/boardCatalog.js';
+import type {
+  BoardBackgroundEntry,
+  BoardCatalogResponse,
+  BoardThemeDefinition,
+  BoardThemeEntry
+} from '../shared/boardTypes.js';
 import { isPngFile } from '../shared/assets.js';
 import type { FetchLike } from '../shared/fetch.js';
 import type { PieceThemeAssetStatus } from '../shared/pieceThemes.js';

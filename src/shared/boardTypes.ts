@@ -1,0 +1,46 @@
+import type { PieceThemeAssetStatus } from './pieceThemes.js';
+
+/** Provenance shared by every board and backdrop this catalog ships. */
+interface BoardThemeMetadata {
+  readonly id: string;
+  readonly name: string;
+  readonly author: string;
+  readonly license: string;
+  readonly licenseUrl: string;
+  readonly source: string;
+  readonly sourceUrl: string;
+}
+
+/**
+ * A board's square colours, plus the texture Chess.com renders for the same
+ * style. The colours alone are enough to play on, so a board stays usable before
+ * its texture has downloaded.
+ */
+export interface BoardThemeDefinition extends BoardThemeMetadata {
+  readonly light: string;
+  readonly dark: string;
+  /** Chess.com board-library texture slug; null for a drop board. */
+  readonly texture: string | null;
+  /** Set when the board ships with a monthly drop: one 1600 px board render. */
+  readonly drop?: { readonly id: string; readonly file: '200.png' | '200.jpg' };
+}
+
+/** A backdrop drawn behind the board, one per monthly bot drop. */
+export interface BoardBackgroundDefinition extends BoardThemeMetadata {
+  readonly file: 'background.png' | 'background.jpg';
+}
+
+/** A board as sent to the web app; `textureUrl` is null until the file is ready. */
+export interface BoardThemeEntry extends BoardThemeDefinition {
+  readonly textureUrl: string | null;
+}
+
+export interface BoardBackgroundEntry extends BoardBackgroundDefinition {
+  readonly url: string;
+}
+
+export interface BoardCatalogResponse {
+  readonly themes: readonly BoardThemeEntry[];
+  readonly backgrounds: readonly BoardBackgroundEntry[];
+  readonly status: PieceThemeAssetStatus;
+}

@@ -1,4 +1,4 @@
-import type { BoardCatalogResponse } from '../../../src/shared/boards';
+import type { BoardCatalogResponse } from '../../../src/shared/boardTypes';
 import type { PieceThemeCatalogResponse } from '../../../src/shared/pieceThemes';
 import type {
   CourseProgressResponse,

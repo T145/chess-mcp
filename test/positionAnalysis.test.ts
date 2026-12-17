@@ -91,6 +91,15 @@ describe('analyzePosition', { tags: ['unit'] }, () => {
     expect(engine.calls[0]).toMatchObject({ depth: 16, multipv: 1 });
   });
 
+  it('prints a plus sign for a dead-equal evaluation', async () => {
+    // Exactly level is still "plus zero": the sign tells the reader the score is
+    // from White's side, not that White is worse.
+    const engine = fakeEngine({ lines: () => [line({ cp: 0 })] });
+    const text = await analyzePosition(engine, { fen: AFTER_NG5 });
+
+    expect(text).toContain('Evaluation: +0.00 for White');
+  });
+
   it('lists MultiPV lines in order and renders mate scores', async () => {
     const engine = fakeEngine({
       lines: () => [

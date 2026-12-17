@@ -26,7 +26,15 @@
     "restriction": "off",
     "nursery": "off"
   },
-  "ignorePatterns": ["dist/**", "node_modules/**", "coverage/**", "*.tgz"],
+  "ignorePatterns": [
+    "dist/**",
+    "node_modules/**",
+    "coverage/**",
+    "reports/**",
+    ".stryker-tmp/**",
+    "stryker-setup-*.js",
+    "*.tgz"
+  ],
   "settings": {
     "react": {
       "version": "19.3.1"

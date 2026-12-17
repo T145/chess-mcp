@@ -54,6 +54,7 @@
     "check": "pnpm run fmt:check && pnpm run lint && pnpm run typecheck && pnpm test",
     "validate": "pnpm run check && pnpm run build",
     "desloppify": "pnpm run lint:fix && pnpm run fmt && pnpm run validate",
+    "mutate": "stryker run",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "test:unit": "vitest run --tags-filter=unit",
@@ -77,6 +78,9 @@
   },
   "devDependencies": {
     "@modelcontextprotocol/client": "^2.5.0",
+    "@stryker-mutator/core": "10.1.1",
+    "@stryker-mutator/typescript-checker": "10.1.1",
+    "@stryker-mutator/vitest-runner": "10.1.1",
     "@tailwindcss/vite": "^4.3.5",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",

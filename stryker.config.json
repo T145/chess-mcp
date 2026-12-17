@@ -1,0 +1,29 @@
+{
+  "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
+  "testRunner": "vitest",
+  "inPlace": true,
+  "plugins": ["@stryker-mutator/vitest-runner"],
+  "mutate": [
+    "src/shared/layout.ts",
+    "src/shared/material.ts",
+    "src/shared/eval.ts",
+    "src/shared/timeControl.ts",
+    "src/shared/exchange.ts"
+  ],
+  "reporters": ["clear-text", "progress", "html"],
+  "htmlReporter": {
+    "fileName": "reports/mutation/index.html"
+  },
+  "thresholds": {
+    "high": 85,
+    "low": 70,
+    "break": null
+  },
+  "incremental": true,
+  "incrementalFile": "reports/mutation/incremental.json",
+  "timeoutMS": 30000,
+  "vitest": {
+    "configFile": "vitest.config.ts",
+    "related": true
+  }
+}

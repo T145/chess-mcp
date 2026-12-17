@@ -3,6 +3,7 @@
 - Use non-interactive Git commands.
 - On Windows, use the winget package manager.
 - Avoid meta-narrative prose in documentation.
+- Never shy away from long horizon workloads.
 
 # Desloppify
 
@@ -84,6 +85,7 @@ Drawn from four professionally maintained projects — hono, Vite, Zod, and ripg
 - **The gate is `oxlint` via `pnpm run lint`** (`--type-aware --deny-warnings --report-unused-disable-directives`). Oxlint is a **linter, not a formatter**. `categories.style` is `"off"` here, so `oxlint --fix` applies only correctness, suspicious, perf, and pedantic fixes — it will never re-wrap lines, normalize quotes, or reorder imports.
 - **The canonical formatter is `oxfmt`** — `pnpm run fmt` writes, `pnpm run fmt:check` verifies. `.oxfmtrc.json` is tuned to the style the codebase already uses rather than inventing a new one: `singleQuote`, `printWidth` 100, `trailingComma: "none"`, `sortPackageJson: false`. Keep `sortImports` and `sortTailwindcss` disabled (both are off by default): import order here is deliberate, and `tailwindcss/enforce-canonical` already owns class ordering, so enabling oxfmt's sorter would create two competing orders and endless churn.
 - **`pnpm run desloppify`** runs `lint:fix` → `fmt` → `validate`. Formatting lands first so the lint and test diffs stay readable.
+- **Mutation testing is `stryker`** — `pnpm run mutate`, report at `reports/mutation/index.html`. It answers what a coverage number cannot: _would a test fail if this line were wrong?_ `stryker.config.json` mutates a curated set of pure modules — widen `mutate` deliberately, one module per change, and read survivors as claims about the tests, not the code. Two constraints: `typescript@7` no longer exposes `ts.parseConfigFileTextToJson`, so the `typescript` checker cannot load and survivors are **not** type-filtered (judge each by hand); and `inPlace: true` writes mutants into the working tree, so never run it alongside edits or `pnpm run validate`, and check `git status` after an interrupted run.
 - **Formatting is enforced by the gate.** `pnpm run check` runs `fmt:check` first, ahead of `lint`, `typecheck`, and `test`.
 
 ## Acceptance criteria

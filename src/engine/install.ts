@@ -32,12 +32,12 @@ export interface InstallProgress {
   percent: number | null;
 }
 
-export interface InstallResult {
+interface InstallResult {
   path: string;
   name: string;
 }
 
-export interface EngineInstallerOptions {
+interface EngineInstallerOptions {
   dataDir: string;
   platform?: NodeJS.Platform;
   arch?: string;

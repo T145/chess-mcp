@@ -2,7 +2,7 @@ import { openDatabase, type SqliteDatabase } from '../database.js';
 import type { PuzzleRating, PuzzleRatingUpdate } from '../shared/puzzles.js';
 import { PUZZLE_RATING_START, updateRating } from './rating.js';
 
-export interface PuzzleRatingRecordInput {
+interface PuzzleRatingRecordInput {
   readonly puzzleId: string;
   /** The puzzle's rating from the index. */
   readonly puzzleRating: number;

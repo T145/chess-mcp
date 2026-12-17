@@ -14,7 +14,7 @@ const MAX_DESCRIPTION = 4_000;
 /** The title limit enforced by the course API. */
 const MAX_TITLE = 120;
 
-export interface GameCourseInput {
+interface GameCourseInput {
   readonly game: PublicGame;
   /** The deepest opening named in the game; the course is seeded from it. */
   readonly opening: OpeningInfo;

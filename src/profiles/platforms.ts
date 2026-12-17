@@ -69,7 +69,7 @@ interface ParsedPgn {
   readonly playedAt: number | null;
 }
 
-export interface PlatformServiceOptions {
+interface PlatformServiceOptions {
   readonly profiles: ProfileRoutes;
   readonly store: Readonly<GameStore>;
   /** Swap the transport in tests; defaults to the runtime `fetch`. */

@@ -55,7 +55,7 @@ export function viewerSeat(
   return seat;
 }
 
-export interface WaitResult {
+interface WaitResult {
   game: Game;
   timedOut: boolean;
   yourTurn: boolean;

@@ -22,7 +22,7 @@ export type {
 } from '../../../src/shared/pieceThemes';
 
 export type PieceTheme = PieceThemeCatalogEntry;
-export type AssetPieceTheme = Exclude<PieceThemeCatalogEntry, { kind: 'builtin' }>;
+type AssetPieceTheme = Exclude<PieceThemeCatalogEntry, { kind: 'builtin' }>;
 export type ReadonlyPieceTheme = Readonly<BuiltinPieceThemeEntry> | Readonly<AssetPieceTheme>;
 
 const builtinEntry = pieceThemeEntry(BUILTIN_PIECE_THEME_SOURCE);

@@ -27,7 +27,7 @@ export function pieceCode(color: PieceColor, kind: PieceKind): PieceCode {
   return PIECE_KEYS[color][kind];
 }
 
-export interface PieceThemeMetadata {
+interface PieceThemeMetadata {
   readonly id: string;
   readonly name: string;
   readonly author: string;
@@ -42,7 +42,7 @@ export interface BuiltinPieceThemeEntry extends PieceThemeMetadata {
   readonly kind: 'builtin';
 }
 
-export interface RuntimePieceThemeEntry extends PieceThemeMetadata {
+interface RuntimePieceThemeEntry extends PieceThemeMetadata {
   readonly kind: 'open' | 'local';
   readonly baseUrl: string;
   readonly extension: 'svg' | 'png';
@@ -50,11 +50,11 @@ export interface RuntimePieceThemeEntry extends PieceThemeMetadata {
 
 export type PieceThemeCatalogEntry = BuiltinPieceThemeEntry | RuntimePieceThemeEntry;
 
-export interface BuiltinPieceThemeDefinition extends PieceThemeMetadata {
+interface BuiltinPieceThemeDefinition extends PieceThemeMetadata {
   readonly kind: 'builtin';
 }
 
-export type PieceThemeAssetSource =
+type PieceThemeAssetSource =
   | { readonly type: 'lichess'; readonly directory: string }
   | { readonly type: 'chesscom'; readonly slug: string }
   | { readonly type: 'chesscomAssets'; readonly slug: string }
@@ -66,17 +66,17 @@ export interface RuntimePieceThemeDefinition extends PieceThemeMetadata {
   readonly assetSource: PieceThemeAssetSource;
 }
 
-export interface OpenPieceThemeDefinition extends RuntimePieceThemeDefinition {
+interface OpenPieceThemeDefinition extends RuntimePieceThemeDefinition {
   readonly kind: 'open';
 }
 
-export interface LocalPieceThemeDefinition extends RuntimePieceThemeDefinition {
+interface LocalPieceThemeDefinition extends RuntimePieceThemeDefinition {
   readonly kind: 'local';
 }
 
 export type PieceThemeDefinition = BuiltinPieceThemeDefinition | RuntimePieceThemeDefinition;
 
-export type PieceThemeAssetPhase = 'disabled' | 'idle' | 'downloading' | 'ready' | 'failed';
+type PieceThemeAssetPhase = 'disabled' | 'idle' | 'downloading' | 'ready' | 'failed';
 
 export interface PieceThemeAssetStatus {
   readonly phase: PieceThemeAssetPhase;
@@ -169,7 +169,7 @@ function chesscomTheme(slug: string, name: string): LocalPieceThemeDefinition {
  * and `chesskid` is pixel-identical to `club` on all 12 pieces while never
  * publishing a 300 px render.
  */
-export const CHESSCOM_PIECE_THEMES: readonly LocalPieceThemeDefinition[] = [
+const CHESSCOM_PIECE_THEMES: readonly LocalPieceThemeDefinition[] = [
   chesscomTheme('neo', 'NEO'),
   chesscomTheme('wood', 'Wood'),
   chesscomTheme('glass', 'Glass'),
@@ -315,7 +315,7 @@ const NEO_ANGLE_FILES: Record<PieceCode, string> = {
   bP: `${NEO_ANGLE_BASE}-dark-pawn.png`
 };
 
-export const NEO_ANGLE_PIECE_THEME: LocalPieceThemeDefinition = {
+const NEO_ANGLE_PIECE_THEME: LocalPieceThemeDefinition = {
   id: 'chesscom-neo_angle',
   name: 'Neo Angle',
   author: 'Wolf Bōese (NeueDeutsche)',
@@ -339,7 +339,7 @@ export const RUNTIME_PIECE_THEMES: readonly RuntimePieceThemeDefinition[] = [
   ...LOCAL_PIECE_THEMES
 ];
 
-export const ALL_PIECE_THEMES: readonly PieceThemeDefinition[] = [
+const ALL_PIECE_THEMES: readonly PieceThemeDefinition[] = [
   BUILTIN_PIECE_THEME,
   ...RUNTIME_PIECE_THEMES
 ];

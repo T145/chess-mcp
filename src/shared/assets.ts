@@ -15,12 +15,3 @@ export function isPngFile(file: string): boolean {
     return false;
   }
 }
-
-/** True when `file` holds an SVG document. */
-export function isSvgFile(file: string): boolean {
-  try {
-    return readFileSync(file).includes('<svg');
-  } catch {
-    return false;
-  }
-}

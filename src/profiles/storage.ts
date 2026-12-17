@@ -10,7 +10,7 @@ export interface StoredProfile {
 }
 
 /** A signed-in session row; the database key is the token hash. */
-export interface StoredSession {
+interface StoredSession {
   readonly tokenHash: string;
   readonly profileId: string;
   readonly createdAt: number;
@@ -18,7 +18,7 @@ export interface StoredSession {
 }
 
 /** A linked platform account, keyed to the profile that owns it. */
-export interface StoredProfileLink extends ProfileLink {
+interface StoredProfileLink extends ProfileLink {
   readonly profileId: string;
 }
 

@@ -4,12 +4,12 @@ import type { CourseProgress, ProgressView, QuizAttemptSummary } from '../shared
 import { Emitter } from '../shared/emitter.js';
 import { ID_PATTERN, isFiniteNumber, isRecord } from '../shared/guards.js';
 
-export interface ProgressStoreOptions {
+interface ProgressStoreOptions {
   /** Directory for saved progress. Omit or pass null to keep it in memory only. */
   readonly dataDir?: string | null;
 }
 
-export type ProgressEvent = { type: 'progress'; progress: CourseProgress };
+type ProgressEvent = { type: 'progress'; progress: CourseProgress };
 
 type Listener = (event: Readonly<ProgressEvent>) => void;
 

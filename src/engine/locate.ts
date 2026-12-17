@@ -57,7 +57,7 @@ function scanDirectory(directory: string, platform: NodeJS.Platform): string[] {
 }
 
 /** Well-known install locations that are not always on PATH. */
-export function commonEnginePaths(
+function commonEnginePaths(
   platform: NodeJS.Platform = process.platform,
   env: Readonly<NodeJS.ProcessEnv> = process.env,
   home: string = homedir()

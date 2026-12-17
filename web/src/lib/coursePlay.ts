@@ -105,7 +105,7 @@ export function emptyProgress(courseId: string, learnerId: string): CourseProgre
   return { courseId, learnerId, completed: [], quiz: {}, updatedAt: 0 };
 }
 
-export interface ResumePoint {
+interface ResumePoint {
   lessonId: string;
   ply: number;
 }

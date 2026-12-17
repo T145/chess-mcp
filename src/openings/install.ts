@@ -14,14 +14,14 @@ import type { FetchLike } from '../shared/fetch.js';
 const ATTEMPTS = 3;
 const TIMEOUT_MS = 60_000;
 
-export interface OpeningsProgress {
+interface OpeningsProgress {
   file: string;
   receivedBytes: number;
   totalBytes: number;
   percent: number | null;
 }
 
-export interface OpeningsInstallerOptions {
+interface OpeningsInstallerOptions {
   readonly dataDir: string;
   /** Tests pin a fixture release instead of the real upstream dataset. */
   readonly release?: OpeningRelease;

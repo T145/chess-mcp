@@ -20,7 +20,7 @@ export function createZstdCsvStream(file: string): Readable {
  * passes the real zstd frame through untouched. It waits for eight bytes before
  * deciding, so it works on the first chunk regardless of how Node splits it.
  */
-export function stripZstdSkippableFrames(): Transform {
+function stripZstdSkippableFrames(): Transform {
   let state: 'header' | 'skip' | 'passthrough' = 'header';
   let buffer: Buffer = Buffer.alloc(0);
   let skipRemaining = 0;

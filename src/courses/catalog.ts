@@ -1,7 +1,7 @@
 import { UserError } from '../errors.js';
 import type { OpeningLine } from '../shared/openings.js';
 
-export function normalizeQuery(value: string): string {
+function normalizeQuery(value: string): string {
   return value.trim().toLowerCase();
 }
 

@@ -20,7 +20,7 @@ export interface BookPly {
   readonly opening: OpeningInfo | null;
 }
 
-export const BOOK_FORMAT_VERSION = 1;
+const BOOK_FORMAT_VERSION = 1;
 export const BOOK_HEADER = `# chess-mcp openings v${BOOK_FORMAT_VERSION}`;
 
 /**
@@ -29,7 +29,7 @@ export const BOOK_HEADER = `# chess-mcp openings v${BOOK_FORMAT_VERSION}`;
  * alone cannot answer "what is the Najdorf line?", only "is this position in
  * theory?".
  */
-export const CATALOG_FORMAT_VERSION = 1;
+const CATALOG_FORMAT_VERSION = 1;
 export const CATALOG_HEADER = `# chess-mcp opening-catalog v${CATALOG_FORMAT_VERSION}`;
 
 export interface OpeningLine {
@@ -343,7 +343,7 @@ export function firstBookDeviationPly(plies: readonly BookPly[]): number | null 
   return null;
 }
 
-export interface BookContinuation {
+interface BookContinuation {
   readonly uci: string;
   readonly san: string;
   /** Opening name of the resulting position, when the dataset names it. */

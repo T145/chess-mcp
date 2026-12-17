@@ -5,11 +5,11 @@
  * modules without assertions.
  */
 export type CourseColor = 'white' | 'black';
-export type CourseAuthorKind = 'human' | 'llm' | 'open';
+type CourseAuthorKind = 'human' | 'llm' | 'open';
 
 export type CourseStatus = 'draft' | 'ready';
 
-export interface CourseAuthor {
+interface CourseAuthor {
   readonly kind: CourseAuthorKind;
   readonly name: string;
 }

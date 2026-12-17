@@ -2,7 +2,7 @@ import { Chess } from 'chess.js';
 
 import type { Color, MoveQuality, ReviewSummary } from '../../../src/shared/protocol';
 
-export interface QualityStyle {
+interface QualityStyle {
   symbol: string;
   label: string;
   className: string;
@@ -113,7 +113,7 @@ export function badgeUrl(quality: MoveQuality): string {
 }
 
 /** The move labels that mark a turning point on the evaluation graph. */
-export const EVAL_MARKER_QUALITIES = ['inaccuracy', 'mistake', 'miss', 'blunder'] as const;
+const EVAL_MARKER_QUALITIES = ['inaccuracy', 'mistake', 'miss', 'blunder'] as const;
 
 export type EvalMarkerQuality = (typeof EVAL_MARKER_QUALITIES)[number];
 
@@ -144,12 +144,12 @@ export interface VariationMove {
 }
 
 /** A numbered move pair cell, with the step index into the variation. */
-export interface VariationCell extends VariationMove {
+interface VariationCell extends VariationMove {
   /** 1-based index in the variation; selecting it shows the board after it. */
   readonly step: number;
 }
 
-export interface VariationRow {
+interface VariationRow {
   readonly number: number;
   readonly white: VariationCell | null;
   readonly black: VariationCell | null;
@@ -218,7 +218,7 @@ export function bestLineRows(fen: string, pv: readonly string[], ply: number): V
 
 const BAD_QUALITIES: ReadonlySet<MoveQuality> = new Set(EVAL_MARKER_QUALITIES);
 
-export interface BestMoveArrow {
+interface BestMoveArrow {
   from: string;
   to: string;
 }

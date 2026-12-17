@@ -46,7 +46,7 @@ interface Manifest {
   readonly extracted: Readonly<Record<string, string>>;
 }
 
-export interface InstallOptions {
+interface InstallOptions {
   readonly dataDir: string;
   /** Preset ids to install; every preset in the catalog when omitted. */
   readonly ids?: readonly string[];

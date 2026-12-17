@@ -7,7 +7,7 @@ const BADGE_Y_RATIO = 0.05;
 
 const SQUARE_NAME = /^[a-h][1-8]$/u;
 
-export interface BadgePosition {
+interface BadgePosition {
   /** Left edge, in CSS pixels. */
   readonly left: number;
   /** Top edge, in CSS pixels. */

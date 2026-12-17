@@ -32,7 +32,7 @@ const ATTEMPTS = 3;
 const TIMEOUT_MS = 30_000;
 const PIECE_CODE_SET: ReadonlySet<string> = new Set(PIECE_CODES);
 
-export interface PieceThemeAssetServiceOptions {
+interface PieceThemeAssetServiceOptions {
   dataDir: string;
   /** False when the user disabled automatic downloads. */
   enabled?: boolean;

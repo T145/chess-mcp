@@ -12,7 +12,7 @@ export interface FetchResponse {
   text(): Promise<string>;
 }
 
-export interface FetchInit {
+interface FetchInit {
   readonly method?: 'GET' | 'HEAD';
   readonly headers?: Readonly<Record<string, string>>;
   readonly redirect?: 'follow' | 'error' | 'manual';

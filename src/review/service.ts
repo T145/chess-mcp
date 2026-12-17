@@ -17,7 +17,7 @@ export interface ReviewEngine {
   waitForEngine(): Promise<EngineSession>;
 }
 
-export interface ReviewServiceOptions {
+interface ReviewServiceOptions {
   readonly store: Pick<GameStore, 'get' | 'subscribe'>;
   readonly engine: ReviewEngine;
   readonly storage: Pick<GameStorage, 'loadReview' | 'saveReview'> | null;

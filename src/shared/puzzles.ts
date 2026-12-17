@@ -5,7 +5,7 @@ import type { Color } from './protocol.js';
  * streams the compressed Lichess CSV into SQLite, which is separate from the
  * byte download so the UI can report both phases honestly.
  */
-export type PuzzlePhase = 'disabled' | 'idle' | 'downloading' | 'importing' | 'ready' | 'failed';
+type PuzzlePhase = 'disabled' | 'idle' | 'downloading' | 'importing' | 'ready' | 'failed';
 
 /** Provenance of the downloaded puzzle data. */
 export interface PuzzleSource {

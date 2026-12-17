@@ -21,7 +21,7 @@
  * this module free of stream bookkeeping, and a `ChildProcess` already satisfies
  * it.
  */
-export interface ReapableChild {
+interface ReapableChild {
   readonly exitCode: number | null;
   readonly signalCode: NodeJS.Signals | null;
   kill(signal?: NodeJS.Signals | number): boolean;

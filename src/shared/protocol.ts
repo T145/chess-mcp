@@ -40,7 +40,7 @@ export interface PublicSeat {
 }
 
 /** The public half of a bot seat: who it is and at what relative strength. */
-export interface PublicBotSeat {
+interface PublicBotSeat {
   readonly presetId: string;
   readonly rating: number;
 }
@@ -347,7 +347,7 @@ export interface ReviewSummary {
   readonly book?: string | null;
 }
 
-export type ReviewPhase = 'idle' | 'queued' | 'running' | 'complete' | 'failed';
+type ReviewPhase = 'idle' | 'queued' | 'running' | 'complete' | 'failed';
 
 export interface ReviewState {
   readonly gameId: string;
@@ -359,9 +359,9 @@ export interface ReviewState {
   readonly error: string | null;
 }
 
-export type EnginePhase = 'available' | 'installing' | 'unavailable' | 'failed';
+type EnginePhase = 'available' | 'installing' | 'unavailable' | 'failed';
 
-export type OpeningPhase = 'disabled' | 'idle' | 'downloading' | 'ready' | 'failed';
+type OpeningPhase = 'disabled' | 'idle' | 'downloading' | 'ready' | 'failed';
 
 /** Provenance of the downloaded opening data. */
 export interface OpeningSource {
@@ -380,7 +380,7 @@ export interface OpeningStatus {
   readonly error: string | null;
 }
 
-export interface EngineDownload {
+interface EngineDownload {
   readonly receivedBytes: number;
   readonly totalBytes: number;
   /** Null while the total size is unknown. */

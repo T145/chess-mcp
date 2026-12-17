@@ -15,7 +15,7 @@ import { hashToken, newToken } from '../tokens.js';
 import { CourseStorage } from './storage.js';
 import { normalizeCourse, normalizeLesson, normalizeQuiz } from './validate.js';
 
-export interface CreateCourseOptions {
+interface CreateCourseOptions {
   title: string;
   side: Color;
   opening?: CourseOpening | null;
@@ -25,29 +25,27 @@ export interface CreateCourseOptions {
   history?: string;
 }
 
-export interface CourseStoreOptions {
+interface CourseStoreOptions {
   /** Directory for saved courses. Omit or pass null to keep them in memory only. */
   dataDir?: string | null;
 }
 
-export interface CreatedCourse {
+interface CreatedCourse {
   course: PublicCourse;
   token: string;
 }
 
-export interface AddedLesson {
+interface AddedLesson {
   course: PublicCourse;
   lesson: Lesson;
 }
 
-export interface AddedQuiz {
+interface AddedQuiz {
   course: PublicCourse;
   quiz: QuizItem;
 }
 
-export type CourseEvent =
-  | { type: 'course'; course: PublicCourse }
-  | { type: 'deleted'; id: string };
+type CourseEvent = { type: 'course'; course: PublicCourse } | { type: 'deleted'; id: string };
 
 type Listener = (event: Readonly<CourseEvent>) => void;
 

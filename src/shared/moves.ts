@@ -29,7 +29,7 @@ function boardFromFen(fen: string): Chess {
 }
 
 /** A parsed move: its canonical SAN plus the FEN it leads to. */
-export interface ParsedMove {
+interface ParsedMove {
   readonly san: string;
   readonly fen: string;
 }

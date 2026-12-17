@@ -1,7 +1,7 @@
 import type { PieceThemeAssetStatus } from './pieceThemes.js';
 
 /** Provenance shared by every board and backdrop this catalog ships. */
-export interface BoardThemeMetadata {
+interface BoardThemeMetadata {
   readonly id: string;
   readonly name: string;
   readonly author: string;
@@ -26,7 +26,7 @@ export interface BoardThemeDefinition extends BoardThemeMetadata {
 }
 
 /** A backdrop drawn behind the board, one per monthly bot drop. */
-export interface BoardBackgroundDefinition extends BoardThemeMetadata {
+interface BoardBackgroundDefinition extends BoardThemeMetadata {
   readonly file: 'background.png' | 'background.jpg';
 }
 

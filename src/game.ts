@@ -26,7 +26,7 @@ export interface SeatState {
   readonly bot?: BotSeatInfo;
 }
 
-export interface GameInit {
+interface GameInit {
   readonly id: string;
   readonly seats: Readonly<Record<Color, SeatState>>;
   readonly fen?: string;
@@ -58,7 +58,7 @@ export interface GameSnapshot {
  */
 export type NoteVisibility = boolean | Color;
 
-export interface PublicGameOptions {
+interface PublicGameOptions {
   /**
    * Which move notes the view may contain. Defaults to none, so callers have to
    * opt in and a new view cannot leak reasoning by accident. Agents pass their

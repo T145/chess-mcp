@@ -8,7 +8,7 @@ export const ENGINE_RELEASE = {
   name: 'Stockfish 19'
 } as const;
 
-export type ArchiveFormat = 'tar.gz' | 'zip';
+type ArchiveFormat = 'tar.gz' | 'zip';
 
 export interface ReleaseAsset {
   readonly file: string;

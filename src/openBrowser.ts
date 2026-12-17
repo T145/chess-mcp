@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 
-export interface BrowserCommand {
+interface BrowserCommand {
   readonly command: string;
   readonly args: readonly string[];
 }
@@ -19,7 +19,7 @@ export function browserCommand(
 }
 
 /** Signature of the process launcher, injectable so tests never open a window. */
-export type BrowserLauncher = (command: string, args: readonly string[]) => void;
+type BrowserLauncher = (command: string, args: readonly string[]) => void;
 
 /**
  * Open a URL in the default browser as a detached process. Failures (no

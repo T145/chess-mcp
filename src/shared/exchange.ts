@@ -73,7 +73,7 @@ export function seeExchange(position: Readonly<Chess>, square: Square, depth = 0
 }
 
 /** One of the mover's pieces that the opponent can win material by taking. */
-export interface OfferedPiece {
+interface OfferedPiece {
   readonly square: Square;
   readonly piece: PieceSymbol;
   /** Material the opponent wins by starting the exchange here, in pawns. */
@@ -83,7 +83,7 @@ export interface OfferedPiece {
 }
 
 /** What one side is leaving on the board for the opponent to take. */
-export interface MaterialOffer {
+interface MaterialOffer {
   readonly pieces: readonly OfferedPiece[];
   /** Total material on offer, in pawns (the sum of the pieces' exchange values). */
   readonly material: number;

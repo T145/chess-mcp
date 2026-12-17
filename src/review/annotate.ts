@@ -8,7 +8,7 @@ import type {
 } from '../shared/protocol.js';
 import { emptyCounts } from './classify.js';
 
-export interface BookAnnotationInput {
+interface BookAnnotationInput {
   review: ReviewSummary;
   initialFen: string;
   moves: readonly MoveRecord[];

@@ -1,5 +1,5 @@
 /** Receives a read-only copy of an emitted event. */
-export type EmitterListener<T> = (event: Readonly<T>) => void;
+type EmitterListener<T> = (event: Readonly<T>) => void;
 
 /**
  * Small typed event bus shared by the in-memory stores. A failing listener is

@@ -1,9 +1,9 @@
 /** Puzzle rating constants and the ELO exchange between a player and a puzzle. */
 
 export const PUZZLE_RATING_START = 1200;
-export const PUZZLE_RATING_FLOOR = 100;
+const PUZZLE_RATING_FLOOR = 100;
 /** Provisional K-factor applies while the account has fewer rated attempts. */
-export const PUZZLE_RATING_PROVISIONAL_GAMES = 30;
+const PUZZLE_RATING_PROVISIONAL_GAMES = 30;
 const K_PROVISIONAL = 40;
 const K_ESTABLISHED = 20;
 
@@ -17,7 +17,7 @@ export function kFactor(games: number): number {
   return games < PUZZLE_RATING_PROVISIONAL_GAMES ? K_PROVISIONAL : K_ESTABLISHED;
 }
 
-export interface RatingExchangeInput {
+interface RatingExchangeInput {
   readonly rating: number;
   /** Rated attempts so far; drives the provisional K-factor. */
   readonly games: number;
@@ -30,7 +30,7 @@ export interface RatingExchangeInput {
   readonly score: number;
 }
 
-export interface RatingExchange {
+interface RatingExchange {
   readonly before: number;
   readonly after: number;
   /** Signed gain/loss, e.g. +12 or -8. */

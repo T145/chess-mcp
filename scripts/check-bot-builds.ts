@@ -45,7 +45,7 @@ const SKIPPED = new Map<string, string>([
 ]);
 
 /** True when `uci` is a legal move in `fen`, castling included as UCI spells it. */
-export function isLegalUciMove(fen: string, uci: string): boolean {
+function isLegalUciMove(fen: string, uci: string): boolean {
   const chess = new Chess(fen);
   try {
     chess.move({

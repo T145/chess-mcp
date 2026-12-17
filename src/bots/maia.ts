@@ -19,7 +19,7 @@ import { samplePolicy } from './policy.js';
 import { seededRandom } from './random.js';
 import type { BotMoveContext, BotSession } from './runtime.js';
 
-export interface MaiaOnnxOptions {
+interface MaiaOnnxOptions {
   readonly preset: Readonly<BotPreset>;
   readonly rating: number;
   readonly seed: number;
@@ -84,7 +84,7 @@ async function releaseClient(modelPath: string): Promise<void> {
   await entry.client.close();
 }
 
-export class MaiaOnnxSession implements BotSession {
+class MaiaOnnxSession implements BotSession {
   readonly engineName = 'Maia-3 79M (ONNX)';
 
   private readonly options: MaiaOnnxOptions;

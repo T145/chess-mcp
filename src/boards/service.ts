@@ -28,7 +28,7 @@ const TIMEOUT_MS = 30_000;
 const TEXTURE_COUNT = ALL_BOARD_THEMES.length;
 const ASSET_COUNT = TEXTURE_COUNT + BOARD_BACKGROUNDS.length;
 
-export interface BoardAssetServiceOptions {
+interface BoardAssetServiceOptions {
   dataDir: string;
   /** False when the user disabled automatic downloads. */
   enabled?: boolean;

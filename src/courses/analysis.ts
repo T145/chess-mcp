@@ -12,7 +12,7 @@ export interface PositionEngine {
   waitForEngine(): Promise<EngineSession>;
 }
 
-export interface AnalyzePositionInput {
+interface AnalyzePositionInput {
   readonly fen: string;
   /** Optional SAN continuation, so a candidate move can be analysed in place. */
   readonly moves?: readonly string[];

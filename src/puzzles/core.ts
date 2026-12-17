@@ -21,7 +21,7 @@ export interface UciMove {
 }
 
 /** Parse a UCI string such as `e2e4` or `e7e8q`, throwing on anything else. */
-export function uciToMove(uci: string): UciMove {
+function uciToMove(uci: string): UciMove {
   const match = UCI_MOVE.exec(uci.trim().toLowerCase());
   const from = match?.[1];
   const to = match?.[2];
@@ -35,7 +35,7 @@ export function uciToMove(uci: string): UciMove {
 }
 
 /** The from/to half of a UCI move, or null when it cannot be parsed. */
-export function puzzleMove(uci: string | null): PuzzleMove | null {
+function puzzleMove(uci: string | null): PuzzleMove | null {
   if (!uci) return null;
   try {
     const move = uciToMove(uci);

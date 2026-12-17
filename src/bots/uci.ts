@@ -19,7 +19,7 @@ const MOVE_TIMEOUT_MS = 30_000;
 /** How long an engine gets to honour `quit` before it is killed. */
 const QUIT_GRACE_MS = 1_000;
 
-export interface BotEngineOptions {
+interface BotEngineOptions {
   readonly command: string;
   readonly args?: readonly string[];
   readonly uciOptions?: Readonly<Record<string, string>>;

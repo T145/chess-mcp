@@ -6,7 +6,7 @@ import { ENGINE_RELEASE } from './releases.js';
 import { UciEngine, probeEngine } from './uci.js';
 import type { EngineSession } from './uci.js';
 
-export interface EngineManagerOptions {
+interface EngineManagerOptions {
   readonly dataDir: string | null;
   readonly explicitPath?: string | null;
   /** Download the managed Stockfish release when no local engine is found. */

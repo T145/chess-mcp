@@ -11,11 +11,11 @@ import { bestLineMoves, type VariationMove } from './review';
  * Keeping this in one union lets the board view, navigation, overlay, arrows,
  * and material all derive from the same state instead of separate flags.
  */
-export interface GameMode {
+interface GameMode {
   readonly kind: 'game';
 }
 
-export interface ReviewMode {
+interface ReviewMode {
   readonly kind: 'review';
   /** 1-based ply of the played move being reviewed. */
   readonly ply: number;
@@ -60,7 +60,7 @@ export interface BoardView {
 }
 
 /** A variation move in the same record shape the board highlights. */
-export function variationMoveRecord(move: VariationMove): MoveRecord {
+function variationMoveRecord(move: VariationMove): MoveRecord {
   const base: MoveRecord = { san: move.san, from: move.from, to: move.to, color: move.color };
   return move.promotion ? { ...base, promotion: move.promotion } : base;
 }

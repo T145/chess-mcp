@@ -6,7 +6,7 @@ import type { ProfileRoutes } from './profiles/store.js';
 import type { ReviewRoutes } from './review/service.js';
 import type { GameStore } from './store.js';
 
-export interface StdioMcpOptions {
+interface StdioMcpOptions {
   readonly store: Readonly<GameStore>;
   readonly review?: ReviewRoutes | null;
   readonly profiles?: Readonly<ProfileRoutes> | null;
@@ -16,7 +16,7 @@ export interface StdioMcpOptions {
   readonly transport?: Readonly<Transport>;
 }
 
-export interface StdioMcpHandle {
+interface StdioMcpHandle {
   close(): Promise<void>;
 }
 

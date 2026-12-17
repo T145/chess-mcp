@@ -1,4 +1,4 @@
-export interface BrandMark {
+interface BrandMark {
   id: string;
   src: string;
 }

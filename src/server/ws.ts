@@ -41,7 +41,7 @@ function broadcast(clients: Iterable<WebSocket>, message: Readonly<WsServerMessa
   }
 }
 
-export interface WebSocketOptions {
+interface WebSocketOptions {
   readonly allowViteHmr?: boolean;
   readonly review?: ReviewRoutes | null;
   readonly courses?: CourseRoutes | null;
@@ -142,7 +142,7 @@ export function attachWebSocket(
 }
 
 /** Minimal structural view used by shutdown code; WebSocketServer satisfies it. */
-export interface CloseableServer {
+interface CloseableServer {
   readonly clients: Iterable<{ terminate(): void }>;
   close(callback: () => void): void;
 }

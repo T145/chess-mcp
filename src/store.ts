@@ -15,7 +15,7 @@ import type {
   SeatKind
 } from './shared/protocol.js';
 
-export interface CreateGameOptions {
+interface CreateGameOptions {
   as: Color | 'none';
   name: string;
   kind: SeatKind;
@@ -29,12 +29,12 @@ export interface CreateGameOptions {
  * The slice of ProfileStore GameStore needs. A profile token acts as a seat
  * token in every game where that profile holds a seat.
  */
-export interface ProfileResolver {
+interface ProfileResolver {
   get(id: string): PublicProfile;
   profileForToken(token: string): PublicProfile | null;
 }
 
-export interface GameStoreOptions {
+interface GameStoreOptions {
   /** Directory for saved games. Omit or pass null to keep games in memory only. */
   dataDir?: string | null;
   /** Set false to disable the background flag-fall ticker (tests drive tick()). */
@@ -43,26 +43,26 @@ export interface GameStoreOptions {
   profiles?: ProfileResolver | null;
 }
 
-export interface CreatedGame {
+interface CreatedGame {
   game: PublicGame;
   seat: Color | null;
   token: string | null;
 }
 
-export interface JoinedGame {
+interface JoinedGame {
   game: PublicGame;
   seat: Color;
   token: string;
 }
 
-export interface SwappedSeats {
+interface SwappedSeats {
   game: PublicGame;
   /** The seat the caller holds after the swap. */
   seat: Color;
 }
 
 /** A finished external game, replayed into the same model as local games. */
-export interface ImportGameOptions {
+interface ImportGameOptions {
   readonly white: string;
   readonly black: string;
   /** SAN moves, oldest first. */
@@ -78,7 +78,7 @@ export interface ImportGameOptions {
 }
 
 /** Everything the store needs to seat a bot in an open seat. */
-export interface FillBotSeatOptions {
+interface FillBotSeatOptions {
   readonly presetId: string;
   readonly rating: number;
   /** Per-game seed for the bot's choices. */

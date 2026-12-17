@@ -13,19 +13,19 @@ import { hashToken, newToken } from '../tokens.js';
 import { hashPassword, verifyPassword } from './password.js';
 import { ProfileStorage, type StoredProfile } from './storage.js';
 
-export interface ProfileStoreOptions {
+interface ProfileStoreOptions {
   /** Directory for saved accounts and sessions. Omit or null for memory only. */
   readonly dataDir?: string | null;
 }
 
-export interface SignupOptions {
+interface SignupOptions {
   readonly username: string;
   readonly password: string;
   /** Display name; defaults to the username. */
   readonly name?: string;
 }
 
-export interface AccountAuth {
+interface AccountAuth {
   readonly profile: PublicProfile;
   /** Opaque session token; returned once and stored hashed on the server. */
   readonly sessionToken: string;

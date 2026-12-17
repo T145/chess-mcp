@@ -8,7 +8,7 @@ import {
 } from './core.js';
 import { createZstdCsvStream } from './zstd.js';
 
-export interface PuzzleImportProgress {
+interface PuzzleImportProgress {
   /** Rows kept for import so far. */
   readonly rows: number;
   /** CSV lines read so far (including skipped rows). */
@@ -16,11 +16,11 @@ export interface PuzzleImportProgress {
 }
 
 /** Minimal storage surface the importer needs (easy to fake in tests). */
-export interface PuzzleSink {
+interface PuzzleSink {
   insertMany(puzzles: readonly StoredPuzzle[]): void;
 }
 
-export interface PuzzleImportOptions {
+interface PuzzleImportOptions {
   readonly file: string;
   readonly storage: PuzzleSink;
   readonly log?: (message: string) => void;

@@ -5,12 +5,12 @@ import type { Course, CourseMoveInput, Lesson, LessonStep, QuizItem } from '../s
 import { parseMoveInput } from '../shared/moves.js';
 
 /** Normalize any accepted move input to canonical SAN, or throw a UserError. */
-export function parseCourseMove(fen: string, input: Readonly<CourseMoveInput>): string {
+function parseCourseMove(fen: string, input: Readonly<CourseMoveInput>): string {
   return parseMoveInput(fen, input).san;
 }
 
 /** Replay the lesson mainline; fens[i] is the position after i moves. */
-export function lessonPositions(lesson: Readonly<Lesson>): string[] {
+function lessonPositions(lesson: Readonly<Lesson>): string[] {
   const chess = new Chess(lesson.startFen);
   const fens = [chess.fen()];
   for (const move of lesson.moves) {
@@ -20,19 +20,19 @@ export function lessonPositions(lesson: Readonly<Lesson>): string[] {
   return fens;
 }
 
-export function findLesson(course: Readonly<Course>, lessonId: string): Lesson {
+function findLesson(course: Readonly<Course>, lessonId: string): Lesson {
   const lesson = course.lessons.find((candidate) => candidate.id === lessonId);
   if (!lesson) throw new UserError(`Lesson not found: ${lessonId}.`);
   return lesson;
 }
 
-export function findStep(lesson: Readonly<Lesson>, ply: number): LessonStep {
+function findStep(lesson: Readonly<Lesson>, ply: number): LessonStep {
   const step = lesson.steps.find((candidate) => candidate.ply === ply);
   if (!step) throw new UserError(`Lesson "${lesson.title}" has no prompt at ply ${ply}.`);
   return step;
 }
 
-export interface StepOutcome {
+interface StepOutcome {
   accepted: boolean;
   playedSan: string;
   expected: string[];
@@ -68,7 +68,7 @@ export function evaluateStep(
   };
 }
 
-export interface QuizOutcome {
+interface QuizOutcome {
   correct: boolean;
   correctAnswer: string;
   /** Explanation for a correct answer. */

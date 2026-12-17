@@ -23,7 +23,7 @@ import { PuzzleRatingStore, type PuzzleRatingStoreLike } from './ratingStore.js'
 import { PuzzleStorage } from './storage.js';
 
 /** Minimal installer surface the service needs (easy to fake in tests). */
-export interface PuzzleInstallerLike {
+interface PuzzleInstallerLike {
   readonly release: PuzzleRelease;
   readonly filePath: string;
   isInstalled(): boolean;
@@ -31,7 +31,7 @@ export interface PuzzleInstallerLike {
 }
 
 /** Minimal storage surface the service needs (easy to fake in tests). */
-export interface PuzzleStorageLike {
+interface PuzzleStorageLike {
   count(): number;
   next(query?: Readonly<PuzzleQuery>, skipAttemptedBy?: string | null): StoredPuzzle | null;
   get(id: string): StoredPuzzle | null;
@@ -40,7 +40,7 @@ export interface PuzzleStorageLike {
   close(): void;
 }
 
-export interface PuzzleServiceOptions {
+interface PuzzleServiceOptions {
   readonly dataDir: string;
   /** False when automatic downloads are disabled. */
   readonly enabled?: boolean;

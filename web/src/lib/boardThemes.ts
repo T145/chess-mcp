@@ -21,7 +21,7 @@ const BACKGROUND_KEY = 'chess-mcp:board-background';
 const defaultBoard =
   BOARD_THEMES.find((theme) => theme.id === DEFAULT_BOARD_THEME_ID) ?? BOARD_THEMES.at(0);
 if (!defaultBoard) throw new Error('The board catalog is empty');
-export const FALLBACK_BOARD: BoardThemeEntry = { ...defaultBoard, textureUrl: null };
+const FALLBACK_BOARD: BoardThemeEntry = { ...defaultBoard, textureUrl: null };
 
 interface BoardState {
   themes: readonly BoardThemeEntry[];
@@ -116,12 +116,6 @@ export function useBoardCatalog(): {
     () => state,
     () => state
   );
-}
-
-/** Light-square colour for the current board. */
-export function useBoardColors(): { readonly light: string; readonly dark: string } {
-  const theme = useBoardTheme();
-  return { light: theme.light, dark: theme.dark };
 }
 
 function isBoardThemeEntry(value: unknown): value is BoardThemeEntry {

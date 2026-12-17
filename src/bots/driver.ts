@@ -25,7 +25,7 @@ import { boardHistory } from './history.js';
 import { seededRandom } from './random.js';
 import { botMoveTimeoutMs, hostBotSearch, openBotSession, type BotSession } from './runtime.js';
 
-export interface BotDriverOptions {
+interface BotDriverOptions {
   readonly store: Readonly<GameStore>;
   readonly dataDir: string;
   readonly log: (message: string) => void;

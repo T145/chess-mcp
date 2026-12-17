@@ -33,7 +33,7 @@ import {
 } from './cache.js';
 import { BotEngine } from './uci.js';
 
-export interface BotLaunch {
+interface BotLaunch {
   readonly command: string;
   readonly args: readonly string[];
   readonly uciOptions: Readonly<Record<string, string>>;
@@ -64,7 +64,7 @@ export interface BotSession {
  * Find the Stockfish binary the server would use: an explicit path, PATH, a
  * common install folder, then the app's managed download.
  */
-export function resolveStockfishPath(dataDir: string, explicit?: string | null): string {
+function resolveStockfishPath(dataDir: string, explicit?: string | null): string {
   const requested = explicit ?? process.env.CHESS_MCP_ENGINE?.trim() ?? null;
   if (requested) {
     const resolved = path.resolve(requested);
@@ -85,7 +85,7 @@ export function resolveStockfishPath(dataDir: string, explicit?: string | null):
 }
 
 /** Backends reported by `lc0 --help`, used to pick the best available one. */
-export function parseBackendChoices(helpText: string): string[] {
+function parseBackendChoices(helpText: string): string[] {
   const match = /--backend=CHOICE[\s\S]{0,600}?VALUES:\s*([a-z0-9_,-]+)/iu.exec(helpText);
   return (
     match?.[1]
@@ -239,7 +239,7 @@ function tunedOptions(
 }
 
 /** Build the launch description for a binary or Stockfish bot seat. */
-export function resolveBotLaunch(
+function resolveBotLaunch(
   preset: Readonly<BotPreset>,
   dataDir: string,
   override?: string | null,

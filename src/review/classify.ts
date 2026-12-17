@@ -20,7 +20,7 @@ import {
 } from '../shared/protocol.js';
 import type { PositionEval, RawEngineLine } from '../engine/uci.js';
 
-export interface ReviewInput {
+interface ReviewInput {
   readonly gameId: string;
   readonly initialFen: string;
   readonly moves: readonly MoveRecord[];

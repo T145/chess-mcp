@@ -9,7 +9,7 @@
  */
 import type { Color } from './protocol.js';
 
-export type BotEngineKind = 'onnx' | 'stockfish' | 'binary';
+type BotEngineKind = 'onnx' | 'stockfish' | 'binary';
 
 /** Platforms a variant can run on. Unsupported platforms map to the nearest. */
 export type BotPlatform = 'win32' | 'darwin' | 'linux';
@@ -63,7 +63,7 @@ export interface BotClockBudget {
  * both: threads from the available processors and a hash size that grows with
  * the time control. Only engines that document these options opt in.
  */
-export interface BotTuning {
+interface BotTuning {
   readonly threads?: boolean;
   readonly hash?: boolean;
 }
@@ -135,7 +135,7 @@ export interface BotPreset {
 }
 
 /** The Maia-3 ladder, matching the levels the Maia site offers. */
-export const MAIA3_RATINGS: readonly number[] = [
+const MAIA3_RATINGS: readonly number[] = [
   600, 800, 1000, 1100, 1200, 1300, 1400, 1500, 1600, 1700, 1800, 1900, 2000, 2200, 2400, 2600
 ];
 

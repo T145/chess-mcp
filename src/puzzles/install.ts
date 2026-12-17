@@ -32,7 +32,7 @@ const MAX_CONNECTIONS = 8;
 /** Progress is recomputed from the part files, so report every few megabytes. */
 const REPORT_BYTES = 2_000_000;
 
-export interface PuzzleDownloadProgress {
+interface PuzzleDownloadProgress {
   readonly receivedBytes: number;
   readonly totalBytes: number;
   readonly percent: number | null;

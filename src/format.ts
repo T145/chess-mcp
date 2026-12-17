@@ -23,7 +23,7 @@ export function describeStatus(game: Readonly<PublicGame>): string {
   return `Draw — ${status.reason}.`;
 }
 
-export function formatSeat(game: PublicGame, color: Color): string {
+function formatSeat(game: PublicGame, color: Color): string {
   const seat = game.seats[color];
   return seat.kind === 'open' ? 'Open seat' : `${seat.name} (${seat.kind})`;
 }
@@ -35,7 +35,7 @@ function legalMovesLine(game: PublicGame): string {
   return `Legal moves (${game.legalMoves.length}): ${shown.join(', ')}${suffix}`;
 }
 
-export interface FormatStateOptions {
+interface FormatStateOptions {
   readonly includePgn?: boolean;
   /**
    * Which move notes the text state may contain: `true` for all, `false` for

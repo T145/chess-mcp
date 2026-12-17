@@ -18,7 +18,7 @@ import type { FetchLike } from '../shared/fetch.js';
 import { buildOpeningBook, buildOpeningCatalog } from './build.js';
 import { OpeningsInstaller } from './install.js';
 
-export interface OpeningServiceOptions {
+interface OpeningServiceOptions {
   readonly dataDir: string;
   /** False when the user disabled automatic downloads. */
   readonly enabled?: boolean;

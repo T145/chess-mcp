@@ -6,18 +6,18 @@ export type MaterialPiece = 'q' | 'r' | 'b' | 'n' | 'p';
 export const MATERIAL_VALUES: Record<MaterialPiece, number> = { q: 9, r: 5, b: 3, n: 3, p: 1 };
 
 /** Pieces in display order: most valuable first. */
-export const MATERIAL_ORDER: readonly MaterialPiece[] = ['q', 'r', 'b', 'n', 'p'];
+const MATERIAL_ORDER: readonly MaterialPiece[] = ['q', 'r', 'b', 'n', 'p'];
 
 const STARTING_ARMY: Record<MaterialPiece, number> = { q: 1, r: 2, b: 2, n: 2, p: 8 };
 
-export interface MaterialTally {
+interface MaterialTally {
   /** Pieces this side captured, most valuable first (an opponent's losses). */
   readonly captured: readonly MaterialPiece[];
   /** Total point value of {@link captured}. */
   readonly value: number;
 }
 
-export interface MaterialSummary {
+interface MaterialSummary {
   /** What each side captured: `white.captured` lists black's lost pieces. */
   readonly white: MaterialTally;
   readonly black: MaterialTally;

@@ -23,7 +23,7 @@ export interface PositionEval {
   readonly depth: number;
 }
 
-export interface AnalyzeOptions {
+interface AnalyzeOptions {
   readonly depth: number;
   readonly multipv?: number;
   /** Upper bound for a single search, in milliseconds. */
@@ -41,7 +41,7 @@ export interface EngineSession {
   dispose(): Promise<void>;
 }
 
-export interface EngineSessionOptions {
+interface EngineSessionOptions {
   readonly timeoutMs?: number;
   readonly threads?: number;
   readonly hashMb?: number;

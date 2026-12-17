@@ -44,6 +44,13 @@ describe('fitSquare', { tags: ['unit'] }, () => {
     expect(fitSquare(1000, 1000, 0, 0, 1.5)).toBeCloseTo(997.333_3, 4);
   });
 
+  it('falls back to a 1:1 ratio when the display reports none', () => {
+    // A reported ratio of 0 would divide the cells away and yield NaN, which the
+    // board cannot render; a negative one is equally meaningless.
+    expect(fitSquare(1000, 1000, 0, 0, 0)).toBe(1000);
+    expect(fitSquare(1000, 1000, 0, 0, -1)).toBe(1000);
+  });
+
   it('returns 0 when the reserves use up the box', () => {
     expect(fitSquare(100, 100, 100, 0)).toBe(0);
     expect(fitSquare(100, 100, 0, 120)).toBe(0);

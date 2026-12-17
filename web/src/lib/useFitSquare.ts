@@ -32,8 +32,9 @@ export function useFitSquare(reserve = 0, reserveHeight = 0) {
       );
       setSize((current) => (Math.abs(current - next) > 1 ? next : current));
     };
-    const bounds = element.getBoundingClientRect();
-    measure(bounds.width, bounds.height);
+    // The observer reports the element's size as soon as it starts observing, so
+    // the content box is the only source: reading the border box here as well
+    // would fit the board to borders and padding it does not occupy.
     const observer = new ResizeObserver((entries) => {
       const entry = entries[0];
       if (!entry) return;

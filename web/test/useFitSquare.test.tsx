@@ -25,8 +25,9 @@ interface ObserverFixture {
   resize(next: Box): void;
 }
 
-/** The box every element reports, and what the probes have observed so far. */
+/** What an element reports: its border box, and optionally a distinct content box. */
 let box: Box = { width: 0, height: 0 };
+let contentBox: Box | null = null;
 let sizes: number[] = [];
 let heights: number[] = [];
 
@@ -47,7 +48,12 @@ function stubResizeObserver(): ObserverFixture {
       constructor(callback: ResizeCallback) {
         fixture.callbacks.push(callback);
       }
-      observe(): void {}
+      observe(): void {
+        // A real ResizeObserver reports the element's size as soon as observing
+        // starts, and it reports the content box.
+        const callback = fixture.callbacks.at(-1);
+        if (callback) callback([{ contentRect: contentBox ?? box }]);
+      }
       unobserve(): void {}
       disconnect(): void {
         fixture.disconnected += 1;
@@ -57,9 +63,9 @@ function stubResizeObserver(): ObserverFixture {
   return fixture;
 }
 
-/** Point every element's bounding box at {@link box}. */
-function stubElementBox(): void {
-  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(() => ({
+/** Point every element's bounding box at {@link box}, and hand back the spy. */
+function stubElementBox() {
+  return vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(() => ({
     width: box.width,
     height: box.height,
     top: 0,
@@ -91,6 +97,7 @@ function HeightProbe() {
 
 beforeEach(() => {
   box = { width: 0, height: 0 };
+  contentBox = null;
   sizes = [];
   heights = [];
 });
@@ -112,6 +119,23 @@ describe('fitting a square into its container', { tags: ['component'] }, () => {
     expect(sizes[0]).toBe(0);
     // 1200 is the narrower side, so the width caps a tall column.
     expect(sizes.at(-1)).toBe(1200);
+  });
+
+  it('fits the content box, not the border box', () => {
+    stubResizeObserver();
+    // A slot with a border or padding reports a box larger than the space the
+    // board actually gets, so the content box is the one to measure.
+    box = { width: 1200, height: 1800 };
+    contentBox = { width: 1190, height: 1790 };
+    const rect = stubElementBox();
+
+    render(<FitProbe />);
+
+    // 1190 / 8 = 148.75 -> 148 cells -> 1184; the border box would fit 1200.
+    expect(sizes.at(-1)).toBe(1184);
+    // The border box must not be read at all, or the fit starts from a box the
+    // board does not own.
+    expect(rect).not.toHaveBeenCalled();
   });
 
   it('rounds a fractional reserve up, so a card cannot grow the board by a hair', () => {

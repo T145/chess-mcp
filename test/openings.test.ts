@@ -92,6 +92,16 @@ describe('opening book positions', { tags: ['unit'] }, () => {
     expect(deepestOpening(plies)?.eco).toBe('C20');
   });
 
+  it('names the opening when the game leaves the book at the first ply', () => {
+    // Only the root position is in the book, so the deepest opening is ply 0.
+    const plies = [
+      { book: true, opening: { eco: 'C20', name: "King's Pawn Game" } },
+      { book: false, opening: null }
+    ];
+
+    expect(deepestOpening(plies)).toEqual({ eco: 'C20', name: "King's Pawn Game" });
+  });
+
   it('recognises the same position reached by different move orders', () => {
     const sicilian = replay(['e4', 'c5', 'Nf3']);
     const reversed = replay(['Nf3', 'c5', 'e4']);

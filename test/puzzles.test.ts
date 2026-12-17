@@ -458,3 +458,24 @@ describe('PuzzleService', { tags: ['integration'] }, () => {
     }
   });
 });
+
+describe('puzzle step bounds', { tags: ['unit'] }, () => {
+  it('refuses the step whose solution move does not exist', () => {
+    // Two plies — the solver's move and the reply — so step 1 has no move, and
+    // the guard has to reject it rather than read past the end of the list.
+    const puzzle: StoredPuzzle = {
+      id: 'even',
+      fen: '4k3/8/8/8/8/8/8/4K3 w - - 0 1',
+      moves: 'e1e2 e8e7',
+      solver: 'white',
+      rating: 1500,
+      themes: '',
+      openingTags: '',
+      gameUrl: null,
+      setupMove: null,
+      source: 'test'
+    };
+
+    expect(() => attemptPuzzle(puzzle, 'a2a3', 1)).toThrow(RangeError);
+  });
+});

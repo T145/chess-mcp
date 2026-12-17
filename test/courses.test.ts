@@ -6,7 +6,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { CourseStore } from '../src/courses/store.js';
-import { courseWarnings, parseCourseSnapshot } from '../src/courses/validate.js';
+import { courseWarnings, normalizeLesson, parseCourseSnapshot } from '../src/courses/validate.js';
 
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
@@ -303,5 +303,15 @@ describe('CourseStore', { tags: ['integration'] }, () => {
     expect(parseCourseSnapshot(null)).toBeNull();
     expect(parseCourseSnapshot({ version: 2 })).toBeNull();
     expect(parseCourseSnapshot({ version: 1, authorTokenHash: '', course: {} })).toBeNull();
+  });
+});
+
+describe('normalising authored text', { tags: ['unit'] }, () => {
+  it('keeps the spaces between words', () => {
+    // Control characters are stripped; ordinary text, spaces included, is not.
+    const lesson = normalizeLesson(introLesson());
+
+    expect(lesson.title).toBe('The Ruy Lopez');
+    expect(lesson.steps[0]?.prompt).toBe('Claim the centre with the king pawn.');
   });
 });

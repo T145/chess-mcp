@@ -84,13 +84,13 @@ Drawn from four professionally maintained projects — hono, Vite, Zod, and ripg
 - **The gate is `oxlint` via `pnpm run lint`** (`--type-aware --deny-warnings --report-unused-disable-directives`). Oxlint is a **linter, not a formatter**. `categories.style` is `"off"` here, so `oxlint --fix` applies only correctness, suspicious, perf, and pedantic fixes — it will never re-wrap lines, normalize quotes, or reorder imports.
 - **The canonical formatter is `oxfmt`** — `pnpm run fmt` writes, `pnpm run fmt:check` verifies. `.oxfmtrc.json` is tuned to the style the codebase already uses rather than inventing a new one: `singleQuote`, `printWidth` 100, `trailingComma: "none"`, `sortPackageJson: false`. Keep `sortImports` and `sortTailwindcss` disabled (both are off by default): import order here is deliberate, and `tailwindcss/enforce-canonical` already owns class ordering, so enabling oxfmt's sorter would create two competing orders and endless churn.
 - **`pnpm run desloppify`** runs `lint:fix` → `fmt` → `validate`. Formatting lands first so the lint and test diffs stay readable.
-- **The one-time reformat is a repo-wide diff** — roughly 140 files under the config above. Run it as its own commit containing no logic changes, then add `fmt:check` to `check`/`validate`.
+- **Formatting is enforced by the gate.** `pnpm run check` runs `fmt:check` first, ahead of `lint`, `typecheck`, and `test`.
 
 ## Acceptance criteria
 
 A desloppify pass is done when:
 
-1. `pnpm run validate` is green — lint, typecheck, test, and build.
+1. `pnpm run validate` is green — format check, lint, typecheck, test, and build.
 2. Comprehension cost is measurably down: fewer concerns per file, fewer concepts overall, or both.
 3. The diff is dominated by deletions, moves, and mechanical reformatting.
 4. No test was deleted to make the gate pass. Mock-only and tautological tests are removed **and** the real behavior they shadowed is covered.

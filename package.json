@@ -51,7 +51,7 @@
     "fmt:check": "oxfmt --check",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.web.json && tsc -p tsconfig.test.json && tsc -p tsconfig.webtest.json",
     "typecheck:diag": "tsc -p tsconfig.json --noEmit --extendedDiagnostics",
-    "check": "pnpm run lint && pnpm run typecheck && pnpm test",
+    "check": "pnpm run fmt:check && pnpm run lint && pnpm run typecheck && pnpm test",
     "validate": "pnpm run check && pnpm run build",
     "desloppify": "pnpm run lint:fix && pnpm run fmt && pnpm run validate",
     "test": "vitest run",

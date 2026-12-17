@@ -7,7 +7,6 @@ import type {
   MoveQuality,
   PublicGame
 } from '../../../src/shared/protocol';
-import { readMaterial } from '../../../src/shared/material';
 import {
   bookForMoves,
   bookMoveFor,
@@ -16,7 +15,7 @@ import {
   firstBookDeviationPly,
   lastBookPly
 } from '../../../src/shared/openings';
-import { describeTimeControl, remainingMs } from '../../../src/shared/timeControl';
+import { describeTimeControl } from '../../../src/shared/timeControl';
 import { api } from '../lib/api';
 import {
   GAME_MODE,
@@ -30,23 +29,21 @@ import { saveCourseToken } from '../lib/courseAuth';
 import { courseFromGame } from '../lib/gameCourse';
 import { mergeCourse, mergeEngine, mergeGame, mergeReview, removeGame, useLive } from '../lib/live';
 import { loadOpeningsBook, useOpeningBook } from '../lib/openings';
-import { drawSeatFor, fenAtPly, opposite, seatIdentity, statusHint } from '../lib/gameView';
+import { clockMsFor, drawSeatFor, fenAtPly, seatIdentity, statusHint } from '../lib/gameView';
 import { getPlayerName, saveIdentity, type PlayerIdentity } from '../lib/player';
 import { useSeatProfiles } from '../lib/seatProfiles';
 import { useAsyncAction } from '../lib/useAsyncAction';
 import { useBoardOrientation } from '../lib/useBoardOrientation';
 import { useCopyToClipboard } from '../lib/useCopyToClipboard';
-import { useFitSquare, useMeasuredHeight } from '../lib/useFitSquare';
-import { useMediaQuery } from '../lib/useMediaQuery';
 import type { StoredAccount } from '../lib/account';
 import { navigate } from '../lib/router';
 import { bestMoveArrow } from '../lib/review';
-import { activeColor, describeStatus, resultLabel, seatLabel } from '../lib/status';
-import { Board } from './Board';
+import { describeStatus, resultLabel } from '../lib/status';
 import { CopyButton } from './CopyButton';
 import { DeleteButton } from './DeleteButton';
 import { Dialog } from './Dialog';
-import { EvalBar, EVAL_BAR_WIDTH } from './EvalBar';
+import { GameBoardColumn } from './GameBoardColumn';
+import { GameInfoTab } from './GameInfoTab';
 import { FlipIcon, FlagIcon, GraduationCapIcon, HandshakeIcon, PlusIcon, SwapIcon } from './Icons';
 import { InvitePanel } from './InvitePanel';
 import { MoveControls } from './MoveControls';
@@ -54,32 +51,10 @@ import { MoveList } from './MoveList';
 import { MissPreview } from './MissPreview';
 import { OpeningLabel } from './OpeningLabel';
 import { PanelTabs, type PanelTab } from './PanelTabs';
-import { PlayerCard } from './PlayerCard';
 import { ReviewPanel } from './ReviewPanel';
 import { ErrorBanner, NotFoundState, ViewSkeleton } from './ViewState';
 
 type SidePanelTab = 'moves' | 'review' | 'info';
-
-/** Gap between the eval bar and the board, reserved with the bar when fitting. */
-const EVAL_BAR_GAP = 6;
-
-function DetailRow({
-  label,
-  value,
-  mono = false
-}: Readonly<{ label: string; value: string; mono?: boolean }>) {
-  return (
-    <div className="flex items-baseline justify-between gap-3">
-      <dt className="shrink-0">{label}</dt>
-      <dd
-        className={`min-w-0 truncate text-right text-ink ${mono ? 'font-mono text-[11px]' : ''}`}
-        title={value}
-      >
-        {value}
-      </dd>
-    </div>
-  );
-}
 
 export function GameView({
   gameId,
@@ -132,22 +107,6 @@ function GameSession({
   const evalCp = review
     ? (review.evalGraph[selectedPly ?? review.evalGraph.length - 1] ?? null)
     : null;
-  // The board is fitted to the column minus the two player cards, so the cards
-  // hug it instead of being pinned to the top and bottom of a tall viewport.
-  // Each card wrapper carries its own gap, so the measured heights are exactly
-  // the room the board must leave for them. Only `lg` and up pins the column to
-  // the viewport height; on a phone the page scrolls, so the board keeps the
-  // full width instead of shrinking to reserve space for the cards.
-  const [topCardRef, topCardHeight] = useMeasuredHeight();
-  const [bottomCardRef, bottomCardHeight] = useMeasuredHeight();
-  const pinnedToViewport = useMediaQuery('(min-width: 64rem)');
-  // The reserve is everything the board shares its row and column with, so the
-  // fitted size is what actually remains: the eval bar and its gap beside the
-  // board, and the two player cards above and below it.
-  const { ref: boardSlotRef, size: boardSize } = useFitSquare(
-    evalCp === null ? 0 : EVAL_BAR_WIDTH + EVAL_BAR_GAP,
-    pinnedToViewport ? topCardHeight + bottomCardHeight : 0
-  );
 
   /** Run a game mutation, merging the updated game into the live store. */
   const runGame = useCallback(
@@ -183,24 +142,6 @@ function GameSession({
     !isReviewing &&
     (mySeat === game.turn || (hotseat && mySeat === null));
   const isSpectator = mySeat === null && !hotseat;
-  const turnColor = activeColor(game);
-  const topColor: Color = orientation === 'white' ? 'black' : 'white';
-  const bottomColor: Color = opposite(topColor);
-  /** The account card data for a seat, falling back to the signed-in cache. */
-  const profileFor = (color: Color) => {
-    const id = game.seats[color].profileId;
-    if (!id) return null;
-    const loaded = seatProfiles[id];
-    if (loaded) return loaded;
-    return account?.id === id ? account : null;
-  };
-  const displayFen = boardView.fen;
-  const displayMoves = boardView.moves;
-  const displayLastMove = boardView.lastMove;
-  const material = useMemo(
-    () => readMaterial(displayFen, displayMoves),
-    [displayFen, displayMoves]
-  );
   const bookPlies = useMemo(
     () => (openingBook ? bookForMoves(game.initialFen, game.moves, openingBook) : []),
     [openingBook, game.initialFen, game.moves]
@@ -299,17 +240,6 @@ function GameSession({
       window.clearInterval(timer);
     };
   }, [clockRunning]);
-
-  /** Live clock while playing, or the recorded bank after the reviewed move. */
-  const displayClockMs = (color: Color): number | null => {
-    const gameClock = game.clock;
-    if (!gameClock) return null;
-    if (!isReviewing || selectedPly === null) return remainingMs(gameClock, color, now);
-    if (selectedPly === 0) return gameClock.baseMs;
-    const snapshot = game.moves[selectedPly - 1]?.clocks;
-    if (!snapshot) return remainingMs(gameClock, color, now);
-    return color === 'white' ? snapshot.whiteMs : snapshot.blackMs;
-  };
 
   const makeMove = useCallback(
     (move: Readonly<MoveInput>): void => {
@@ -449,15 +379,6 @@ function GameSession({
   const result = resultLabel(game);
   const openSeatCount =
     (game.seats.white.kind === 'open' ? 1 : 0) + (game.seats.black.kind === 'open' ? 1 : 0);
-  // Before the first measurement the board simply fills the column; afterwards
-  // the player bars and board share one exact square so they line up. The eval
-  // bar is reserved in review mode, and the whole group spans the extra width.
-  const evalVisible = evalCp !== null;
-  const boardFrameStyle = boardSize > 0 ? { width: boardSize } : undefined;
-  const groupStyle =
-    boardSize > 0
-      ? { width: boardSize + (evalVisible ? EVAL_BAR_WIDTH + EVAL_BAR_GAP : 0) }
-      : undefined;
   const hasAgent = game.seats.white.kind === 'llm' || game.seats.black.kind === 'llm';
   const botGame = game.seats.white.kind === 'bot' && game.seats.black.kind === 'bot';
   const courseButtonHint =
@@ -525,65 +446,25 @@ function GameSession({
       <ErrorBanner message={error} className="mt-2 shrink-0 px-3 py-1.5 text-xs" />
 
       <div className="mt-2 grid min-h-0 flex-1 gap-3 lg:grid-cols-[minmax(0,1fr)_360px] xl:grid-cols-[minmax(0,1fr)_400px]">
-        <section className="flex min-h-0 min-w-0 flex-col">
-          <div
-            ref={boardSlotRef}
-            className="flex min-h-0 w-full flex-1 items-center justify-center"
-          >
-            <div className="flex flex-col items-center" style={groupStyle}>
-              <div ref={topCardRef} className="w-full pb-1.5">
-                <PlayerCard
-                  color={topColor}
-                  game={game}
-                  profile={profileFor(topColor)}
-                  captured={material[topColor].captured}
-                  advantage={topColor === 'white' ? material.advantage : -material.advantage}
-                  clockMs={displayClockMs(topColor)}
-                  clockCategory={clock?.category ?? null}
-                  clockActive={clockRunning && !isReviewing && turnColor === topColor}
-                  isActive={!isReviewing && turnColor === topColor}
-                  isYou={mySeat === topColor}
-                />
-              </div>
-              <div
-                className="flex w-full items-center justify-center"
-                style={{ gap: EVAL_BAR_GAP }}
-              >
-                {evalCp !== null && boardSize > 0 && (
-                  <EvalBar cp={evalCp} orientation={orientation} height={boardSize} />
-                )}
-                {/* Never let flexbox squeeze the board: its width is the fitted size. */}
-                <div className="w-full shrink-0" style={boardFrameStyle}>
-                  <Board
-                    game={game}
-                    orientation={orientation}
-                    canMove={canMove && !busy}
-                    onMove={makeMove}
-                    bestMove={previewing ? null : bestArrow}
-                    bookMove={previewing ? null : bookArrow}
-                    moveQuality={previewing ? null : displayedQuality}
-                    previewMode={previewing}
-                    {...(isReviewing ? { position: displayFen, lastMove: displayLastMove } : {})}
-                  />
-                </div>
-              </div>
-              <div ref={bottomCardRef} className="w-full pt-1.5">
-                <PlayerCard
-                  color={bottomColor}
-                  game={game}
-                  profile={profileFor(bottomColor)}
-                  captured={material[bottomColor].captured}
-                  advantage={bottomColor === 'white' ? material.advantage : -material.advantage}
-                  clockMs={displayClockMs(bottomColor)}
-                  clockCategory={clock?.category ?? null}
-                  clockActive={clockRunning && !isReviewing && turnColor === bottomColor}
-                  isActive={!isReviewing && turnColor === bottomColor}
-                  isYou={mySeat === bottomColor}
-                />
-              </div>
-            </div>
-          </div>
-        </section>
+        <GameBoardColumn
+          game={game}
+          view={{ fen: boardView.fen, moves: boardView.moves, lastMove: boardView.lastMove }}
+          account={account}
+          seatProfiles={seatProfiles}
+          orientation={orientation}
+          mySeat={mySeat}
+          clockMsFor={(color) => clockMsFor(game, color, now, isReviewing, selectedPly)}
+          clockRunning={clockRunning}
+          isReviewing={isReviewing}
+          evalCp={evalCp}
+          canMove={canMove}
+          busy={busy}
+          onMove={makeMove}
+          bestMove={bestArrow}
+          bookMove={bookArrow}
+          moveQuality={displayedQuality}
+          previewing={previewing}
+        />
 
         <aside className="flex min-h-0 flex-col gap-2.5">
           <div className="panel flex flex-col overflow-hidden lg:min-h-0 lg:flex-1">
@@ -691,53 +572,7 @@ function GameSession({
                 onSelectPly={selectPly}
               />
             ) : (
-              <div className="scroll-thin min-h-0 space-y-3 overflow-y-auto p-3 text-xs leading-5 text-muted lg:flex-1">
-                <section>
-                  <h2 className="text-[11px] font-bold uppercase tracking-wider">Game info</h2>
-                  <dl className="mt-2 space-y-1.5">
-                    <DetailRow label="Game" value={game.id} mono />
-                    <DetailRow label="White" value={seatLabel(game.seats.white)} />
-                    <DetailRow label="Black" value={seatLabel(game.seats.black)} />
-                    <DetailRow
-                      label="Time control"
-                      value={game.clock ? describeTimeControl(game.clock) : 'Untimed'}
-                    />
-                    {opening && (
-                      <DetailRow label="Opening" value={`${opening.name} (${opening.eco})`} />
-                    )}
-                    <DetailRow label="Moves" value={`${game.moves.length} plies`} />
-                  </dl>
-                </section>
-
-                {game.clock &&
-                  game.clock.turnStartedAt === null &&
-                  game.status.phase === 'playing' && (
-                    <p className="rounded-lg border border-line bg-panel-2 px-3 py-2">
-                      Clock starts once both seats are filled.
-                    </p>
-                  )}
-
-                {game.status.phase !== 'playing' && game.lastMove?.note && (
-                  <section className="rounded-lg border border-line bg-panel-2 px-3 py-2">
-                    <p className="text-[11px] font-bold uppercase tracking-wider text-ink">
-                      Last move note
-                    </p>
-                    <p className="mt-1 leading-5">{game.lastMove.note}</p>
-                  </section>
-                )}
-
-                {game.status.phase !== 'playing' && (
-                  <p className="rounded-lg border border-line bg-panel-2 px-3 py-2">
-                    This game is finished. Start a new one from the Games page to play again.
-                  </p>
-                )}
-
-                {hasAgent && game.status.phase === 'playing' && (
-                  <p className="rounded-lg border border-line bg-panel-2 px-3 py-2">
-                    Agent reasoning is revealed in the PGN once the game ends.
-                  </p>
-                )}
-              </div>
+              <GameInfoTab game={game} opening={opening} />
             )}
           </div>
 

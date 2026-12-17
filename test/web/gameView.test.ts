@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import type { GameClock } from '../../src/shared/protocol.js';
 import type { StoredAccount } from '../../web/src/lib/account.js';
 import {
+  clockMsFor,
   drawSeatFor,
   fenAtPly,
   opposite,
@@ -123,5 +125,57 @@ describe('this browser seat', { tags: ['unit'] }, () => {
   it('ignores a stored identity that no longer matches the shape', () => {
     stubStorage({ 'chess-mcp:player:game-1': '{"seat":"green"}' });
     expect(seatIdentity(publicGame(), 'game-1', null)).toBeNull();
+  });
+});
+
+describe('clock shown for a seat', { tags: ['unit'] }, () => {
+  const clock: GameClock = {
+    category: 'blitz',
+    label: '3 + 2',
+    baseMs: 180_000,
+    incrementMs: 2_000,
+    whiteMs: 150_000,
+    blackMs: 120_000,
+    turn: 'white',
+    turnStartedAt: 1_000
+  };
+  /** White's first move recorded both banks; the second move predates that. */
+  const timed = publicGame({
+    clock,
+    moves: [
+      {
+        san: 'e4',
+        from: 'e2',
+        to: 'e4',
+        color: 'white',
+        clocks: { whiteMs: 149_000, blackMs: 145_000 }
+      },
+      record('e5', 'e7', 'e5', 'black')
+    ]
+  });
+
+  it('shows nothing for an untimed game', () => {
+    expect(clockMsFor(publicGame(), 'white', 0, false, null)).toBeNull();
+  });
+
+  it('counts the side to move down and freezes the other', () => {
+    // White's bank was 150 s at turnStartedAt, and 2 s have elapsed since.
+    expect(clockMsFor(timed, 'white', 3_000, false, null)).toBe(148_000);
+    // Black is not on move, so its clock is frozen at the stored bank.
+    expect(clockMsFor(timed, 'black', 3_000, false, null)).toBe(120_000);
+    expect(clockMsFor(timed, 'white', 999_000, false, null)).toBe(0);
+  });
+
+  it('shows the starting bank before the first move of a review', () => {
+    expect(clockMsFor(timed, 'white', 3_000, true, 0)).toBe(180_000);
+  });
+
+  it('shows the banks the server recorded after the reviewed move', () => {
+    expect(clockMsFor(timed, 'white', 3_000, true, 1)).toBe(149_000);
+    expect(clockMsFor(timed, 'black', 3_000, true, 1)).toBe(145_000);
+  });
+
+  it('falls back to the live countdown when a move saved no clocks', () => {
+    expect(clockMsFor(timed, 'white', 3_000, true, 2)).toBe(148_000);
   });
 });

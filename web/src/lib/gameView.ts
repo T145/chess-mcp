@@ -1,5 +1,6 @@
 import { Chess } from 'chess.js';
 
+import { remainingMs } from '../../../src/shared/timeControl';
 import type { Color, DrawAction, PublicGame } from '../../../src/shared/protocol';
 import { getIdentity, type PlayerIdentity } from './player';
 import type { StoredAccount } from './account';
@@ -63,4 +64,25 @@ export function seatIdentity(
   if (game.seats.white.profileId === account.id) return { seat: 'white', token: '' };
   if (game.seats.black.profileId === account.id) return { seat: 'black', token: '' };
   return null;
+}
+
+/**
+ * Clock to show for a seat: the live countdown while playing, or the bank the
+ * server recorded after the reviewed move. A move saved before clocks were
+ * recorded falls back to the live countdown rather than showing nothing.
+ */
+export function clockMsFor(
+  game: Readonly<PublicGame>,
+  color: Color,
+  now: number,
+  reviewing: boolean,
+  selectedPly: number | null
+): number | null {
+  const gameClock = game.clock;
+  if (!gameClock) return null;
+  if (!reviewing || selectedPly === null) return remainingMs(gameClock, color, now);
+  if (selectedPly === 0) return gameClock.baseMs;
+  const snapshot = game.moves[selectedPly - 1]?.clocks;
+  if (!snapshot) return remainingMs(gameClock, color, now);
+  return color === 'white' ? snapshot.whiteMs : snapshot.blackMs;
 }

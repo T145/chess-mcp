@@ -1,0 +1,109 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { GameClock } from '../../src/shared/protocol';
+import { publicGame, reviewSummary, seat } from '../../test/web/fixtures.js';
+import { GameView } from '../src/components/GameView';
+
+/**
+ * The view reads games and reviews from the live store, downloads the review
+ * over the API, and draws a chessboard. All three are boundaries, so all three
+ * are replaced: what is under test is the view's own composition.
+ */
+const mocks = vi.hoisted(() => ({
+  state: {
+    games: {},
+    reviews: {},
+    courses: {},
+    progress: {},
+    engine: null,
+    connected: true,
+    loaded: true,
+    coursesLoaded: true
+  }
+}));
+
+vi.mock('../src/lib/live', () => ({
+  useLive: () => mocks.state,
+  mergeGame: () => {},
+  mergeReview: () => {},
+  mergeEngine: () => {},
+  mergeCourse: () => {},
+  removeGame: () => {}
+}));
+
+vi.mock('../src/lib/api', () => ({
+  api: {
+    getReview: () => Promise.resolve({ review: null }),
+    getEngine: () => Promise.resolve({ engine: null })
+  }
+}));
+
+vi.mock('../src/lib/openings', () => ({
+  useOpeningBook: () => null,
+  loadOpeningsBook: () => Promise.resolve()
+}));
+
+vi.mock('../src/components/Board', () => ({
+  Board: () => <div data-testid="board" />
+}));
+
+const CLOCK: GameClock = {
+  category: 'blitz',
+  label: '3 + 2',
+  baseMs: 180_000,
+  incrementMs: 2_000,
+  whiteMs: 150_000,
+  blackMs: 120_000,
+  turn: 'white',
+  turnStartedAt: null
+};
+
+beforeEach(() => {
+  localStorage.clear();
+  window.history.replaceState(null, '', '/');
+  mocks.state.games = { 'game-1': publicGame({ clock: CLOCK }) };
+  mocks.state.reviews = { 'game-1': { review: reviewSummary() } };
+});
+
+describe('game view layout', { tags: ['component'] }, () => {
+  it('puts a player card on each side of the board, with the clock running', () => {
+    render(<GameView gameId="game-1" account={null} />);
+
+    // Both seats are drawn from the same column, so both names must appear.
+    expect(screen.getByText('Alice')).toBeTruthy();
+    expect(screen.getByText('Bob')).toBeTruthy();
+    expect(screen.getByTestId('board')).toBeTruthy();
+    // The clock chip comes from the header; the banks from the player cards.
+    expect(screen.getByText('3 + 2')).toBeTruthy();
+    expect(screen.getByText('2:30')).toBeTruthy();
+    expect(screen.getByText('2:00')).toBeTruthy();
+  });
+
+  it('shows the game settings on the info tab', () => {
+    render(<GameView gameId="game-1" account={null} />);
+
+    fireEvent.click(screen.getByText('Info'));
+
+    expect(screen.getByText('Game info')).toBeTruthy();
+    expect(screen.getByText('Time control')).toBeTruthy();
+    // The ply count also labels the tab strip, hence `getAll`.
+    expect(screen.getAllByText('0 plies').length).toBeGreaterThan(0);
+  });
+
+  it('offers the review tab only once the game is finished', () => {
+    const { unmount } = render(<GameView gameId="game-1" account={null} />);
+    expect(screen.queryByText('Review')).toBeNull();
+    unmount();
+
+    mocks.state.games = {
+      'game-1': publicGame({
+        seats: { white: seat('human', 'Alice'), black: seat('human', 'Bob') },
+        status: { phase: 'checkmate', winner: 'white', reason: 'Checkmate' }
+      })
+    };
+    render(<GameView gameId="game-1" account={null} />);
+
+    expect(screen.getByText('Review')).toBeTruthy();
+  });
+});

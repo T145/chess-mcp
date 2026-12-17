@@ -75,10 +75,10 @@ Drawn from four professionally maintained projects — hono, Vite, Zod, and ripg
 5. **Tests are colocated (`*.test.ts`, `__tests__/`) or in a mirrored tree.** Both are legitimate; hono and Vite colocate, ripgrep separates. Pick one per package and stay consistent. Converting between the two is taste, not desloppification.
 6. **Formatting is enforced by tooling**, so it never appears as a manual decision in review. (ripgrep pins `rustfmt.toml`.)
 
-## Conventions in this repo: do not "fix" these
+## Established conventions: keep the shape, keep the tests in sync
 
-- `test/` and `web/test/` **mirror** `src/` and `web/src/` by module name (`test/boards.test.ts` ↔ `src/boards/service.ts`). This is rule 5's mirrored-tree option. Leave it alone.
-- `src/mcp.ts` and `src/courseMcp.ts` are thin entry-point facades. This is rule 3. Leave them alone.
+- `test/` and `web/test/` **mirror** `src/` and `web/src/` by module name (`test/boards.test.ts` ↔ `src/boards/service.ts`). This is rule 5's mirrored-tree option: keep the layout, do not convert it to colocated tests. The mirror is a naming convention, not a freeze. When a module is split, renamed, or moved, **update its test in the same commit** — retarget the imports, move the cases to the test file that mirrors the new module, and keep every assertion. A test still importing a module that no longer exists is a broken gate, not a preserved convention.
+- `src/mcp.ts` and `src/courseMcp.ts` are thin entry-point facades. This is rule 3: they re-export rather than reimplement. Leave the seam in place.
 - `src/mcp/`, `src/courses/mcp/`, and `src/server/` are separate domains that each own a `schemas.ts`. Identically named files in different domains are not duplication.
 - **Mechanical guardrails already in `.oxlintrc.json`:** `eslint/max-lines` 1100, `eslint/max-lines-per-function` 700 (blank and comment lines skipped), `typescript/no-explicit-any`, `typescript/no-non-null-assertion`, `import/no-cycle`, `typescript/strict-boolean-expressions`. Tightening a threshold that currently accommodates a known monolith is itself a legitimate desloppify action.
 - **The gate is `oxlint` via `pnpm run lint`** (`--type-aware --deny-warnings --report-unused-disable-directives`). Oxlint is a **linter, not a formatter**. `categories.style` is `"off"` here, so `oxlint --fix` applies only correctness, suspicious, perf, and pedantic fixes — it will never re-wrap lines, normalize quotes, or reorder imports.

@@ -6,6 +6,7 @@ import Database from 'better-sqlite3';
 import { describe, expect, it, vi } from 'vitest';
 
 import { ProfileStore } from '../src/profiles/store.js';
+import { ProfileStorage } from '../src/profiles/storage.js';
 import { DATABASE_FILE, openDatabase } from '../src/database.js';
 import { GameStore } from '../src/store.js';
 
@@ -43,6 +44,117 @@ describe('ProfileStorage sessions', { tags: ['integration'] }, () => {
       expect(tokens).not.toContain('a'.repeat(64));
     } finally {
       profiles.dispose();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('ProfileStorage rows', { tags: ['integration'] }, () => {
+  const SAVED_AT = 1_767_355_200_000;
+
+  function saveAccount(storage: Readonly<ProfileStorage>): void {
+    storage.save({
+      profile: {
+        id: 'p1',
+        name: 'Alice',
+        imageUrl: null,
+        createdAt: SAVED_AT,
+        updatedAt: SAVED_AT
+      },
+      password: { salt: 'salt', hash: 'hash', n: 1, r: 8, p: 1 }
+    });
+  }
+
+  it('stores a profile that names no username under its display name', () => {
+    const dir = tempDir();
+    const storage = new ProfileStorage(dir);
+    try {
+      saveAccount(storage);
+
+      expect(storage.load()[0]?.profile.username).toBe('alice');
+    } finally {
+      storage.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('round-trips a link and ignores a row for an unknown platform', () => {
+    const dir = tempDir();
+    const storage = new ProfileStorage(dir);
+    let db: ReturnType<typeof openDatabase> | null = null;
+    try {
+      saveAccount(storage);
+      storage.saveLink({
+        profileId: 'p1',
+        platform: 'lichess',
+        username: 'DrNykterstein',
+        rating: 3263,
+        ratingType: 'bullet',
+        avatarUrl: null,
+        linkedAt: 1,
+        updatedAt: 1
+      });
+
+      db = openDatabase(dir);
+      db.prepare<[string, string, string, number, number]>(
+        `INSERT INTO profile_links (profile_id, platform, username, linked_at, updated_at)
+         VALUES (?, ?, ?, ?, ?)`
+      ).run('p1', 'not-a-platform', 'ghost', 2, 2);
+
+      expect(storage.loadLinks().map((link) => [link.platform, link.username])).toEqual([
+        ['lichess', 'DrNykterstein']
+      ]);
+
+      storage.removeLink('p1', 'lichess');
+      expect(storage.loadLinks()).toEqual([]);
+    } finally {
+      db?.close();
+      storage.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('deletes a session by token, by profile, and an account with its rows', () => {
+    const dir = tempDir();
+    const storage = new ProfileStorage(dir);
+    try {
+      saveAccount(storage);
+      storage.insertSession({
+        tokenHash: 'token-a',
+        profileId: 'p1',
+        createdAt: 1,
+        expiresAt: 2
+      });
+      storage.insertSession({
+        tokenHash: 'token-b',
+        profileId: 'p1',
+        createdAt: 1,
+        expiresAt: 2
+      });
+
+      storage.deleteSession('token-a');
+      expect(storage.loadSessions().map((session) => session.tokenHash)).toEqual(['token-b']);
+
+      storage.deleteProfileSessions('p1');
+      expect(storage.loadSessions()).toHaveLength(0);
+
+      storage.remove('p1');
+      expect(storage.load()).toHaveLength(0);
+    } finally {
+      storage.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('closes the database only once', () => {
+    const dir = tempDir();
+    const storage = new ProfileStorage(dir);
+    try {
+      storage.close();
+      expect(() => {
+        storage.close();
+      }).not.toThrow();
+    } finally {
       rmSync(dir, { recursive: true, force: true });
     }
   });

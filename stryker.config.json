@@ -9,7 +9,8 @@
     "src/shared/eval.ts",
     "src/shared/timeControl.ts",
     "src/shared/exchange.ts",
-    "src/puzzles/zstd.ts"
+    "src/puzzles/zstd.ts",
+    "src/profiles/storage.ts"
   ],
   "reporters": ["clear-text", "progress", "html"],
   "htmlReporter": {

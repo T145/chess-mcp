@@ -115,6 +115,29 @@ describe('BoardAssetService', { tags: ['integration'] }, () => {
     expect(service.textureFile(DEFAULT_BOARD_THEME_ID)).not.toBeNull();
   });
 
+  it('gives a missing texture one try at 300 px and three at 150 px', async () => {
+    const attempts: string[] = [];
+    const service = new BoardAssetService({
+      dataDir: tempDir(),
+      fetchImpl: (input) => {
+        const url = fetchUrl(input);
+        if (url.includes('/boards/green/')) {
+          attempts.push(url);
+          return Promise.resolve(new Response('missing', { status: 503 }));
+        }
+        return fakeFetch(input);
+      },
+      log: () => {}
+    });
+
+    await service.ensureAll();
+
+    // One try at the first size, then the retry budget: one attempt plus two retries.
+    expect(attempts.filter((url) => url.endsWith('/green/300.png'))).toHaveLength(1);
+    expect(attempts.filter((url) => url.endsWith('/green/150.png'))).toHaveLength(3);
+    expect(service.textureFile(DEFAULT_BOARD_THEME_ID)).toBeNull();
+  });
+
   it('does nothing when downloads are disabled', async () => {
     let requests = 0;
     const service = new BoardAssetService({

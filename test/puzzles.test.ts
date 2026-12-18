@@ -186,6 +186,41 @@ describe('PuzzleInstaller', { tags: ['integration'] }, () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it('accepts a file exactly at the release minimum size and rejects it above', async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'chess-mcp-puzzle-install-'));
+    try {
+      const bytes = Buffer.from('fake puzzle export');
+      const fetchImpl: FetchLike = () =>
+        Promise.resolve({
+          ok: true,
+          status: 200,
+          body: new Response(bytes).body,
+          arrayBuffer: () => Promise.resolve(new ArrayBuffer(0)),
+          text: () => Promise.resolve('')
+        });
+      const release = {
+        ...LICHESS_PUZZLE_RELEASE,
+        url: 'https://example.com/puzzle.csv.zst',
+        minBytes: bytes.length
+      };
+      const installer = new PuzzleInstaller({ dataDir: dir, release, fetchImpl });
+      await installer.install();
+
+      // The minimum is inclusive: a file of exactly minBytes bytes is installed.
+      expect(installer.isInstalled()).toBe(true);
+
+      // One byte more than the download ever held is a minimum the file does not meet.
+      const stricter = new PuzzleInstaller({
+        dataDir: dir,
+        release: { ...release, minBytes: bytes.length + 1 },
+        fetchImpl
+      });
+      expect(stricter.isInstalled()).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });
 
 /** A temporary data directory for the ranged-download tests. */

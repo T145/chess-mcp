@@ -4,6 +4,9 @@ import { describe, expect, it } from 'vitest';
 import { flipTurn, materialOffer, seeExchange } from '../src/shared/exchange.js';
 
 describe('static exchange evaluation', { tags: ['unit'] }, () => {
+  // The attacker order is deliberately not pinned: every capture is tried with
+  // the position restored, and the result is the max over the same set, so no
+  // ordering (and no king value, which only feeds that order) is observable.
   it('wins the whole value of an undefended piece', () => {
     const position = new Chess('r6k/8/8/8/8/8/8/R6K w - - 0 1');
     expect(seeExchange(position, 'a8')).toBe(5);
@@ -25,6 +28,23 @@ describe('static exchange evaluation', { tags: ['unit'] }, () => {
     // The d6 square holds no victim: the pawn taken in passing is beside it.
     const position = new Chess('4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1');
     expect(seeExchange(position, 'd6')).toBe(0);
+  });
+
+  it('keeps exploring at the depth guard and stops one ply past it', () => {
+    // A defended rook zeroes out only once the recapture is played, so at the
+    // limit a single ply is still resolved...
+    const defended = new Chess('rk6/8/8/8/8/8/8/R6K w - - 0 1');
+    expect(seeExchange(defended, 'a8', 16)).toBe(5);
+    // ...while one ply further the exchange is cut off before it starts.
+    const undefended = new Chess('r6k/8/8/8/8/8/8/R6K w - - 0 1');
+    expect(seeExchange(undefended, 'a8', 17)).toBe(0);
+  });
+
+  it('keeps the best capture, not the last one tried', () => {
+    // The c4 pawn takes the queen for a pawn (9); the d1 rook can only win it
+    // for a rook (6), and the pawn is tried first.
+    const position = new Chess('7k/8/5n2/3q4/2P5/8/8/3R2K1 w - - 0 1');
+    expect(seeExchange(position, 'd5')).toBe(9);
   });
 
   it('leaves the position it inspects untouched', () => {
@@ -58,8 +78,35 @@ describe('material on offer', { tags: ['unit'] }, () => {
     expect(materialOffer(fen, 'white', 1).ways).toBe(1);
   });
 
+  it('counts ways per piece when the opponent can take more than one', () => {
+    // The a6 bishop is hanging to the a8 rook (one way); the d4 knight to the
+    // c5 pawn and the f5 knight (two ways).
+    const offer = materialOffer('r3k3/8/B7/2p2n2/3N4/8/8/6K1 b - - 0 1', 'white');
+    expect(offer.pieces).toEqual([
+      { square: 'a6', piece: 'b', value: 3, ways: 1 },
+      { square: 'd4', piece: 'n', value: 3, ways: 2 }
+    ]);
+    expect(offer.material).toBe(6);
+    expect(offer.ways).toBe(3);
+  });
+
+  it('reads the board from the opponent of a black side on offer', () => {
+    // Black is to move and Black is on offer, so White's captures are counted.
+    const offer = materialOffer('3qk3/8/8/2p2n2/3N4/8/8/4K3 b - - 0 1', 'black');
+    expect(offer.pieces).toEqual([{ square: 'f5', piece: 'n', value: 3, ways: 1 }]);
+    expect(offer.ways).toBe(1);
+  });
+
+  it('offers nothing when the opponent has no captures at all', () => {
+    const offer = materialOffer('4k3/8/8/8/8/8/8/4K3 b - - 0 1', 'white');
+    expect(offer).toEqual({ pieces: [], material: 0, ways: 0 });
+  });
+
   it('drops the en passant square when the turn flips', () => {
     expect(flipTurn('4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1')).toBe('4k3/8/8/3pP3/8/8/8/4K3 b - - 0 1');
     expect(flipTurn('4k3/8/8/8/8/8/8/4K3 b - - 3 7')).toBe('4k3/8/8/8/8/8/8/4K3 w - - 3 7');
+    // A truncated FEN takes the neutral defaults for the missing fields.
+    expect(flipTurn('4k3/8/8/8/8/8/8/4K3 w')).toBe('4k3/8/8/8/8/8/8/4K3 b - - 0 1');
+    expect(flipTurn('')).toBe(' b - - 0 1');
   });
 });

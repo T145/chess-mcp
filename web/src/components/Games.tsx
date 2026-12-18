@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 
 import type { Color, PublicGame } from '../../../src/shared/protocol';
 import type { StoredAccount } from '../lib/account';
@@ -11,7 +11,11 @@ import { Link, navigate } from '../lib/router';
 import { activeColor, describeStatus, resultLabel, seatKindLabel, seatLabel } from '../lib/status';
 import { describeTimeControl } from '../../../src/shared/timeControl';
 import { ChevronRightIcon, CrownIcon, HistoryIcon, PlusIcon, SwapIcon } from './Icons';
-import { ImportGamesDialog } from './ImportGamesDialog';
+
+/** The import dialog is the only lobby surface that draws a board, so it waits. */
+const ImportGamesDialog = lazy(() =>
+  import('./ImportGamesDialog').then((module) => ({ default: module.ImportGamesDialog }))
+);
 
 function SeatRow({ game, color }: Readonly<{ game: PublicGame; color: Color }>) {
   const seat = game.seats[color];
@@ -262,17 +266,19 @@ export function Games({ onNewGame, account = null, onOpenAccount = NOOP }: Reado
       </section>
 
       {importOpen && (
-        <ImportGamesDialog
-          open
-          account={account}
-          onClose={() => {
-            setImportOpen(false);
-          }}
-          onOpenAccount={() => {
-            setImportOpen(false);
-            onOpenAccount();
-          }}
-        />
+        <Suspense fallback={null}>
+          <ImportGamesDialog
+            open
+            account={account}
+            onClose={() => {
+              setImportOpen(false);
+            }}
+            onOpenAccount={() => {
+              setImportOpen(false);
+              onOpenAccount();
+            }}
+          />
+        </Suspense>
       )}
     </div>
   );

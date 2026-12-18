@@ -1,22 +1,45 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 
-import { Classroom } from './components/Classroom';
-import { CourseView } from './components/CourseView';
-import { GameView } from './components/GameView';
-import { MenuIcon } from './components/Icons';
 import { Games } from './components/Games';
-import { NewCourseDialog } from './components/NewCourseDialog';
-import { NewGameDialog } from './components/NewGameDialog';
-import { AccountDialog } from './components/AccountDialog';
-import { PuzzlesPage } from './components/PuzzlesPage';
+import { MenuIcon } from './components/Icons';
 import { Sidebar } from './components/Sidebar';
-import { ThemesPage } from './components/ThemesPage';
+import { ViewSkeleton } from './components/ViewState';
 import { api } from './lib/api';
 import { clearAccount, getAccount, saveAccount, type StoredAccount } from './lib/account';
 import { refreshCourses, startLive, useLive } from './lib/live';
 import { syncBoardWithAccount } from './lib/boardThemes';
 import { syncPieceThemeWithAccount } from './lib/pieceThemes';
 import { Link, usePathname } from './lib/router';
+
+/**
+ * The lobby is the landing page, so it ships with the shell. The other pages
+ * carry the board, the engine review or the course player and load on first
+ * visit instead.
+ */
+const GameView = lazy(() =>
+  import('./components/GameView').then((module) => ({ default: module.GameView }))
+);
+const CourseView = lazy(() =>
+  import('./components/CourseView').then((module) => ({ default: module.CourseView }))
+);
+const Classroom = lazy(() =>
+  import('./components/Classroom').then((module) => ({ default: module.Classroom }))
+);
+const ThemesPage = lazy(() =>
+  import('./components/ThemesPage').then((module) => ({ default: module.ThemesPage }))
+);
+const PuzzlesPage = lazy(() =>
+  import('./components/PuzzlesPage').then((module) => ({ default: module.PuzzlesPage }))
+);
+const NewGameDialog = lazy(() =>
+  import('./components/NewGameDialog').then((module) => ({ default: module.NewGameDialog }))
+);
+const NewCourseDialog = lazy(() =>
+  import('./components/NewCourseDialog').then((module) => ({ default: module.NewCourseDialog }))
+);
+const AccountDialog = lazy(() =>
+  import('./components/AccountDialog').then((module) => ({ default: module.AccountDialog }))
+);
 
 const COLLAPSE_KEY = 'chess-mcp:sidebar-collapsed';
 
@@ -166,35 +189,41 @@ export function App() {
                 : 'flex-1'
           }
         >
-          {gameId ? (
-            <GameView key={gameId.toLowerCase()} gameId={gameId.toLowerCase()} account={account} />
-          ) : courseId ? (
-            <CourseView
-              key={courseId.toLowerCase()}
-              courseId={courseId.toLowerCase()}
-              account={account}
-            />
-          ) : classroom ? (
-            <Classroom
-              onNewCourse={() => {
-                setNewCourseOpen(true);
-              }}
-            />
-          ) : themesPage ? (
-            <ThemesPage />
-          ) : puzzlesPage ? (
-            <PuzzlesPage account={account} />
-          ) : (
-            <Games
-              account={account}
-              onNewGame={() => {
-                setNewGameOpen(true);
-              }}
-              onOpenAccount={() => {
-                setAccountOpen(true);
-              }}
-            />
-          )}
+          <Suspense fallback={<ViewSkeleton />}>
+            {gameId ? (
+              <GameView
+                key={gameId.toLowerCase()}
+                gameId={gameId.toLowerCase()}
+                account={account}
+              />
+            ) : courseId ? (
+              <CourseView
+                key={courseId.toLowerCase()}
+                courseId={courseId.toLowerCase()}
+                account={account}
+              />
+            ) : classroom ? (
+              <Classroom
+                onNewCourse={() => {
+                  setNewCourseOpen(true);
+                }}
+              />
+            ) : themesPage ? (
+              <ThemesPage />
+            ) : puzzlesPage ? (
+              <PuzzlesPage account={account} />
+            ) : (
+              <Games
+                account={account}
+                onNewGame={() => {
+                  setNewGameOpen(true);
+                }}
+                onOpenAccount={() => {
+                  setAccountOpen(true);
+                }}
+              />
+            )}
+          </Suspense>
         </main>
 
         {!gameId && !courseId && !puzzlesPage && (
@@ -210,42 +239,44 @@ export function App() {
         )}
       </div>
 
-      {newGameOpen && (
-        <NewGameDialog
-          open
-          account={account}
-          onClose={() => {
-            setNewGameOpen(false);
-          }}
-        />
-      )}
-      {newCourseOpen && (
-        <NewCourseDialog
-          open
-          onClose={() => {
-            setNewCourseOpen(false);
-          }}
-        />
-      )}
-      {accountOpen && (
-        <AccountDialog
-          open
-          account={account}
-          onChange={(next) => {
-            setAccount(next);
-            // A fresh sign-in should pick up that account's saved appearance
-            // and its course progress.
-            if (next) {
-              void syncPieceThemeWithAccount();
-              void syncBoardWithAccount();
-            }
-            refreshCourses();
-          }}
-          onClose={() => {
-            setAccountOpen(false);
-          }}
-        />
-      )}
+      <Suspense fallback={null}>
+        {newGameOpen && (
+          <NewGameDialog
+            open
+            account={account}
+            onClose={() => {
+              setNewGameOpen(false);
+            }}
+          />
+        )}
+        {newCourseOpen && (
+          <NewCourseDialog
+            open
+            onClose={() => {
+              setNewCourseOpen(false);
+            }}
+          />
+        )}
+        {accountOpen && (
+          <AccountDialog
+            open
+            account={account}
+            onChange={(next) => {
+              setAccount(next);
+              // A fresh sign-in should pick up that account's saved appearance
+              // and its course progress.
+              if (next) {
+                void syncPieceThemeWithAccount();
+                void syncBoardWithAccount();
+              }
+              refreshCourses();
+            }}
+            onClose={() => {
+              setAccountOpen(false);
+            }}
+          />
+        )}
+      </Suspense>
     </div>
   );
 }

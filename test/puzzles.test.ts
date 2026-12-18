@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { zstdCompressSync } from 'node:zlib';
 import os from 'node:os';
@@ -179,6 +179,14 @@ async function zstdLines(file: string): Promise<string[]> {
   return collected;
 }
 
+async function zstdBytes(file: string): Promise<Buffer> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of createZstdCsvStream(file) as AsyncIterable<Buffer>) {
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+}
+
 describe('zstd stream', { tags: ['integration'] }, () => {
   it('strips leading skippable frames at both ends of the magic range', async () => {
     const dir = mkdtempSync(path.join(os.tmpdir(), 'chess-mcp-zstd-'));
@@ -191,6 +199,9 @@ describe('zstd stream', { tags: ['integration'] }, () => {
         ['highest magic', skippableFrame(0x184d2a5f, 0)],
         // A payload larger than one read chunk, so the skip spans several chunks.
         ['payload across chunks', skippableFrame(0x184d2a55, 200_000)],
+        // A frame that ends exactly on a read-chunk boundary, leaving nothing
+        // buffered, so the reader has to wait for the next chunk's header.
+        ['frame filling a chunk', skippableFrame(0x184d2a50, 65_528)],
         // Several frames in a row are all stripped before the real one.
         [
           'two frames',
@@ -209,6 +220,52 @@ describe('zstd stream', { tags: ['integration'] }, () => {
       for (const output of outputs) {
         expect(output).toEqual(['PuzzleId,FEN,Moves', '00sHx,fen,abc']);
       }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('passes a large payload through after the prefix is stripped', async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'chess-mcp-zstd-'));
+    try {
+      // 200 KB of incompressible bytes spans several read chunks, so every
+      // chunk after the prefix has to be handed on untouched.
+      const payload = randomBytes(200_000);
+      const file = path.join(dir, 'large.zst');
+      writeFileSync(
+        file,
+        Buffer.concat([skippableFrame(0x184d2a50, 0), zstdCompressSync(payload)])
+      );
+
+      const decompressed = await zstdBytes(file);
+      expect(decompressed.equals(payload)).toBe(true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('hands a prefix that is not a skippable frame to the decompressor', async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'chess-mcp-zstd-'));
+    try {
+      const file = path.join(dir, 'plain.zst');
+      // Eight zero bytes sit below the skippable magic range, so they reach
+      // zlib, which rejects them instead of silently dropping the frame.
+      writeFileSync(file, Buffer.concat([Buffer.alloc(8), zstdCompressSync(Buffer.from('x'))]));
+
+      await expect(zstdBytes(file)).rejects.toThrow(/unknown|invalid|frame/iu);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('decodes a file that holds only a skippable header to nothing', async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'chess-mcp-zstd-'));
+    try {
+      const file = path.join(dir, 'header-only.zst');
+      writeFileSync(file, skippableFrame(0x184d2a50, 0));
+
+      // One complete header, no payload and no zstd frame: nothing to decode.
+      expect((await zstdBytes(file)).length).toBe(0);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

@@ -8,7 +8,8 @@
     "src/shared/material.ts",
     "src/shared/eval.ts",
     "src/shared/timeControl.ts",
-    "src/shared/exchange.ts"
+    "src/shared/exchange.ts",
+    "src/puzzles/zstd.ts"
   ],
   "reporters": ["clear-text", "progress", "html"],
   "htmlReporter": {

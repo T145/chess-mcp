@@ -100,6 +100,22 @@ describe('openings installer', { tags: ['integration'] }, () => {
     expect(fetchImpl).toHaveBeenCalledTimes(FIXTURES.length);
   });
 
+  it('retries a failing file twice before giving up', async () => {
+    const fetchImpl = vi.fn<FetchLike>(() =>
+      Promise.resolve(new Response('unavailable', { status: 503 }))
+    );
+    const installer = new OpeningsInstaller({
+      dataDir: tempDir(),
+      release: fixtureRelease(),
+      fetchImpl
+    });
+
+    await expect(installer.install()).rejects.toThrow(/Could not download a\.tsv/u);
+    // One attempt plus two retries, then the download is reported as failed.
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+    expect(installer.isInstalled()).toBe(false);
+  });
+
   it('rejects a file whose digest does not match and leaves nothing behind', async () => {
     const installer = new OpeningsInstaller({
       dataDir: tempDir(),

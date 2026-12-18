@@ -13,6 +13,41 @@ function tempDir(): string {
   return mkdtempSync(path.join(tmpdir(), 'chess-mcp-profiles-'));
 }
 
+describe('ProfileStorage sessions', { tags: ['integration'] }, () => {
+  it('treats a session that expires exactly now as expired', () => {
+    const dir = tempDir();
+    const profiles = new ProfileStore({ dataDir: dir });
+    try {
+      const storage = profiles.storage;
+      expect(storage).not.toBeNull();
+      const alice = profiles.signup({ username: 'alice', password: 'correct horse' });
+      const now = Date.now();
+
+      storage?.insertSession({
+        tokenHash: 'a'.repeat(64),
+        profileId: alice.profile.id,
+        createdAt: now - 1_000,
+        expiresAt: now
+      });
+      storage?.insertSession({
+        tokenHash: 'b'.repeat(64),
+        profileId: alice.profile.id,
+        createdAt: now - 1_000,
+        expiresAt: now + 1
+      });
+
+      // Expiry is inclusive: a session whose expiresAt is exactly now has expired.
+      storage?.deleteExpiredSessions(now);
+      const tokens = storage?.loadSessions().map((session) => session.tokenHash) ?? [];
+      expect(tokens).toContain('b'.repeat(64));
+      expect(tokens).not.toContain('a'.repeat(64));
+    } finally {
+      profiles.dispose();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 describe('ProfileStore accounts', { tags: ['integration'] }, () => {
   it('signs up, hashes the password, and starts a session', () => {
     const dir = tempDir();

@@ -1,7 +1,13 @@
+import { createHash } from 'node:crypto';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
 import { Chess } from 'chess.js';
 
+import { botCacheDir, findOnPath, variantInstalled } from '../src/bots/cache.js';
 import { BotDriver } from '../src/bots/driver.js';
 import { boardHistory } from '../src/bots/history.js';
 import { samplePolicy } from '../src/bots/policy.js';
@@ -25,7 +31,8 @@ import {
   selectBotVariant,
   usableVariantsFor,
   variantsFor,
-  type BotPreset
+  type BotPreset,
+  type BotVariant
 } from '../src/shared/bots.js';
 import { normalizeFen } from '../src/shared/openings.js';
 import { parseSnapshot } from '../src/gameSnapshot.js';
@@ -351,6 +358,61 @@ describe('bot catalog', { tags: ['unit'] }, () => {
   it('has a unique id for every preset', () => {
     const ids = BOT_PRESETS.map((entry) => entry.id);
     expect(new Set(ids).size).toBe(ids.length);
+  });
+});
+
+function digestOf(bytes: Readonly<Buffer>): string {
+  return createHash('sha256').update(bytes).digest('hex');
+}
+
+function cachedVariant(bytes: number, sha256: string): BotVariant {
+  return {
+    platforms: ['linux'],
+    executable: 'model.onnx',
+    search: { kind: 'nodes', nodes: 1 },
+    assets: [{ file: 'model.onnx', url: 'https://example.test/model.onnx', bytes, sha256 }]
+  };
+}
+
+describe('bot cache', { tags: ['integration'] }, () => {
+  it('trusts a cached asset only when its size and digest match the manifest', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'chess-mcp-bot-cache-'));
+    try {
+      const root = botCacheDir(dir);
+      mkdirSync(root, { recursive: true });
+      const payload = Buffer.from('bot model weights');
+      writeFileSync(path.join(root, 'model.onnx'), payload);
+      writeFileSync(
+        path.join(root, 'install.json'),
+        JSON.stringify({ assets: { 'model.onnx': digestOf(payload) }, extracted: {} })
+      );
+
+      expect(variantInstalled(cachedVariant(payload.length, digestOf(payload)), dir)).toBe(true);
+      // A byte count the manifest never recorded leaves the variant uninstalled.
+      expect(variantInstalled(cachedVariant(payload.length + 1, digestOf(payload)), dir)).toBe(
+        false
+      );
+      // So does a digest the manifest never recorded.
+      expect(variantInstalled(cachedVariant(payload.length, 'f'.repeat(64)), dir)).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('resolves a command through PATH and reports a missing one', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'chess-mcp-bot-path-'));
+    const inherited = process.env.PATH;
+    try {
+      writeFileSync(path.join(dir, 'probe.bin'), '');
+      process.env.PATH = `${dir}${path.delimiter}${inherited ?? ''}`;
+
+      expect(findOnPath('probe.bin')).toBe(path.join(dir, 'probe.bin'));
+      expect(findOnPath('missing-probe.bin')).toBeNull();
+    } finally {
+      if (inherited === undefined) delete process.env.PATH;
+      else process.env.PATH = inherited;
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

@@ -1,6 +1,7 @@
 import { Chess, SQUARES, type Square } from 'chess.js';
 
 import type { CourseMoveInput, CourseProgress } from '../../../src/shared/course';
+import { findOutlineLesson, type CourseOutline } from '../../../src/shared/courseAccess';
 import { isRecord } from '../../../src/shared/guards';
 import type { MoveRecord } from '../../../src/shared/protocol';
 
@@ -102,12 +103,42 @@ export function stepKey(lessonId: string, ply: number): string {
 }
 
 export function emptyProgress(courseId: string, learnerId: string): CourseProgress {
-  return { courseId, learnerId, completed: [], quiz: {}, updatedAt: 0 };
+  return { courseId, learnerId, completed: [], read: [], quiz: {}, updatedAt: 0 };
 }
 
 interface ResumePoint {
   lessonId: string;
   ply: number;
+}
+
+export interface ResumeTarget {
+  readonly lessonId: string;
+  readonly ply: number;
+  /** Whether the course page opens on the table of contents. */
+  readonly showOverview: boolean;
+}
+
+/**
+ * Where the course page opens. A resumed lesson is kept unless the course has
+ * gained prerequisites that now lock it; then the learner lands on the
+ * overview, at the first lesson they can actually continue.
+ */
+export function resumeTarget(
+  outline: Readonly<CourseOutline>,
+  resume: Readonly<ResumePoint> | null
+): ResumeTarget {
+  const current = outline.currentLessonId ?? outline.lessons[0]?.lesson.id ?? '';
+  if (!resume) {
+    return { lessonId: current, ply: 0, showOverview: outline.lessons.length > 0 };
+  }
+  const entry = findOutlineLesson(outline, resume.lessonId);
+  if (!entry) return { lessonId: current, ply: 0, showOverview: false };
+  if (entry.status === 'locked') return { lessonId: current, ply: 0, showOverview: true };
+  return {
+    lessonId: entry.lesson.id,
+    ply: entry.lesson.kind === 'interactive' ? Math.min(resume.ply, entry.lesson.moves.length) : 0,
+    showOverview: false
+  };
 }
 
 /** Remember the learner's place so reopening a course resumes the same lesson. */

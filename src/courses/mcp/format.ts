@@ -1,4 +1,4 @@
-import type { Course, PublicCourse } from '../../shared/course.js';
+import type { Chapter, Lesson, PublicCourse, QuizItem } from '../../shared/course.js';
 import { formatSanLine, openingSide, type OpeningLine } from '../../shared/openings.js';
 
 /** One-line description of a catalog opening, including the colour to learn it as. */
@@ -7,16 +7,27 @@ export function describeOpening(line: Readonly<OpeningLine>): string {
   return `${line.name} (${line.eco}) — ${formatSanLine(line.moves)} · learn as ${side}`;
 }
 
-function lessonLine(lesson: Readonly<Course['lessons'][number]>): string {
+function lessonLine(lesson: Readonly<Lesson>): string {
+  const chapter = lesson.chapter ? ` [chapter ${lesson.chapter}]` : '';
+  if (lesson.kind === 'informational') {
+    return `${lesson.id}: ${lesson.title} — informational, ${lesson.citations.length} citations${chapter}`;
+  }
   const variations = lesson.variations?.length ?? 0;
   return (
     `${lesson.id}: ${lesson.title} — ${lesson.moves.length} plies, ` +
     `${lesson.steps.length} steps, ${variations} variations` +
-    (lesson.side ? `, learned as ${lesson.side}` : '')
+    (lesson.side ? `, learned as ${lesson.side}` : '') +
+    chapter
   );
 }
 
-function quizLine(quiz: Course['quizzes'][number]): string {
+function chapterLine(chapter: Readonly<Chapter>): string {
+  const test =
+    chapter.testQuizzes.length === 0 ? 'no test' : `test: ${chapter.testQuizzes.join(', ')}`;
+  return `${chapter.id}: ${chapter.title} — ${test}`;
+}
+
+function quizLine(quiz: Readonly<QuizItem>): string {
   const answer = quiz.kind === 'move' ? quiz.accepted.join('/') : `option ${quiz.answerId}`;
   return `${quiz.id} (${quiz.kind}): ${quiz.prompt} → ${answer}`;
 }
@@ -35,6 +46,10 @@ export function formatCourseSummary(course: PublicCourse): string {
   if (course.description) lines.push('', course.description);
 
   lines.push(
+    '',
+    course.chapters.length === 0
+      ? 'Chapters: none yet.'
+      : `Chapters (${course.chapters.length}):\n${course.chapters.map(chapterLine).join('\n')}`,
     '',
     course.lessons.length === 0
       ? 'Lessons: none yet.'

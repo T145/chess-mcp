@@ -102,9 +102,30 @@ function theorySeedRules(): readonly string[] {
 /** Rules that apply however the course was seeded. */
 function sharedRules(): readonly string[] {
   return [
-    '- Set lesson.history for the History tab and course history with',
-    '  set_course_history. Keep the learner on their colour; set lesson.side or a',
-    "  variation's side when a line is best studied from the other side.",
+    'Structure:',
+    '- The course overview groups lessons under chapters (add_chapter). Each lesson',
+    '  names its chapter with `chapter`; inside a chapter, lessons read in the order',
+    '  they were added.',
+    '- An opening course starts with a "history" chapter: fill it first with',
+    '  informational lessons about how the opening got its name, its origins and how',
+    '  it evolved. Include famous games that featured the opening, replaying each as',
+    '  an interactive lesson.',
+    '- `kind: "informational"` lessons are reading material: a `body` plus at least',
+    '  one `citations` entry (title and http(s) url). Cite every factual claim.',
+    '- Write moves in algebraic notation inside the body ("1. e4 d5 2. exd5 Nf6",',
+    '  "3... Bg4"): the course draws each move with a piece icon and shows the',
+    '  position on the board when a learner clicks it. Keep consecutive moves in',
+    '  move order, and start a new paragraph to return to the main line after a',
+    '  sideline. A bare square in prose ("the c5 bishop") stays plain text.',
+    '- `kind: "interactive"` lessons are practised on the board. Keep the learner on',
+    "  their colour; set lesson.side or a variation's side when a line is best",
+    '  studied from the other side.',
+    '- Each lesson can end with a quiz: add_quiz with `lessonId`. A quiz without a',
+    '  `lessonId` belongs to a chapter test; attach it with update_chapter and',
+    '  `testQuizzes`.',
+    '- Learners unlock material in order: a lesson once the one before it is',
+    '  complete, a chapter test once the chapter lessons are complete, and the next',
+    '  chapter once its test is passed.',
     'Quizzes:',
     '- Put a step at every ply where a real choice was made, with a hint and an',
     '  explanation that names the idea, not just the move.',
@@ -116,7 +137,7 @@ function sharedRules(): readonly string[] {
     '- Quiz `explanation` is shown after a correct answer.',
     'Finish with validate_course, fix what you agree with, and call publish_course.',
     'update_quiz replaces a question with the same id if a learner finds a problem.',
-    'Lesson questions unlock after the learner completes its steps.',
+    'Lesson questions unlock after the learner completes it.',
     'Use only the course endpoint; it cannot move pieces in a live game.'
   ];
 }

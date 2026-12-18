@@ -13,25 +13,28 @@ function CourseCard({
 }>) {
   const ready = course.status === 'ready';
   const entry = progress[course.id];
-  const totalSteps = course.lessons.reduce((sum, lesson) => sum + lesson.steps.length, 0);
-  const doneSteps = entry
-    ? course.lessons.reduce(
-        (sum, lesson) =>
-          sum +
-          lesson.steps.filter((step) => entry.completed.includes(`${lesson.id}:${step.ply}`))
-            .length,
-        0
-      )
-    : 0;
-  const started = Boolean(
-    entry && (entry.completed.length > 0 || Object.keys(entry.quiz).length > 0)
-  );
-  const doneQuestions = entry
+  const completed = new Set(entry?.completed ?? []);
+  const read = new Set(entry?.read ?? []);
+  let total = course.quizzes.length;
+  let done = entry
     ? course.quizzes.filter((quiz) => (entry.quiz[quiz.id]?.correct ?? 0) > 0).length
     : 0;
-  const totalItems = totalSteps + course.quizzes.length;
-  const doneItems = doneSteps + doneQuestions;
-  const percent = totalItems === 0 ? 0 : Math.min(100, Math.round((doneItems / totalItems) * 100));
+  for (const lesson of course.lessons) {
+    if (lesson.kind === 'informational') {
+      total += 1;
+      if (read.has(lesson.id)) done += 1;
+      continue;
+    }
+    total += lesson.steps.length;
+    for (const step of lesson.steps) {
+      if (completed.has(`${lesson.id}:${step.ply}`)) done += 1;
+    }
+  }
+  const started = Boolean(
+    entry &&
+    (entry.completed.length > 0 || entry.read.length > 0 || Object.keys(entry.quiz).length > 0)
+  );
+  const percent = total === 0 ? 0 : Math.min(100, Math.round((done / total) * 100));
   const label = ready ? (started ? 'Continue' : 'Start course') : 'Open draft';
   return (
     <article className="panel fade-up flex flex-col gap-3 p-4">

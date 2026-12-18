@@ -79,14 +79,33 @@ function tokenFrom(text: string): string {
 function lessonInput(id = 'intro') {
   return {
     id,
+    kind: 'interactive' as const,
     title: 'The Ruy Lopez',
-    history: 'Named after the Spanish priest Ruy Lopez de Segura.',
+    chapter: 'history',
     startFen: START,
     side: 'white',
     moves: ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5'],
     steps: [
       { ply: 1, prompt: 'Claim the centre.' },
       { ply: 3, prompt: 'Attack e5.', expected: ['Nf3'], explanation: 'Nf3 attacks e5.' }
+    ]
+  };
+}
+
+function infoLessonInput(id = 'origins') {
+  return {
+    id,
+    kind: 'informational' as const,
+    title: 'Where the name comes from',
+    chapter: 'history',
+    body: 'Named after the Spanish priest Ruy Lopez de Segura.',
+    citations: [
+      {
+        title: 'Libro de la invencion liberal y arte del juego del axedrez',
+        url: 'https://example.com/libro-1561',
+        author: 'Ruy Lopez de Segura',
+        year: '1561'
+      }
     ]
   };
 }
@@ -158,15 +177,16 @@ describe('course MCP endpoint', { tags: ['integration'] }, () => {
       expect(gameTools).toContain('create_game');
       expect(gameTools).not.toContain('create_course');
       expect(gameTools).not.toContain('list_openings');
-      expect(gameTools).not.toContain('set_course_history');
+      expect(gameTools).not.toContain('add_chapter');
 
       expect(courseTools).toContain('create_course');
+      expect(courseTools).toContain('add_chapter');
+      expect(courseTools).toContain('update_chapter');
       expect(courseTools).toContain('add_lesson');
       expect(courseTools).toContain('update_lesson');
       expect(courseTools).toContain('add_quiz');
       expect(courseTools).toContain('update_quiz');
       expect(courseTools).toContain('analyze_position');
-      expect(courseTools).toContain('set_course_history');
       expect(courseTools).not.toContain('make_move');
       expect(courseTools).not.toContain('wait_for_move');
       expect(courseTools).not.toContain('join_game');
@@ -244,7 +264,7 @@ describe('course MCP endpoint', { tags: ['integration'] }, () => {
         arguments: {
           course_id: courseId,
           author_token: token,
-          lesson: { ...lessonInput('coordinate'), moves: ['e2e4', 'e7e5'] }
+          lesson: { ...lessonInput('coordinate'), chapter: undefined, moves: ['e2e4', 'e7e5'] }
         }
       });
       expect(coordinateLesson.isError).toBe(true);
@@ -275,13 +295,22 @@ describe('course MCP endpoint', { tags: ['integration'] }, () => {
         arguments: {
           course_id: courseId,
           author_token: token,
-          lesson: { ...lessonInput('normalised'), moves: ['e4!', 'e5?!', 'Nf3'] }
+          lesson: {
+            ...lessonInput('normalised'),
+            chapter: undefined,
+            moves: ['e4!', 'e5?!', 'Nf3']
+          }
         }
       });
       expect(annotated.isError).toBeFalsy();
-      expect(
-        harness.courses.get(courseId).lessons.find((lesson) => lesson.id === 'normalised')?.moves
-      ).toEqual(['e4', 'e5', 'Nf3']);
+      const normalised = harness.courses
+        .get(courseId)
+        .lessons.find((lesson) => lesson.id === 'normalised');
+      expect(normalised?.kind === 'interactive' ? normalised.moves : []).toEqual([
+        'e4',
+        'e5',
+        'Nf3'
+      ]);
     } finally {
       await harness.close();
     }
@@ -307,28 +336,55 @@ describe('course MCP endpoint', { tags: ['integration'] }, () => {
         arguments: {
           opening: 'Ruy Lopez',
           side: 'white',
-          name: 'Coach',
-          history: 'The opening was analysed by Ruy Lopez in 1561.'
+          name: 'Coach'
         }
       });
       const createdText = textOf(created);
       const courseId = courseIdFrom(createdText);
       const token = tokenFrom(createdText);
       expect(createdText).toContain('no game or board tools');
+      expect(createdText).toContain('Starts with chapter: history');
+      // An opening course begins with the seeded history chapter.
+      expect(harness.courses.get(courseId).chapters).toEqual([
+        { id: 'history', title: 'History', testQuizzes: [] }
+      ]);
 
-      const history = await harness.course.callTool({
-        name: 'set_course_history',
+      const historyLesson = await harness.course.callTool({
+        name: 'add_lesson',
+        arguments: { course_id: courseId, author_token: token, lesson: infoLessonInput() }
+      });
+      expect(historyLesson.isError).toBeFalsy();
+      expect(textOf(historyLesson)).toContain('1 citations');
+
+      // An informational lesson without a source is refused.
+      const uncited = await harness.course.callTool({
+        name: 'add_lesson',
         arguments: {
           course_id: courseId,
           author_token: token,
-          history: 'Course history from the authoring agent.'
+          lesson: { ...infoLessonInput('uncited'), citations: [] }
         }
       });
-      expect(textOf(history)).toContain('Course history updated.');
+      expect(uncited.isError).toBe(true);
+
+      const chapter = await harness.course.callTool({
+        name: 'add_chapter',
+        arguments: {
+          course_id: courseId,
+          author_token: token,
+          chapter: { id: 'theory', title: 'Main lines' }
+        }
+      });
+      expect(textOf(chapter)).toContain('Added chapter theory');
+      expect(harness.courses.get(courseId).chapters).toHaveLength(2);
 
       const lesson = await harness.course.callTool({
         name: 'add_lesson',
-        arguments: { course_id: courseId, author_token: token, lesson: lessonInput() }
+        arguments: {
+          course_id: courseId,
+          author_token: token,
+          lesson: { ...lessonInput(), chapter: 'theory' }
+        }
       });
       expect(lesson.isError).toBeFalsy();
       expect(textOf(lesson)).toContain('Added lesson intro');
@@ -340,6 +396,7 @@ describe('course MCP endpoint', { tags: ['integration'] }, () => {
           author_token: token,
           lesson: {
             ...lessonInput(),
+            chapter: 'theory',
             intro: 'Corrected in place.',
             steps: [
               { ply: 1, prompt: 'Claim the centre.', explanation: 'e4 opens lines.' },
@@ -350,9 +407,11 @@ describe('course MCP endpoint', { tags: ['integration'] }, () => {
       });
       expect(revisedLesson.isError).toBeFalsy();
       expect(textOf(revisedLesson)).toContain('Updated lesson intro');
-      // Replaced in place, not appended: same single lesson, new steps.
-      expect(harness.courses.get(courseId).lessons).toHaveLength(1);
-      expect(harness.courses.get(courseId).lessons[0]?.steps.map((step) => step.ply)).toEqual([
+      // Replaced in place, not appended: the same two lessons, intro with new steps.
+      const lessons = harness.courses.get(courseId).lessons;
+      expect(lessons.map((entry) => entry.id)).toEqual(['origins', 'intro']);
+      const intro = lessons.find((entry) => entry.id === 'intro');
+      expect(intro?.kind === 'interactive' ? intro.steps.map((step) => step.ply) : []).toEqual([
         1, 5
       ]);
 
@@ -425,6 +484,50 @@ describe('course MCP endpoint', { tags: ['integration'] }, () => {
       expect(textOf(revisedQuiz)).toContain('Updated move quiz knight-or-bishop.');
       expect(harness.courses.get(courseId).quizzes).toHaveLength(2);
 
+      // Chapter tests are quizzes without a lessonId, attached by update_chapter.
+      const testQuizzes = await Promise.all(
+        ['history-test-q', 'theory-test-q'].map((id) =>
+          harness.course.callTool({
+            name: 'add_quiz',
+            arguments: {
+              course_id: courseId,
+              author_token: token,
+              quiz: {
+                kind: 'choice',
+                id,
+                prompt: `Question ${id}`,
+                options: [
+                  { id: 'a', text: 'First' },
+                  { id: 'b', text: 'Second' }
+                ],
+                answerId: 'a',
+                explanation: 'The first option is right.'
+              }
+            }
+          })
+        )
+      );
+      expect(testQuizzes.every((result) => result.isError !== true)).toBe(true);
+
+      const historyTest = await harness.course.callTool({
+        name: 'update_chapter',
+        arguments: {
+          course_id: courseId,
+          author_token: token,
+          chapter: { id: 'history', title: 'History', testQuizzes: ['history-test-q'] }
+        }
+      });
+      expect(textOf(historyTest)).toContain('Updated chapter history');
+      const theoryTest = await harness.course.callTool({
+        name: 'update_chapter',
+        arguments: {
+          course_id: courseId,
+          author_token: token,
+          chapter: { id: 'theory', title: 'Main lines', testQuizzes: ['theory-test-q'] }
+        }
+      });
+      expect(textOf(theoryTest)).toContain('Updated chapter theory');
+
       const validation = await harness.course.callTool({
         name: 'validate_course',
         arguments: { course_id: courseId }
@@ -444,10 +547,11 @@ describe('course MCP endpoint', { tags: ['integration'] }, () => {
       });
       expect(textOf(fetched)).toContain('The Ruy Lopez');
       expect(textOf(fetched)).toContain('Corrected in place.');
+      expect(textOf(fetched)).toContain('Where the name comes from');
       expect(textOf(fetched)).toContain('Named after the Spanish priest');
-      expect(textOf(fetched)).toContain('Course history from the authoring agent.');
       expect(textOf(fetched)).toContain('c4 does not pin the knight.');
       expect(textOf(fetched)).toContain('Look for a move that pins the knight.');
+      expect(textOf(fetched)).toContain('Chapters (2):');
       expect(textOf(fetched)).toContain('JSON:');
     } finally {
       await harness.close();

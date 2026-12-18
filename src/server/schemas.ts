@@ -6,6 +6,7 @@ import type {
   CreateCourseRequest,
   PublishCourseRequest,
   QuizAnswerRequest,
+  ReadLessonRequest,
   StepAttemptRequest
 } from '../shared/course.js';
 import { CHESS_PLATFORMS } from '../shared/platforms.js';
@@ -143,7 +144,6 @@ export const createCourseSchema = z.object({
   side: z.enum(['white', 'black']).optional(),
   title: z.string().min(1).max(120).optional(),
   description: z.string().max(4_000).optional(),
-  history: z.string().max(4_000).optional(),
   opening: courseOpeningSchema.nullish()
 }) satisfies z.ZodType<CreateCourseRequest>;
 
@@ -156,6 +156,10 @@ export const stepAttemptSchema = z.object({
   ply: z.number().int().min(1),
   move: courseMoveSchema
 }) satisfies z.ZodType<StepAttemptRequest>;
+
+export const lessonReadSchema = z.object({
+  learnerId: z.string().min(1).max(64)
+}) satisfies z.ZodType<ReadLessonRequest>;
 
 export const quizAnswerSchema = z.object({
   learnerId: z.string().min(1).max(64),

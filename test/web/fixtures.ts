@@ -121,6 +121,7 @@ export function course(overrides: Readonly<Partial<Course>> = {}): Course {
     opening: null,
     author: { kind: 'llm', name: 'Agent' },
     status: 'ready',
+    chapters: [],
     lessons: [],
     quizzes: [],
     createdAt: 0,

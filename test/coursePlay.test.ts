@@ -188,4 +188,12 @@ describe('ProgressStore', { tags: ['integration'] }, () => {
     expect(() => progress.get('course1', 'not a learner!')).toThrow(/learnerId/u);
     expect(progress.get('course1', 'learner-1').completed).toEqual([]);
   });
+
+  it('marks informational lessons as read idempotently', () => {
+    const progress = new ProgressStore();
+    progress.recordRead('course1', 'learner-1', 'origins');
+    progress.recordRead('course1', 'learner-1', 'origins');
+    expect(progress.get('course1', 'learner-1').read).toEqual(['origins']);
+    expect(() => progress.recordRead('course1', 'learner-1', 'not a lesson!')).toThrow(/lessonId/u);
+  });
 });

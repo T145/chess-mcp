@@ -8,6 +8,7 @@ import type {
   CourseListResponse,
   QuizAnswerRequest,
   QuizAnswerResult,
+  ReadLessonRequest,
   StepAttemptRequest,
   StepAttemptResult
 } from '../../../src/shared/course';
@@ -368,6 +369,18 @@ export const api = {
   ): Promise<StepAttemptResult> {
     return request(
       `/api/courses/${encodeURIComponent(id)}/lessons/${encodeURIComponent(lessonId)}/attempt`,
+      { method: 'POST', body: JSON.stringify(body) }
+    );
+  },
+
+  /** Mark an informational lesson as read, which completes it. */
+  readLesson(
+    id: string,
+    lessonId: string,
+    body: Readonly<ReadLessonRequest>
+  ): Promise<CourseProgressResponse> {
+    return request(
+      `/api/courses/${encodeURIComponent(id)}/lessons/${encodeURIComponent(lessonId)}/read`,
       { method: 'POST', body: JSON.stringify(body) }
     );
   },

@@ -2,6 +2,7 @@ import type { McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod/v4';
 
 import { textResult } from '../../../mcp/result.js';
+import type { Lesson } from '../../../shared/course.js';
 import { openingSide } from '../../../shared/openings.js';
 import { firstNonEmpty } from '../../../shared/text.js';
 import { resolveOpening } from '../../catalog.js';
@@ -9,9 +10,14 @@ import { courseWarnings } from '../../validate.js';
 import { requireCatalog } from '../catalog.js';
 import type { CourseMcpContext } from '../context.js';
 import { formatCourseSummary } from '../format.js';
-import { AUTHOR_TOKEN, COURSE_ID, lessonSchema, quizSchema } from '../schemas.js';
+import { AUTHOR_TOKEN, COURSE_ID, chapterSchema, lessonSchema, quizSchema } from '../schemas.js';
 
-/** Course authoring tools: create/list/get/lesson/quiz/publish/history/validate. */
+function lessonSummary(lesson: Readonly<Lesson>): string {
+  if (lesson.kind === 'informational') return `${lesson.citations.length} citations`;
+  return `${lesson.moves.length} plies, ${lesson.steps.length} steps`;
+}
+
+/** Course authoring tools: chapter, lesson, quiz, and publication management. */
 export function registerCourseTools(server: McpServer, ctx: Readonly<CourseMcpContext>): void {
   const { courses, openings } = ctx;
 
@@ -22,7 +28,8 @@ export function registerCourseTools(server: McpServer, ctx: Readonly<CourseMcpCo
       description:
         'Course authoring only. Create a draft course for a learner, optionally seeded from an ' +
         'opening in the downloaded catalog. Returns a course id and an author token. ' +
-        'Then add_lesson, add_quiz, and publish_course.',
+        'A course seeded from an opening starts with an empty "history" chapter. ' +
+        'Then add_chapter, add_lesson, add_quiz, and publish_course.',
       inputSchema: z.object({
         opening: z
           .string()
@@ -37,16 +44,11 @@ export function registerCourseTools(server: McpServer, ctx: Readonly<CourseMcpCo
           ),
         title: z.string().min(1).max(120).optional(),
         description: z.string().max(4_000).optional(),
-        history: z
-          .string()
-          .max(4_000)
-          .optional()
-          .describe('Course-level historical context for the History tab.'),
         name: z.string().min(1).max(40).default('LLM').describe('Display name for the author.')
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false }
     },
-    ({ opening, side, title, description, history, name }) => {
+    ({ opening, side, title, description, name }) => {
       const line = opening ? resolveOpening(requireCatalog(openings), opening) : null;
       const resolvedSide = side ?? (line ? openingSide(line.name, line.moves) : 'white');
       const created = courses.create({
@@ -58,21 +60,24 @@ export function registerCourseTools(server: McpServer, ctx: Readonly<CourseMcpCo
         opening: line ? { eco: line.eco, name: line.name, moves: line.moves } : null,
         authorKind: 'llm',
         authorName: name,
-        ...(description ? { description } : {}),
-        ...(history ? { history } : {})
+        ...(description ? { description } : {})
       });
 
+      const seededChapter = created.course.chapters[0];
       return textResult(
         [
           `Created course ${created.course.id}.`,
           line ? `Opening: ${line.name} (${line.eco})` : 'Opening: none',
           `Learner plays ${created.course.side}.`,
+          ...(seededChapter
+            ? [`Starts with chapter: ${seededChapter.id} (${seededChapter.title}).`]
+            : []),
           '',
           `Author token: ${created.token}`,
-          'Keep this token: add_lesson, add_quiz, and publish_course require it.',
+          'Keep this token: add_chapter, add_lesson, add_quiz, and publish_course require it.',
           '',
-          'Next: add_lesson with a mainline, prompts, and optional variations; add_quiz; ' +
-            'then publish_course.',
+          'Next: fill the history chapter with informational lessons, add chapters with ' +
+            'add_chapter, add lessons and quizzes, then publish_course.',
           '',
           'Course authoring only — this server exposes no game or board tools.'
         ].join('\n')
@@ -123,13 +128,72 @@ export function registerCourseTools(server: McpServer, ctx: Readonly<CourseMcpCo
   );
 
   server.registerTool(
+    'add_chapter',
+    {
+      title: 'Add a chapter',
+      description:
+        'Course authoring only. Append a chapter divider to the course overview. Lessons name ' +
+        'their chapter with `chapter`; a chapter test lists quiz ids (quizzes without a ' +
+        '`lessonId`) and unlocks once the chapter lessons are complete. Requires the author token.',
+      inputSchema: z.object({
+        course_id: COURSE_ID,
+        author_token: AUTHOR_TOKEN,
+        chapter: chapterSchema
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false }
+    },
+    ({ course_id, author_token, chapter }) => {
+      const added = courses.addChapter(course_id, author_token, chapter);
+      return textResult(
+        [
+          `Added chapter ${added.chapter.id}: ${added.chapter.title}.`,
+          `Course now has ${added.course.chapters.length} chapters.`,
+          '',
+          formatCourseSummary(added.course)
+        ].join('\n')
+      );
+    }
+  );
+
+  server.registerTool(
+    'update_chapter',
+    {
+      title: 'Update a chapter',
+      description:
+        'Course authoring only. Replace a chapter that already exists (same id) without moving ' +
+        'it — typically to attach its test with `testQuizzes` once those quiz questions exist. ' +
+        'Requires the author token.',
+      inputSchema: z.object({
+        course_id: COURSE_ID,
+        author_token: AUTHOR_TOKEN,
+        chapter: chapterSchema
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true }
+    },
+    ({ course_id, author_token, chapter }) => {
+      const updated = courses.updateChapter(course_id, author_token, chapter);
+      return textResult(
+        [
+          `Updated chapter ${updated.chapter.id}: ${updated.chapter.title}.`,
+          `Course has ${updated.course.chapters.length} chapters — replaced in place.`,
+          '',
+          formatCourseSummary(updated.course)
+        ].join('\n')
+      );
+    }
+  );
+
+  server.registerTool(
     'add_lesson',
     {
       title: 'Add a lesson',
       description:
-        'Course authoring only. Append one lesson to a draft course. Every move is validated with ' +
-        'chess.js: `moves` is the mainline SAN line, `startFen` its start position, `steps` attach ' +
-        'prompts to plies, and `variations` are optional branches. Requires the author token.',
+        'Course authoring only. Append one lesson to a draft course, optionally inside a ' +
+        'chapter (`chapter`). An `interactive` lesson is practised on the board: `moves` is the ' +
+        'mainline SAN line, `startFen` its start position, `steps` attach prompts to plies, and ' +
+        '`variations` are optional branches. An `informational` lesson is reading material: ' +
+        '`body` plus at least one external `citations` entry. Every move is validated with ' +
+        'chess.js. Requires the author token.',
       inputSchema: z.object({
         course_id: COURSE_ID,
         author_token: AUTHOR_TOKEN,
@@ -141,8 +205,7 @@ export function registerCourseTools(server: McpServer, ctx: Readonly<CourseMcpCo
       const added = courses.addLesson(course_id, author_token, lesson);
       return textResult(
         [
-          `Added lesson ${added.lesson.id} (${added.lesson.moves.length} plies, ` +
-            `${added.lesson.steps.length} steps).`,
+          `Added lesson ${added.lesson.id} (${lessonSummary(added.lesson)}).`,
           `Course now has ${added.course.lessons.length} lessons.`,
           '',
           formatCourseSummary(added.course)
@@ -173,8 +236,7 @@ export function registerCourseTools(server: McpServer, ctx: Readonly<CourseMcpCo
       const updated = courses.updateLesson(course_id, author_token, lesson);
       return textResult(
         [
-          `Updated lesson ${updated.lesson.id} (${updated.lesson.moves.length} plies, ` +
-            `${updated.lesson.steps.length} steps).`,
+          `Updated lesson ${updated.lesson.id} (${lessonSummary(updated.lesson)}).`,
           `Course has ${updated.course.lessons.length} lessons — replaced in place.`,
           '',
           formatCourseSummary(updated.course)
@@ -189,9 +251,10 @@ export function registerCourseTools(server: McpServer, ctx: Readonly<CourseMcpCo
       title: 'Add a quiz question',
       description:
         'Course authoring only. Append a quiz item. `move` quizzes are graded against accepted ' +
-        'SAN moves in a FEN; `choice` quizzes have 2–8 options and one answerId. Set ' +
-        "`wrongFeedback` (and each wrong option's `feedback`) to explain incorrect answers. " +
-        'Requires the author token.',
+        'SAN moves in a FEN; `choice` quizzes have 2–8 options and one answerId. Give `lessonId` ' +
+        'to end a lesson with the quiz, or omit it to use the quiz in a chapter test via ' +
+        "update_chapter. Set `wrongFeedback` (and each wrong option's `feedback`) to explain " +
+        'incorrect answers. Requires the author token.',
       inputSchema: z.object({
         course_id: COURSE_ID,
         author_token: AUTHOR_TOKEN,
@@ -256,33 +319,14 @@ export function registerCourseTools(server: McpServer, ctx: Readonly<CourseMcpCo
   );
 
   server.registerTool(
-    'set_course_history',
-    {
-      title: 'Set course history',
-      description:
-        'Course authoring only. Replace the course-level historical context shown in the History ' +
-        'tab. Lesson-level history is provided when the lesson is added. Requires the author token.',
-      inputSchema: z.object({
-        course_id: COURSE_ID,
-        author_token: AUTHOR_TOKEN,
-        history: z.string().min(1).max(4_000)
-      }),
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true }
-    },
-    ({ course_id, author_token, history }) => {
-      const course = courses.setHistory(course_id, author_token, history);
-      return textResult(['Course history updated.', '', formatCourseSummary(course)].join('\n'));
-    }
-  );
-
-  server.registerTool(
     'validate_course',
     {
       title: 'Check a course for gaps',
       description:
-        'Course authoring only. Returns non-fatal warnings (missing lessons, quizzes without ' +
-        'explanations, lesson steps asking about the opponent’s move, custom start positions). ' +
-        'Illegal moves are already rejected by add_lesson/add_quiz.',
+        'Course authoring only. Returns non-fatal warnings (missing lessons, chapters without ' +
+        'lessons or tests, lessons outside a chapter, quizzes without explanations, lesson steps ' +
+        'asking about the opponent’s move, custom start positions). Illegal moves are already ' +
+        'rejected by add_lesson/add_quiz, and readings without citations by add_lesson.',
       inputSchema: z.object({ course_id: COURSE_ID }),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true }
     },

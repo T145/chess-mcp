@@ -47,12 +47,40 @@ export interface LessonVariation {
   readonly side?: CourseColor;
 }
 
-export interface Lesson {
+/**
+ * A published source that backs a claim in an informational lesson. The URL
+ * must be http(s); the web app renders it as an external link.
+ */
+export interface Citation {
+  readonly title: string;
+  readonly url: string;
+  readonly author?: string;
+  readonly year?: string;
+}
+
+/**
+ * A chapter groups lessons under a divider in the table of contents. Its test
+ * is an ordered list of quiz ids answered after every lesson in the chapter is
+ * complete; finishing the test unlocks the next chapter.
+ */
+export interface Chapter {
+  readonly id: string;
+  readonly title: string;
+  /** Quiz ids that form the chapter test. */
+  readonly testQuizzes: readonly string[];
+}
+
+interface LessonBase {
   readonly id: string;
   readonly title: string;
   readonly intro?: string;
-  /** Historical context for the History tab. */
-  readonly history?: string;
+  /** Chapter id shown as a divider in the table of contents. */
+  readonly chapter?: string;
+}
+
+/** A lesson practised on the board: prompts sitting on plies of a mainline. */
+export interface InteractiveLesson extends LessonBase {
+  readonly kind: 'interactive';
   readonly startFen: string;
   /** Mainline SAN moves from `startFen`; coach and learner alternate. */
   readonly moves: readonly string[];
@@ -61,6 +89,15 @@ export interface Lesson {
   /** Optional perspective override for this lesson; defaults to the course side. */
   readonly side?: CourseColor;
 }
+
+/** Reading material about the opening; every claim carries a citation. */
+export interface InformationalLesson extends LessonBase {
+  readonly kind: 'informational';
+  readonly body: string;
+  readonly citations: readonly Citation[];
+}
+
+export type Lesson = InteractiveLesson | InformationalLesson;
 
 interface QuizBase {
   readonly id: string;
@@ -109,13 +146,13 @@ export interface Course {
   readonly id: string;
   readonly title: string;
   readonly description?: string;
-  /** Historical context for the whole course, shown in the History tab. */
-  readonly history?: string;
   /** The colour the learner plays. */
   readonly side: CourseColor;
   readonly opening: CourseOpening | null;
   readonly author: CourseAuthor;
   readonly status: CourseStatus;
+  /** Ordered chapters: the dividers of the course overview. */
+  readonly chapters: readonly Chapter[];
   readonly lessons: readonly Lesson[];
   readonly quizzes: readonly QuizItem[];
   readonly createdAt: number;
@@ -149,6 +186,8 @@ export interface ProgressView {
   readonly courseId: string;
   readonly learnerId: string;
   readonly completed: readonly string[];
+  /** Ids of informational lessons the learner has marked as read. */
+  readonly read: readonly string[];
   readonly quiz: Readonly<Record<string, QuizAttemptSummary>>;
   readonly updatedAt: number;
 }
@@ -174,7 +213,6 @@ export interface CreateCourseRequest {
   readonly side?: CourseColor;
   readonly title?: string;
   readonly description?: string;
-  readonly history?: string;
   /** Selected from the catalog; the server replays it before storing. */
   readonly opening?: CourseOpening | null;
 }
@@ -207,6 +245,12 @@ export interface StepAttemptRequest {
   /** The step's 1-based ply (the move about to be played). */
   readonly ply: number;
   readonly move: CourseMoveInput;
+}
+
+/** Mark an informational lesson as read, which completes it. */
+export interface ReadLessonRequest {
+  /** Browser learner id used while signed out; a signed-in account id wins. */
+  readonly learnerId: string;
 }
 
 export interface StepAttemptResult {

@@ -2,12 +2,16 @@ import { Chess, DEFAULT_POSITION } from 'chess.js';
 
 import { UserError } from '../errors.js';
 import type {
+  Chapter,
   ChoiceQuiz,
   ChoiceQuizOption,
+  Citation,
   Course,
   CourseOpening,
   CourseSnapshot,
   CourseStatus,
+  InformationalLesson,
+  InteractiveLesson,
   Lesson,
   LessonStep,
   LessonVariation,
@@ -20,11 +24,14 @@ import { isStandardStart } from '../shared/openings.js';
 import type { Color } from '../shared/protocol.js';
 
 /** Hard caps: agent-authored content is untrusted, so every collection is bounded. */
+const MAX_CHAPTERS = 20;
 const MAX_LESSONS = 50;
 const MAX_QUIZZES = 200;
 const MAX_STEPS = 100;
 const MAX_VARIATIONS = 20;
-const MAX_MOVES = 60;
+const MAX_CITATIONS = 12;
+/** A famous-game lesson replays a whole game; club games run past 60 plies. */
+const MAX_MOVES = 120;
 const MAX_EXPECTED = 10;
 const MAX_ACCEPTED = 10;
 const MAX_FEEDBACK_MOVES = 10;
@@ -34,12 +41,15 @@ const MIN_OPTIONS = 2;
 const MAX_TITLE = 120;
 const MAX_DESCRIPTION = 4_000;
 const MAX_TEXT = 2_000;
+const MAX_BODY = 20_000;
 const MAX_HINT = 500;
 const MAX_COMMENT = 1_000;
 const MAX_OPTION_TEXT = 500;
 const MAX_SAN = 16;
 const MAX_ECO = 8;
 const MAX_NAME = 160;
+const MAX_URL = 500;
+const MAX_YEAR = 32;
 
 /** Strip control characters (keeping newlines and tabs) so text renders predictably. */
 function stripControlChars(value: string): string {
@@ -217,9 +227,28 @@ function normalizeVariation(input: unknown, index: number, line: ReplayedLine): 
   };
 }
 
-export function normalizeLesson(input: unknown): Lesson {
-  if (!isRecord(input)) throw new UserError('lesson must be an object.');
+/** Shared lesson fields: everything but the kind-specific content. */
+function lessonBase(input: Readonly<Record<string, unknown>>): {
+  id: string;
+  title: string;
+  intro?: string;
+  chapter?: string;
+} {
+  const intro = optionalText(input.intro, 'lesson.intro', MAX_DESCRIPTION);
+  const chapter =
+    input.chapter === undefined || input.chapter === null
+      ? undefined
+      : readIdentifier(input.chapter, 'lesson.chapter');
+  return {
+    id: readIdentifier(input.id, 'lesson.id'),
+    title: cleanText(input.title, 'lesson.title', MAX_TITLE, true),
+    ...(intro === undefined ? {} : { intro }),
+    ...(chapter === undefined ? {} : { chapter })
+  };
+}
 
+function normalizeInteractiveLesson(input: Readonly<Record<string, unknown>>): InteractiveLesson {
+  const base = lessonBase(input);
   const startFen = readFen(input.startFen, 'lesson.startFen');
   const line = replayLine(startFen, input.moves, 'lesson');
 
@@ -243,20 +272,83 @@ export function normalizeLesson(input: unknown): Lesson {
     ids.add(variation.id);
   }
 
-  const intro = optionalText(input.intro, 'lesson.intro', MAX_DESCRIPTION);
-  const history = optionalText(input.history, 'lesson.history', MAX_DESCRIPTION);
   const side = input.side === undefined || input.side === null ? undefined : readColor(input.side);
 
   return {
-    id: readIdentifier(input.id, 'lesson.id'),
-    title: cleanText(input.title, 'lesson.title', MAX_TITLE, true),
+    ...base,
+    kind: 'interactive',
     startFen,
     moves: line.moves,
     steps,
     ...(variations.length > 0 ? { variations } : {}),
-    ...(intro === undefined ? {} : { intro }),
-    ...(history === undefined ? {} : { history }),
     ...(side === undefined ? {} : { side })
+  };
+}
+
+function normalizeCitation(input: unknown, index: number): Citation {
+  const label = `lesson.citations[${index}]`;
+  if (!isRecord(input)) throw new UserError(`${label} must be an object.`);
+
+  const title = cleanText(input.title, `${label}.title`, MAX_NAME, true);
+  const url = cleanText(input.url, `${label}.url`, MAX_URL, true);
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    throw new UserError(`${label}.url must be an absolute http(s) URL.`);
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new UserError(`${label}.url must be an absolute http(s) URL.`);
+  }
+
+  const author = optionalText(input.author, `${label}.author`, MAX_NAME);
+  const year = optionalText(input.year, `${label}.year`, MAX_YEAR);
+  return {
+    title,
+    url,
+    ...(author === undefined ? {} : { author }),
+    ...(year === undefined ? {} : { year })
+  };
+}
+
+function normalizeInformationalLesson(
+  input: Readonly<Record<string, unknown>>
+): InformationalLesson {
+  const base = lessonBase(input);
+  const body = cleanText(input.body, 'lesson.body', MAX_BODY, true);
+  // Claims are checkable: an informational lesson without a source is rejected
+  // rather than published as unsupported prose.
+  const citations = readArray(input.citations, 'lesson.citations', MAX_CITATIONS, 1).map(
+    (citation, index) => normalizeCitation(citation, index)
+  );
+  return { ...base, kind: 'informational', body, citations };
+}
+
+export function normalizeLesson(input: unknown): Lesson {
+  if (!isRecord(input)) throw new UserError('lesson must be an object.');
+
+  // Stored courses written before lesson kinds existed are interactive.
+  const kind = input.kind ?? 'interactive';
+  if (kind === 'interactive') return normalizeInteractiveLesson(input);
+  if (kind === 'informational') return normalizeInformationalLesson(input);
+  throw new UserError('lesson.kind must be "interactive" or "informational".');
+}
+
+export function normalizeChapter(input: unknown, label = 'chapter'): Chapter {
+  if (!isRecord(input)) throw new UserError(`${label} must be an object.`);
+
+  const testRaw =
+    input.testQuizzes === undefined || input.testQuizzes === null
+      ? []
+      : readArray(input.testQuizzes, `${label}.testQuizzes`, MAX_QUIZZES);
+  const testQuizzes = testRaw.map((quizId, index) =>
+    readIdentifier(quizId, `${label}.testQuizzes[${index}]`)
+  );
+
+  return {
+    id: readIdentifier(input.id, `${label}.id`),
+    title: cleanText(input.title, `${label}.title`, MAX_TITLE, true),
+    testQuizzes
   };
 }
 
@@ -394,6 +486,33 @@ function readTimestamp(value: unknown, label: string): number {
   return value;
 }
 
+/**
+ * Why `chapter.testQuizzes` cannot stand as it is: every id must name a quiz,
+ * appear once, belong to no lesson, and be no other chapter's test question.
+ */
+export function chapterTestProblem(
+  course: Readonly<Pick<Course, 'chapters' | 'quizzes'>>,
+  chapter: Readonly<Chapter>
+): string | null {
+  const seen = new Set<string>();
+  for (const quizId of chapter.testQuizzes) {
+    if (seen.has(quizId)) {
+      return `Chapter "${chapter.id}" test lists quiz "${quizId}" more than once.`;
+    }
+    seen.add(quizId);
+    const quiz = course.quizzes.find((candidate) => candidate.id === quizId);
+    if (!quiz) return `Chapter "${chapter.id}" test refers to unknown quiz "${quizId}".`;
+    if (quiz.lessonId !== undefined) {
+      return `Quiz "${quizId}" ends lesson "${quiz.lessonId}", so it cannot also be a chapter test.`;
+    }
+    const owner = course.chapters.find(
+      (candidate) => candidate.id !== chapter.id && candidate.testQuizzes.includes(quizId)
+    );
+    if (owner) return `Quiz "${quizId}" is already in the test for chapter "${owner.id}".`;
+  }
+  return null;
+}
+
 /** Validate and normalize a complete course object (used for disk and API input). */
 export function normalizeCourse(input: unknown): Course {
   if (!isRecord(input)) throw new UserError('course must be an object.');
@@ -409,6 +528,17 @@ export function normalizeCourse(input: unknown): Course {
     return lesson;
   });
 
+  const chapterIds = new Set<string>();
+  const chaptersRaw = readArray(input.chapters ?? [], 'course.chapters', MAX_CHAPTERS);
+  const chapters = chaptersRaw.map((chapterInput, index) => {
+    const chapter = normalizeChapter(chapterInput, `course.chapters[${index}]`);
+    if (chapterIds.has(chapter.id)) {
+      throw new UserError(`course.chapters has a duplicate id "${chapter.id}".`);
+    }
+    chapterIds.add(chapter.id);
+    return chapter;
+  });
+
   const quizIds = new Set<string>();
   const quizzes = readArray(input.quizzes, 'course.quizzes', MAX_QUIZZES).map((quizInput) => {
     const quiz = normalizeQuiz(quizInput);
@@ -419,14 +549,24 @@ export function normalizeCourse(input: unknown): Course {
     return quiz;
   });
 
+  for (const lesson of lessons) {
+    if (lesson.chapter !== undefined && !chapterIds.has(lesson.chapter)) {
+      throw new UserError(`Lesson "${lesson.id}" refers to unknown chapter "${lesson.chapter}".`);
+    }
+  }
+
   for (const quiz of quizzes) {
     if (quiz.lessonId && !lessonIds.has(quiz.lessonId)) {
       throw new UserError(`Quiz "${quiz.id}" refers to unknown lesson "${quiz.lessonId}".`);
     }
   }
 
+  for (const chapter of chapters) {
+    const problem = chapterTestProblem({ chapters, quizzes }, chapter);
+    if (problem) throw new UserError(problem);
+  }
+
   const description = optionalText(input.description, 'course.description', MAX_DESCRIPTION);
-  const history = optionalText(input.history, 'course.history', MAX_DESCRIPTION);
 
   return {
     id: readIdentifier(input.id, 'course.id'),
@@ -438,12 +578,12 @@ export function normalizeCourse(input: unknown): Course {
       name: cleanText(input.author.name, 'course.author.name', 40, true)
     },
     opening: normalizeOpening(input.opening),
+    chapters,
     lessons,
     quizzes,
     createdAt: readTimestamp(input.createdAt, 'course.createdAt'),
     updatedAt: readTimestamp(input.updatedAt, 'course.updatedAt'),
-    ...(description === undefined ? {} : { description }),
-    ...(history === undefined ? {} : { history })
+    ...(description === undefined ? {} : { description })
   };
 }
 
@@ -478,6 +618,8 @@ export function courseWarnings(course: Readonly<Course>): string[] {
   const lessonIds = new Set(course.lessons.map((lesson) => lesson.id));
 
   for (const lesson of course.lessons) {
+    if (lesson.kind === 'informational') continue;
+
     if (lesson.steps.length === 0) {
       warnings.push(`Lesson "${lesson.title}" has no steps, so nothing prompts the learner.`);
     }
@@ -500,6 +642,23 @@ export function courseWarnings(course: Readonly<Course>): string[] {
           `Lesson "${lesson.title}" step at ply ${step.ply} asks about ${moverAt(fen)}'s move, ` +
             `but this lesson is learned from ${learnerSide}'s side.`
         );
+      }
+    }
+  }
+
+  // Chapters are opt-in: a course authored before them warns about nothing here.
+  if (course.chapters.length > 0) {
+    for (const chapter of course.chapters) {
+      if (!course.lessons.some((lesson) => lesson.chapter === chapter.id)) {
+        warnings.push(`Chapter "${chapter.title}" has no lessons.`);
+      }
+      if (chapter.testQuizzes.length === 0) {
+        warnings.push(`Chapter "${chapter.title}" has no test.`);
+      }
+    }
+    for (const lesson of course.lessons) {
+      if (lesson.chapter === undefined) {
+        warnings.push(`Lesson "${lesson.title}" is not in a chapter.`);
       }
     }
   }

@@ -1,7 +1,14 @@
 import { Chess } from 'chess.js';
 
 import { UserError } from '../errors.js';
-import type { Course, CourseMoveInput, Lesson, LessonStep, QuizItem } from '../shared/course.js';
+import type {
+  Course,
+  CourseMoveInput,
+  InteractiveLesson,
+  Lesson,
+  LessonStep,
+  QuizItem
+} from '../shared/course.js';
 import { parseMoveInput } from '../shared/moves.js';
 
 /** Normalize any accepted move input to canonical SAN, or throw a UserError. */
@@ -10,7 +17,7 @@ function parseCourseMove(fen: string, input: Readonly<CourseMoveInput>): string 
 }
 
 /** Replay the lesson mainline; fens[i] is the position after i moves. */
-function lessonPositions(lesson: Readonly<Lesson>): string[] {
+function lessonPositions(lesson: Readonly<InteractiveLesson>): string[] {
   const chess = new Chess(lesson.startFen);
   const fens = [chess.fen()];
   for (const move of lesson.moves) {
@@ -26,7 +33,7 @@ function findLesson(course: Readonly<Course>, lessonId: string): Lesson {
   return lesson;
 }
 
-function findStep(lesson: Readonly<Lesson>, ply: number): LessonStep {
+function findStep(lesson: Readonly<InteractiveLesson>, ply: number): LessonStep {
   const step = lesson.steps.find((candidate) => candidate.ply === ply);
   if (!step) throw new UserError(`Lesson "${lesson.title}" has no prompt at ply ${ply}.`);
   return step;
@@ -51,6 +58,9 @@ export function evaluateStep(
   move: Readonly<CourseMoveInput>
 ): StepOutcome {
   const lesson = findLesson(course, lessonId);
+  if (lesson.kind !== 'interactive') {
+    throw new UserError(`Lesson "${lesson.title}" is informational; mark it as read instead.`);
+  }
   const step = findStep(lesson, ply);
   const fens = lessonPositions(lesson);
   const fenBefore = fens[ply - 1];

@@ -30,19 +30,59 @@ const variationSchema = z.object({
     .describe('Optional perspective override, e.g. a White side line in a Black course.')
 });
 
-export const lessonSchema = z.object({
+const citationSchema = z.object({
+  title: z.string().min(1).describe('Title of the source.'),
+  url: z.string().min(1).describe('External http(s) URL that supports the claim.'),
+  author: z.string().optional(),
+  year: z.string().optional().describe('Publication year, e.g. "1996".')
+});
+
+const LESSON_FIELDS = {
   id: z.string().min(1),
   title: z.string().min(1),
   intro: z.string().optional(),
-  history: z.string().optional().describe('Historical context shown in the History tab.'),
-  startFen: z.string().min(1).describe('Start position; use the standard start FEN for theory.'),
-  moves: z.array(z.string()).min(1).describe('Mainline SAN moves.'),
-  steps: z.array(stepSchema).describe('Prompts attached to mainline plies.'),
-  variations: z.array(variationSchema).optional(),
-  side: z
-    .enum(['white', 'black'])
+  chapter: z
+    .string()
     .optional()
-    .describe('Optional perspective override for this lesson; defaults to the course side.')
+    .describe(
+      'Chapter id from add_chapter. Lessons without one fall into a trailing "Lessons" group.'
+    )
+};
+
+export const lessonSchema = z.discriminatedUnion('kind', [
+  z.object({
+    ...LESSON_FIELDS,
+    kind: z.literal('interactive').describe('A lesson practised on the board.'),
+    startFen: z.string().min(1).describe('Start position; use the standard start FEN for theory.'),
+    moves: z.array(z.string()).min(1).describe('Mainline SAN moves.'),
+    steps: z.array(stepSchema).describe('Prompts attached to mainline plies.'),
+    variations: z.array(variationSchema).optional(),
+    side: z
+      .enum(['white', 'black'])
+      .optional()
+      .describe('Optional perspective override for this lesson; defaults to the course side.')
+  }),
+  z.object({
+    ...LESSON_FIELDS,
+    kind: z.literal('informational').describe('Reading material about the opening.'),
+    body: z.string().min(1).describe('The lesson text. Newlines separate paragraphs.'),
+    citations: z
+      .array(citationSchema)
+      .min(1)
+      .describe('External sources for the claims in the body. At least one is required.')
+  })
+]);
+
+export const chapterSchema = z.object({
+  id: z.string().min(1),
+  title: z.string().min(1),
+  testQuizzes: z
+    .array(z.string())
+    .optional()
+    .describe(
+      'Quiz ids (added with add_quiz, without lessonId) that form the chapter test. ' +
+        'It unlocks once every lesson in the chapter is complete; passing it unlocks the next chapter.'
+    )
 });
 
 export const quizSchema = z.discriminatedUnion('kind', [

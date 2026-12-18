@@ -7,7 +7,12 @@ import type {
   LessonStep,
   QuizItem
 } from '../../../src/shared/course';
-import { isStandardStart } from '../../../src/shared/openings';
+import {
+  courseOutline,
+  findOutlineLesson,
+  lessonQuizzes,
+  quizLocked
+} from '../../../src/shared/courseAccess';
 import type { MoveInput, MoveRecord } from '../../../src/shared/protocol';
 import type { StoredAccount } from '../lib/account';
 import { api } from '../lib/api';
@@ -20,6 +25,7 @@ import {
   loadResume,
   moveRecord,
   positions,
+  resumeTarget,
   sanArrow,
   saveResume,
   START_FEN,
@@ -28,16 +34,19 @@ import {
 import { getLearnerId } from '../lib/learner';
 import { mergeCourse, mergeCourseProgress, removeCourse, useLive } from '../lib/live';
 import { navigate } from '../lib/router';
+import type { SanAnchor } from '../lib/sanText';
 import { useAsyncAction } from '../lib/useAsyncAction';
 import { useBoardOrientation } from '../lib/useBoardOrientation';
 import { useCopyToClipboard } from '../lib/useCopyToClipboard';
 import { Board } from './Board';
 import { CopyButton } from './CopyButton';
 import { DeleteButton } from './DeleteButton';
-import { HistoryTab } from './course/HistoryTab';
+import { CourseFooter } from './course/CourseFooter';
+import { CourseOverview } from './course/CourseOverview';
+import { InfoLesson, type InfoMoveSelection } from './course/InfoLesson';
+import { InteractiveLessonBody } from './course/InteractiveLessonBody';
 import { QuizCard, type QuizResult } from './course/QuizCard';
-import { CheckIcon, SkipBackIcon, SkipForwardIcon } from './Icons';
-import { PanelTabs } from './PanelTabs';
+import { ListIcon } from './Icons';
 import { ErrorBanner, NotFoundState, ViewSkeleton } from './ViewState';
 
 const COACH_DELAY_MS = 550;
@@ -55,6 +64,11 @@ interface QuizPlay {
   readonly lastMove: MoveRecord;
 }
 
+/** The lesson or chapter test the panel shows; the overview is a separate flag. */
+type Selection =
+  | { readonly kind: 'lesson'; readonly lessonId: string }
+  | { readonly kind: 'test'; readonly chapterId: string };
+
 /** Drop a quiz's stored result so a new attempt never inherits an old verdict. */
 function clearQuizResult(
   results: Readonly<Record<string, QuizResult>>,
@@ -69,6 +83,12 @@ function feedbackClass(kind: Feedback['kind']): string {
   if (kind === 'ok') return 'border-emerald-500/40 bg-emerald-500/10 text-emerald-100';
   if (kind === 'bad') return 'border-rose-500/40 bg-rose-500/10 text-rose-100';
   return 'border-line bg-panel-2 text-muted';
+}
+
+function selectionKey(selection: Readonly<Selection>): string {
+  return selection.kind === 'lesson'
+    ? `lesson:${selection.lessonId}`
+    : `test:${selection.chapterId}`;
 }
 
 export function CourseView({
@@ -103,58 +123,88 @@ function CourseSession({
     () => liveProgress[course.id] ?? emptyProgress(course.id, learnerId),
     [course.id, learnerId, liveProgress]
   );
+  const outline = useMemo(() => courseOutline(course, progress), [course, progress]);
 
-  const [tab, setTab] = useState<'lessons' | 'history'>('lessons');
-  const initialResume = useMemo(() => loadResume(course.id), [course.id]);
-  const initialLessonIndex = useMemo(() => {
-    if (!initialResume) return 0;
-    const index = course.lessons.findIndex((entry) => entry.id === initialResume.lessonId);
-    return Math.max(index, 0);
-  }, [course.lessons, initialResume]);
-  const initialPly = useMemo(() => {
-    const entry = course.lessons[initialLessonIndex];
-    return entry ? Math.min(initialResume?.ply ?? 0, entry.moves.length) : 0;
-  }, [course.lessons, initialLessonIndex, initialResume]);
-  const [lessonIndex, setLessonIndex] = useState(initialLessonIndex);
-  const [ply, setPly] = useState(initialPly);
+  // Resolved once at mount: the lesson (and ply) the learner last had open unless
+  // the course has since locked it, otherwise the first lesson they can open.
+  const [initial] = useState(() => {
+    const target = resumeTarget(outline, loadResume(course.id));
+    const lastLesson = findOutlineLesson(outline, target.lessonId)?.lesson ?? null;
+    return { target, lastLesson };
+  });
+
+  const [selection, setSelection] = useState<Selection>(() => ({
+    kind: 'lesson',
+    lessonId: initial.target.lessonId
+  }));
+  const [showOverview, setShowOverview] = useState(initial.target.showOverview);
+  const [ply, setPly] = useState(initial.target.ply);
   const [activeQuizId, setActiveQuizId] = useState<string | null>(null);
   const [quizPlay, setQuizPlay] = useState<QuizPlay | null>(null);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [quizResults, setQuizResults] = useState<Record<string, QuizResult>>({});
+  const [infoMove, setInfoMove] = useState<InfoMoveSelection | null>(null);
   const [hint, setHint] = useState(false);
   const [epoch, setEpoch] = useState(0);
   const { busy, error, run } = useAsyncAction();
   const { copiedKey, copy } = useCopyToClipboard();
   const copied = copiedKey !== null;
   const { orientation, setOrientation, flip } = useBoardOrientation(
-    course.lessons[initialLessonIndex]?.side ?? course.side
-  );
-  const [trackedLessonId, setTrackedLessonId] = useState<string | null>(
-    course.lessons[initialLessonIndex]?.id ?? null
+    initial.lastLesson?.kind === 'interactive'
+      ? (initial.lastLesson.side ?? course.side)
+      : course.side
   );
 
   const lesson: Lesson | null =
-    course.lessons[Math.min(lessonIndex, Math.max(0, course.lessons.length - 1))] ?? null;
+    selection.kind === 'lesson'
+      ? (findOutlineLesson(outline, selection.lessonId)?.lesson ?? null)
+      : null;
+  const lessonEntry = lesson ? findOutlineLesson(outline, lesson.id) : undefined;
+  const lessonLocked = lessonEntry?.status === 'locked';
   const lessonId = lesson?.id ?? null;
+  const testChapter =
+    selection.kind === 'test'
+      ? outline.chapters.find((entry) => entry.id === selection.chapterId)
+      : undefined;
 
-  // Adjust state during render when the selected lesson changes, rather than in
-  // an effect (the same pattern Board uses for a new FEN).
-  if (trackedLessonId !== lessonId) {
-    setTrackedLessonId(lessonId);
+  const key = selectionKey(selection);
+  const [trackedKey, setTrackedKey] = useState(key);
+  // Adjust state during render when the selected lesson or test changes, rather
+  // than in an effect (the same pattern Board uses for a new FEN).
+  if (trackedKey !== key) {
+    setTrackedKey(key);
     setPly(0);
     setActiveQuizId(null);
     setQuizPlay(null);
+    setInfoMove(null);
     setFeedback(null);
     setHint(false);
-    setOrientation(lesson?.side ?? course.side);
+    setOrientation(lesson?.kind === 'interactive' ? (lesson.side ?? course.side) : course.side);
   }
+
+  // The position an informational lesson or the overview shows behind the panel:
+  // the end of the course's opening line, so the board matches the reading.
+  const openingFen = useMemo(() => {
+    const moves = course.opening?.moves ?? [];
+    return positions(START_FEN, moves).at(-1) ?? START_FEN;
+  }, [course.opening]);
+
+  // Readings place their move numbers on the course's own line.
+  const infoAnchor = useMemo<SanAnchor>(
+    () => ({ startFen: START_FEN, moves: course.opening?.moves ?? [] }),
+    [course.opening]
+  );
+
   const fens = useMemo(
-    () => (lesson ? positions(lesson.startFen, lesson.moves) : [START_FEN]),
-    [lesson]
+    () =>
+      lesson?.kind === 'interactive' ? positions(lesson.startFen, lesson.moves) : [openingFen],
+    [lesson, openingFen]
   );
   const stepByPly = useMemo(() => {
     const map = new Map<number, LessonStep>();
-    for (const step of lesson?.steps ?? []) map.set(step.ply, step);
+    if (lesson?.kind === 'interactive') {
+      for (const step of lesson.steps) map.set(step.ply, step);
+    }
     return map;
   }, [lesson]);
   const activeQuiz = activeQuizId
@@ -166,13 +216,19 @@ function CourseSession({
   // A quiz answer stays on the board (with its last-move highlight) until the
   // learner retries, so they can see exactly which move was graded.
   const activeQuizPlay = activeQuiz && quizPlay?.quizId === activeQuiz.id ? quizPlay : null;
-  const boardFen = activeQuizPlay?.fen ?? quizFen ?? fens[ply] ?? fens[0] ?? START_FEN;
+  // A move clicked in a reading shows its own position until another is chosen.
+  const readingFen = lesson?.kind === 'informational' ? (infoMove?.fen ?? null) : null;
+  const boardFen =
+    activeQuizPlay?.fen ?? quizFen ?? readingFen ?? fens[ply] ?? fens[0] ?? START_FEN;
 
   const boardLastMove = useMemo(() => {
     if (activeQuizPlay) return activeQuizPlay.lastMove;
     if (activeQuiz) return null;
-    return lesson ? moveRecord(lesson.startFen, lesson.moves, ply) : null;
-  }, [activeQuiz, activeQuizPlay, lesson, ply]);
+    if (lesson?.kind === 'informational' && infoMove) return infoMove.lastMove;
+    if (lesson?.kind === 'interactive') return moveRecord(lesson.startFen, lesson.moves, ply);
+    const openingMoves = course.opening?.moves ?? [];
+    return moveRecord(START_FEN, openingMoves, openingMoves.length);
+  }, [activeQuiz, activeQuizPlay, course.opening, infoMove, lesson, ply]);
 
   const hintArrow = useMemo(() => {
     if (!hint || !currentStep) return null;
@@ -181,39 +237,59 @@ function CourseSession({
     return san && fen ? sanArrow(fen, san) : null;
   }, [currentStep, fens, hint, ply]);
 
+  const completed = useMemo(() => new Set(progress.completed), [progress.completed]);
+  const readLessons = useMemo(() => new Set(progress.read), [progress.read]);
+  const doneSteps =
+    lesson?.kind === 'interactive'
+      ? lesson.steps.filter((step) => completed.has(stepKey(lesson.id, step.ply))).length
+      : 0;
+  const totalSteps = lesson?.kind === 'interactive' ? lesson.steps.length : 0;
+  const stepsComplete = lesson?.kind === 'interactive' && doneSteps >= totalSteps;
+  const contentComplete = lesson
+    ? lesson.kind === 'informational'
+      ? readLessons.has(lesson.id)
+      : stepsComplete
+    : false;
+  const mainlineComplete = lesson?.kind === 'interactive' && ply >= lesson.moves.length;
+
+  const lessonQuestions = useMemo(
+    () => (lesson ? lessonQuizzes(course, lesson.id) : []),
+    [course, lesson]
+  );
+  const correctLessonQuestions = lessonQuestions.filter(
+    (quiz) => (progress.quiz[quiz.id]?.correct ?? 0) > 0
+  ).length;
+
+  const lessonIndex =
+    selection.kind === 'lesson'
+      ? outline.lessons.findIndex((entry) => entry.lesson.id === selection.lessonId)
+      : -1;
+  const nextEntry = lessonIndex >= 0 ? outline.lessons[lessonIndex + 1] : undefined;
+  const isLastLesson = lessonIndex >= 0 && lessonIndex === outline.lessons.length - 1;
+  const courseReviewQuizzes = isLastLesson ? outline.review : [];
+
+  const chapterTitle = lesson?.chapter
+    ? course.chapters.find((chapter) => chapter.id === lesson.chapter)?.title
+    : undefined;
+  const panelSubtitle = showOverview
+    ? 'Course overview'
+    : selection.kind === 'test'
+      ? `${testChapter?.title ?? 'Chapter'} test`
+      : (chapterTitle ?? 'Lesson');
+
+  const canMove =
+    !busy &&
+    !showOverview &&
+    !lessonLocked &&
+    (activeQuiz
+      ? activeQuiz.kind === 'move' && !activeQuizPlay && !quizLocked(activeQuiz, progress, outline)
+      : selection.kind === 'lesson' && Boolean(currentStep));
+
   /** Clear the current prompt's feedback and hint. */
   const clearPrompt = useCallback((): void => {
     setFeedback(null);
     setHint(false);
   }, []);
-
-  const canMove =
-    !busy &&
-    (activeQuiz
-      ? activeQuiz.kind === 'move' && !activeQuizPlay
-      : tab === 'lessons' && Boolean(currentStep));
-  const mainlineComplete = Boolean(lesson && ply >= lesson.moves.length);
-
-  const completed = useMemo(() => new Set(progress.completed), [progress.completed]);
-  const doneSteps = lesson
-    ? lesson.steps.filter((step) => completed.has(stepKey(lesson.id, step.ply))).length
-    : 0;
-  const totalSteps = lesson?.steps.length ?? 0;
-  const stepsComplete = Boolean(lesson) && doneSteps >= totalSteps;
-  const lessonQuestions = useMemo(
-    () => (lesson ? course.quizzes.filter((quiz) => quiz.lessonId === lesson.id) : []),
-    [course.quizzes, lesson]
-  );
-  const correctLessonQuestions = lessonQuestions.filter(
-    (quiz) => (progress.quiz[quiz.id]?.correct ?? 0) > 0
-  ).length;
-  const courseReviewQuizzes = useMemo(
-    () =>
-      lessonIndex === course.lessons.length - 1
-        ? course.quizzes.filter((quiz) => !quiz.lessonId)
-        : [],
-    [course.lessons.length, course.quizzes, lessonIndex]
-  );
 
   const token = useMemo(() => getCourseToken(course.id), [course.id]);
   const authorPrompt = useMemo(
@@ -252,7 +328,7 @@ function CourseSession({
 
   // Play the coach's reply automatically until the next prompt.
   useEffect(() => {
-    if (!lesson || activeQuiz) return () => {};
+    if (!lesson || lesson.kind !== 'interactive' || activeQuiz || showOverview) return () => {};
     if (ply >= lesson.moves.length || stepByPly.has(ply + 1)) return () => {};
     const timer = window.setTimeout(() => {
       setPly((current) => Math.min(current + 1, lesson.moves.length));
@@ -260,7 +336,7 @@ function CourseSession({
     return () => {
       window.clearTimeout(timer);
     };
-  }, [activeQuiz, lesson, ply, stepByPly]);
+  }, [activeQuiz, lesson, ply, showOverview, stepByPly]);
 
   const submitStep = useCallback(
     async (step: Readonly<LessonStep>, move: Readonly<CourseMoveInput>): Promise<void> => {
@@ -332,17 +408,36 @@ function CourseSession({
     [clearPrompt, course.id, learnerId, run]
   );
 
+  /** Mark the open informational lesson as read, which completes it. */
+  const markRead = useCallback((): void => {
+    if (!lesson || lesson.kind !== 'informational') return;
+    void run(async () => {
+      const { progress: saved } = await api.readLesson(course.id, lesson.id, { learnerId });
+      mergeCourseProgress(saved);
+      return true;
+    });
+  }, [course.id, learnerId, lesson, run]);
+
   const handleMove = useCallback(
     (move: Readonly<MoveInput>): void => {
-      if (busy) return;
+      if (busy || showOverview) return;
       if (activeQuiz?.kind === 'move') {
         if (activeQuizPlay) return;
         void submitQuiz(activeQuiz, move, null);
         return;
       }
-      if (tab === 'lessons' && currentStep) void submitStep(currentStep, move);
+      if (selection.kind === 'lesson' && currentStep) void submitStep(currentStep, move);
     },
-    [activeQuiz, activeQuizPlay, busy, currentStep, submitQuiz, submitStep, tab]
+    [
+      activeQuiz,
+      activeQuizPlay,
+      busy,
+      currentStep,
+      selection.kind,
+      showOverview,
+      submitQuiz,
+      submitStep
+    ]
   );
 
   /** A drop the board rejected (illegal or wrong side) must not leave stale feedback. */
@@ -376,22 +471,53 @@ function CourseSession({
     });
   }, [course.id, run]);
 
-  const selectLesson = useCallback((index: number): void => {
-    setLessonIndex(index);
-    setTab('lessons');
+  const selectLesson = useCallback(
+    (nextLessonId: string): void => {
+      const entry = findOutlineLesson(outline, nextLessonId);
+      if (!entry || entry.status === 'locked') return;
+      setSelection({ kind: 'lesson', lessonId: nextLessonId });
+      setShowOverview(false);
+      clearPrompt();
+    },
+    [clearPrompt, outline]
+  );
+
+  const selectTest = useCallback(
+    (chapterId: string): void => {
+      const chapter = outline.chapters.find((entry) => entry.id === chapterId);
+      if (!chapter || chapter.test.locked) return;
+      setSelection({ kind: 'test', chapterId });
+      setShowOverview(false);
+      clearPrompt();
+    },
+    [clearPrompt, outline]
+  );
+
+  /** A move clicked in a reading takes over the board; clicking it again clears it. */
+  const selectInfoMove = useCallback((next: InfoMoveSelection | null): void => {
+    if (next) {
+      setActiveQuizId(null);
+      setQuizPlay(null);
+    }
+    setInfoMove(next);
   }, []);
 
-  const switchTab = useCallback(
-    (next: 'lessons' | 'history'): void => {
-      setTab(next);
+  const toggleOverview = useCallback((): void => {
+    if (!showOverview) {
+      setActiveQuizId(null);
+      setQuizPlay(null);
       clearPrompt();
-      setOrientation(lesson?.side ?? course.side);
-      if (next !== 'lessons') {
-        setActiveQuizId(null);
-        setQuizPlay(null);
-      }
+    }
+    setShowOverview(!showOverview);
+  }, [clearPrompt, showOverview]);
+
+  const stepLesson = useCallback(
+    (delta: -1 | 1): void => {
+      const target = outline.lessons[lessonIndex + delta];
+      if (!target || target.status === 'locked') return;
+      selectLesson(target.lesson.id);
     },
-    [clearPrompt, course.side, lesson, setOrientation]
+    [lessonIndex, outline.lessons, selectLesson]
   );
 
   const promptCard = authorPrompt ? (
@@ -454,73 +580,225 @@ function CourseSession({
     );
   };
 
+  const remainingSteps = Math.max(0, totalSteps - doneSteps);
+  const lessonQuestionsSection =
+    lessonQuestions.length === 0 ? null : contentComplete ? (
+      <div>
+        <p className="text-xs font-bold uppercase tracking-wider">Lesson questions</p>
+        <div className="mt-2 space-y-2.5">{lessonQuestions.map((quiz) => quizCard(quiz))}</div>
+      </div>
+    ) : (
+      <div className="rounded-xl border border-line bg-panel-2 p-3">
+        <p className="font-semibold text-ink">
+          {lesson?.kind === 'informational'
+            ? 'Questions unlock after the reading'
+            : 'Questions unlock after the steps'}
+        </p>
+        <p className="mt-1 text-sm leading-6">
+          {lesson?.kind === 'informational'
+            ? `Mark this lesson as read to answer its ${lessonQuestions.length} question${
+                lessonQuestions.length === 1 ? '' : 's'
+              }.`
+            : `Complete ${remainingSteps} more step${remainingSteps === 1 ? '' : 's'} to answer ` +
+              `${lessonQuestions.length} question${lessonQuestions.length === 1 ? '' : 's'} ` +
+              'for this lesson.'}
+        </p>
+      </div>
+    );
+
+  const reviewSection =
+    courseReviewQuizzes.length === 0 ? null : outline.reviewLocked ? (
+      <div className="rounded-xl border border-line bg-panel-2 p-3">
+        <p className="font-semibold text-ink">Course review locked</p>
+        <p className="mt-1 text-sm leading-6">
+          Finish every chapter to answer the course review questions.
+        </p>
+      </div>
+    ) : (
+      <div>
+        <p className="text-xs font-bold uppercase tracking-wider">Course review</p>
+        <div className="mt-2 space-y-2.5">{courseReviewQuizzes.map((quiz) => quizCard(quiz))}</div>
+      </div>
+    );
+
+  const bodyClass =
+    'scroll-thin min-h-0 space-y-3.5 overflow-y-auto p-3.5 text-sm leading-6 text-muted';
+
+  const infoBody =
+    lesson?.kind === 'informational' ? (
+      <>
+        <InfoLesson
+          lesson={lesson}
+          anchor={infoAnchor}
+          selectedIndex={infoMove?.index ?? null}
+          onSelectMove={selectInfoMove}
+        />
+        {lessonQuestionsSection}
+        {reviewSection}
+      </>
+    ) : null;
+
+  const interactiveBody =
+    lesson?.kind === 'interactive' ? (
+      <InteractiveLessonBody
+        lesson={lesson}
+        currentStep={currentStep}
+        ply={ply}
+        hint={hint}
+        completed={completed}
+        draftPrompt={course.status === 'draft' ? promptCard : null}
+        questions={lessonQuestionsSection}
+        review={reviewSection}
+        onSelectStep={(stepPly) => {
+          setPly(Math.max(0, stepPly - 1));
+          setActiveQuizId(null);
+          setQuizPlay(null);
+          clearPrompt();
+        }}
+      />
+    ) : null;
+
+  // `key` remounts the scroll container on every lesson or test change, so the
+  // new material starts at the top instead of wherever the last one was left.
+  const panelBody = (
+    <div className={bodyClass} key={key}>
+      {selection.kind === 'test' ? (
+        testChapter && (
+          <>
+            <div className="rounded-xl border border-line bg-panel-2 p-3">
+              <p className="text-xs font-bold uppercase tracking-wider text-ink">Chapter test</p>
+              <p className="mt-1 text-sm leading-6">
+                Answer every question correctly to unlock the next chapter.
+              </p>
+            </div>
+            {testChapter.test.quizzes.map((quiz) => quizCard(quiz))}
+          </>
+        )
+      ) : lesson === null ? (
+        <div className="rounded-lg border border-line bg-panel-2 p-3">
+          <p className="font-semibold text-ink">No lessons yet</p>
+          <p className="mt-1">
+            Give the author prompt to your MCP agent, then watch the lessons appear here.
+          </p>
+          {promptCard && <div className="mt-2">{promptCard}</div>}
+        </div>
+      ) : lessonLocked ? (
+        <div className="rounded-xl border border-line bg-panel-2 p-3">
+          <p className="font-semibold text-ink">This lesson is locked</p>
+          <p className="mt-1">Finish the material before it to unlock it.</p>
+        </div>
+      ) : lesson.kind === 'informational' ? (
+        infoBody
+      ) : (
+        interactiveBody
+      )}
+    </div>
+  );
+
+  const footer = (
+    <CourseFooter
+      activeQuiz={activeQuiz}
+      playedSan={activeQuizPlay?.lastMove.san ?? null}
+      onCloseQuiz={() => {
+        setActiveQuizId(null);
+        setQuizPlay(null);
+        setFeedback(null);
+      }}
+      onShowContents={toggleOverview}
+      lesson={lesson}
+      canGoBack={lessonIndex > 0}
+      canGoForward={nextEntry !== undefined && nextEntry.status !== 'locked'}
+      busy={busy}
+      contentComplete={contentComplete}
+      mainlineComplete={mainlineComplete}
+      canHint={Boolean(currentStep)}
+      onPrevious={() => {
+        stepLesson(-1);
+      }}
+      onNext={() => {
+        stepLesson(1);
+      }}
+      onMarkRead={markRead}
+      onHint={() => {
+        setHint(true);
+      }}
+      onReplay={() => {
+        setPly(0);
+        setFeedback(null);
+      }}
+    />
+  );
+
+  const draftBanner =
+    course.status === 'draft' ? (
+      <div className="mx-3.5 mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-100/90">
+        <span className="font-semibold">Draft.</span>
+        <span>
+          {course.lessons.length === 0
+            ? 'Ask the authoring agent to add lessons.'
+            : 'Ask the authoring agent to publish when the lessons are ready.'}
+        </span>
+        {authorPrompt && (
+          <CopyButton
+            copied={copied}
+            onClick={copyPrompt}
+            className="btn btn-secondary ml-auto px-2.5 py-1 text-xs"
+            iconClassName="h-3.5 w-3.5"
+            copiedLabel="Prompt copied"
+          >
+            Copy agent prompt
+          </CopyButton>
+        )}
+        {token && (
+          <button
+            type="button"
+            className={`btn btn-primary px-2.5 py-1 text-xs ${authorPrompt ? '' : 'ml-auto'}`}
+            onClick={publish}
+            disabled={busy || course.lessons.length === 0}
+            title={
+              course.lessons.length === 0
+                ? 'Add at least one lesson before publishing'
+                : 'Publish this course'
+            }
+          >
+            Publish
+          </button>
+        )}
+      </div>
+    ) : null;
+
+  const lessonHeader = lesson ? (
+    <div className="flex shrink-0 items-center gap-2 border-b border-line px-3.5 py-2.5">
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-semibold">{lesson.title}</p>
+        <p className="truncate text-xs text-muted">
+          {lessonLocked
+            ? 'Locked'
+            : lesson.kind === 'informational'
+              ? `Reading · ${lesson.citations.length} source${
+                  lesson.citations.length === 1 ? '' : 's'
+                }`
+              : `${doneSteps}/${totalSteps} steps`}
+        </p>
+      </div>
+      <div className="flex shrink-0 items-center gap-1">
+        <span className="chip">{lesson.kind === 'informational' ? 'Info' : 'Interactive'}</span>
+        {lessonQuestions.length > 0 && (
+          <span className="chip">
+            {correctLessonQuestions}/{lessonQuestions.length}
+          </span>
+        )}
+      </div>
+    </div>
+  ) : null;
+
   return (
     <div className="mx-auto w-full max-w-375 px-3 pb-10 pt-3 sm:px-6">
       <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_420px] lg:items-start xl:grid-cols-[minmax(0,1fr)_480px]">
-        <header className="order-1 min-w-0 lg:col-start-2 lg:row-start-1">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <h1 className="min-w-0 flex-1 text-2xl font-semibold tracking-tight sm:text-3xl">
-              {displayCourseTitle(course)}
-            </h1>
-            <div className="flex shrink-0 items-center gap-1">
-              <button
-                type="button"
-                className="btn btn-ghost px-2.5 py-1.5 text-sm"
-                onClick={flip}
-                title="Flip board"
-              >
-                Flip
-              </button>
-              <DeleteButton label="course" onClick={remove} disabled={busy} />
-            </div>
-          </div>
-
-          <hr className="mt-3 border-line" />
-
-          <ErrorBanner message={error} className="mt-3 px-3 py-2 text-sm" />
-
-          {course.status === 'draft' && (
-            <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-100/90">
-              <span className="font-semibold">Draft.</span>
-              <span>
-                {course.lessons.length === 0
-                  ? 'Ask the authoring agent to add lessons.'
-                  : 'Ask the authoring agent to publish when the lessons are ready.'}
-              </span>
-              {authorPrompt && (
-                <CopyButton
-                  copied={copied}
-                  onClick={copyPrompt}
-                  className="btn btn-secondary ml-auto px-2.5 py-1 text-xs"
-                  iconClassName="h-3.5 w-3.5"
-                  copiedLabel="Prompt copied"
-                >
-                  Copy agent prompt
-                </CopyButton>
-              )}
-              {token && (
-                <button
-                  type="button"
-                  className={`btn btn-primary px-2.5 py-1 text-xs ${authorPrompt ? '' : 'ml-auto'}`}
-                  onClick={publish}
-                  disabled={busy || course.lessons.length === 0}
-                  title={
-                    course.lessons.length === 0
-                      ? 'Add at least one lesson before publishing'
-                      : 'Publish this course'
-                  }
-                >
-                  Publish
-                </button>
-              )}
-            </div>
-          )}
-        </header>
-
-        <section className="order-2 min-w-0 lg:col-start-1 lg:row-start-1 lg:row-span-2">
+        <section className="order-2 min-w-0 lg:col-start-1 lg:row-start-1">
           <div className="mx-auto w-full max-w-5xl">
             <Board
-              key={`${lessonId ?? 'none'}-${epoch}-${activeQuiz?.id ?? 'lesson'}`}
+              key={`${key}-${epoch}-${activeQuiz?.id ?? 'lesson'}`}
               position={boardFen}
               orientation={orientation}
               canMove={canMove}
@@ -532,269 +810,67 @@ function CourseSession({
           </div>
         </section>
 
-        <aside className="order-3 flex min-h-0 flex-col gap-3 lg:col-start-2 lg:row-start-2">
-          <div className="panel flex flex-col overflow-hidden lg:max-h-[calc(100dvh-11rem)]">
-            <PanelTabs
-              active={tab}
-              onSelect={switchTab}
-              size="sm"
-              tabs={[
-                { id: 'lessons', label: 'Lessons' },
-                { id: 'history', label: 'History' }
-              ]}
-            />
-
-            <div className="flex shrink-0 items-center gap-2 border-b border-line px-3.5 py-2.5">
-              <div className="min-w-0">
-                <p className="truncate text-base font-semibold">
-                  {lesson?.title ?? 'No lesson yet'}
-                </p>
-                <p className="truncate text-sm text-muted">
-                  {lesson
-                    ? `${doneSteps}/${totalSteps} steps · ${lessonQuestions.length} ${
-                        lessonQuestions.length === 1 ? 'question' : 'questions'
-                      }`
-                    : 'Waiting for the authoring agent'}
-                </p>
+        <aside className="order-1 flex min-h-0 flex-col gap-3 lg:col-start-2 lg:row-start-1">
+          <div className="panel flex flex-col overflow-hidden lg:max-h-[calc(100dvh-8rem)]">
+            <header className="flex shrink-0 items-start gap-2 border-b border-line px-3.5 py-2.5">
+              <div className="min-w-0 flex-1">
+                <h1 className="truncate text-base font-semibold">{displayCourseTitle(course)}</h1>
+                <p className="truncate text-xs text-muted">{panelSubtitle}</p>
               </div>
-              <div className="ml-auto flex shrink-0 gap-1">
-                {lesson && (
-                  <span className="chip">
-                    {doneSteps}/{totalSteps}
-                  </span>
-                )}
-                {lessonQuestions.length > 0 && (
-                  <span className="chip">
-                    {correctLessonQuestions}/{lessonQuestions.length}
-                  </span>
-                )}
+              <div className="flex shrink-0 items-center gap-0.5">
+                <button
+                  type="button"
+                  className={`btn btn-ghost px-2 py-1.5 ${showOverview ? 'text-accent-strong' : ''}`}
+                  onClick={toggleOverview}
+                  aria-pressed={showOverview}
+                  aria-label="Table of contents"
+                  title="Table of contents"
+                >
+                  <ListIcon className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost px-2.5 py-1.5 text-sm"
+                  onClick={flip}
+                  title="Flip board"
+                >
+                  Flip
+                </button>
+                <DeleteButton label="course" onClick={remove} disabled={busy} />
               </div>
-            </div>
+            </header>
 
-            {feedback && (
-              <div
-                className={`shrink-0 border-b px-3.5 py-2.5 text-sm leading-6 ${feedbackClass(feedback.kind)}`}
-              >
-                <p className="font-semibold">{feedback.title}</p>
-                {feedback.detail && <p className="mt-0.5">{feedback.detail}</p>}
-              </div>
-            )}
+            <ErrorBanner message={error} className="mx-3.5 mt-3 px-3 py-2 text-sm" />
+            {draftBanner}
 
-            <div className="scroll-thin min-h-0 space-y-3.5 overflow-y-auto p-3.5 text-sm leading-6 text-muted">
-              {tab === 'lessons' ? (
-                course.lessons.length === 0 ? (
-                  <div className="rounded-lg border border-line bg-panel-2 p-3">
-                    <p className="font-semibold text-ink">No lessons yet</p>
-                    <p className="mt-1">
-                      Give the author prompt to your MCP agent, then watch the lessons appear here.
-                    </p>
-                    {promptCard && <div className="mt-2">{promptCard}</div>}
+            {showOverview ? (
+              <CourseOverview
+                outline={outline}
+                selectedLessonId={selection.kind === 'lesson' ? selection.lessonId : null}
+                selectedChapterId={selection.kind === 'test' ? selection.chapterId : null}
+                onSelectLesson={selectLesson}
+                onSelectTest={selectTest}
+                onClose={() => {
+                  setShowOverview(false);
+                }}
+              />
+            ) : (
+              <>
+                {lessonHeader}
+                {feedback && (
+                  <div
+                    className={`shrink-0 border-b px-3.5 py-2.5 text-sm leading-6 ${feedbackClass(feedback.kind)}`}
+                  >
+                    <p className="font-semibold">{feedback.title}</p>
+                    {feedback.detail && <p className="mt-0.5">{feedback.detail}</p>}
                   </div>
-                ) : lesson ? (
-                  <>
-                    {course.lessons.length > 1 && (
-                      <label className="block">
-                        <span className="mb-1 block text-xs font-bold uppercase tracking-wider">
-                          Lesson
-                        </span>
-                        <select
-                          className="input py-2 text-sm"
-                          value={Math.min(lessonIndex, course.lessons.length - 1)}
-                          onChange={(event) => {
-                            selectLesson(Number(event.target.value));
-                          }}
-                        >
-                          {course.lessons.map((entry, index) => (
-                            <option key={entry.id} value={index}>
-                              {index + 1}. {entry.title}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                    )}
-
-                    {lesson.intro && <p className="leading-6">{lesson.intro}</p>}
-                    {!isStandardStart(lesson.startFen) && (
-                      <p className="text-xs">Custom start position</p>
-                    )}
-
-                    {course.status === 'draft' && promptCard}
-
-                    {currentStep ? (
-                      <div className="rounded-xl border border-accent/40 bg-accent/10 p-3">
-                        <p className="text-xs font-bold uppercase tracking-wider text-accent-strong">
-                          Ply {currentStep.ply}
-                        </p>
-                        <p className="mt-1 text-sm leading-6 text-ink">{currentStep.prompt}</p>
-                        {hint && (
-                          <p className="mt-2 text-xs leading-5 text-muted">
-                            {currentStep.hint ??
-                              (currentStep.expected[0]
-                                ? `Try ${currentStep.expected[0]}.`
-                                : 'No hint for this step.')}
-                          </p>
-                        )}
-                      </div>
-                    ) : ply < lesson.moves.length ? (
-                      <div className="rounded-xl border border-line bg-panel-2 p-3 text-sm">
-                        Coach is playing the mainline reply…
-                      </div>
-                    ) : (
-                      <div className="rounded-xl border border-line bg-panel-2 p-3 text-sm">
-                        Mainline complete. Replay the lesson or answer its questions below.
-                      </div>
-                    )}
-
-                    <div>
-                      <p className="text-xs font-bold uppercase tracking-wider">Steps</p>
-                      <ul className="mt-2 space-y-1">
-                        {lesson.steps.map((step) => {
-                          const done = completed.has(stepKey(lesson.id, step.ply));
-                          return (
-                            <li key={step.ply}>
-                              <button
-                                type="button"
-                                className="flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-white/10"
-                                onClick={() => {
-                                  setPly(Math.max(0, step.ply - 1));
-                                  setActiveQuizId(null);
-                                  setQuizPlay(null);
-                                  clearPrompt();
-                                }}
-                              >
-                                <span
-                                  className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
-                                    done
-                                      ? 'bg-emerald-500/20 text-emerald-200'
-                                      : 'bg-panel-2 text-muted'
-                                  }`}
-                                >
-                                  {done ? <CheckIcon className="h-3.5 w-3.5" /> : step.ply}
-                                </span>
-                                <span className="min-w-0 flex-1 truncate text-sm">
-                                  {step.prompt}
-                                </span>
-                              </button>
-                            </li>
-                          );
-                        })}
-                      </ul>
-                      {lesson.steps.length === 0 && (
-                        <p className="mt-2 text-xs">
-                          No prompts yet — this lesson only plays the mainline.
-                        </p>
-                      )}
-                    </div>
-
-                    {lessonQuestions.length > 0 &&
-                      (stepsComplete ? (
-                        <div>
-                          <p className="text-xs font-bold uppercase tracking-wider">
-                            Lesson questions
-                          </p>
-                          <div className="mt-2 space-y-2.5">
-                            {lessonQuestions.map((quiz) => quizCard(quiz))}
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="rounded-xl border border-line bg-panel-2 p-3">
-                          <p className="font-semibold text-ink">Questions unlock after the steps</p>
-                          <p className="mt-1 text-sm leading-6">
-                            Complete {Math.max(0, totalSteps - doneSteps)} more step
-                            {Math.max(0, totalSteps - doneSteps) === 1 ? '' : 's'} to answer{' '}
-                            {lessonQuestions.length} question
-                            {lessonQuestions.length === 1 ? '' : 's'} for this lesson.
-                          </p>
-                        </div>
-                      ))}
-
-                    {courseReviewQuizzes.length > 0 && (
-                      <div>
-                        <p className="text-xs font-bold uppercase tracking-wider">Course review</p>
-                        <div className="mt-2 space-y-2.5">
-                          {courseReviewQuizzes.map((quiz) => quizCard(quiz))}
-                        </div>
-                      </div>
-                    )}
-                  </>
-                ) : null
-              ) : (
-                <HistoryTab lesson={lesson} course={course} />
-              )}
-            </div>
+                )}
+                {panelBody}
+              </>
+            )}
           </div>
 
-          <div className="shrink-0 rounded-xl border border-line bg-panel p-2">
-            {activeQuiz ? (
-              <div className="flex items-center gap-2">
-                <span className="min-w-0 flex-1 truncate text-sm text-muted">
-                  {activeQuiz.kind === 'move'
-                    ? activeQuizPlay
-                      ? `Your move: ${activeQuizPlay.lastMove.san}`
-                      : `Play on the board: ${activeQuiz.prompt}`
-                    : 'Choose an option in the question.'}
-                </span>
-                <button
-                  type="button"
-                  className="btn btn-secondary px-3 py-1.5 text-sm"
-                  onClick={() => {
-                    setActiveQuizId(null);
-                    setQuizPlay(null);
-                    setFeedback(null);
-                  }}
-                >
-                  Close quiz
-                </button>
-              </div>
-            ) : lesson ? (
-              <div className="flex gap-1.5">
-                <button
-                  type="button"
-                  className="btn btn-secondary flex-1 py-2"
-                  disabled={lessonIndex <= 0}
-                  onClick={() => {
-                    selectLesson(lessonIndex - 1);
-                  }}
-                  aria-label="Previous lesson"
-                  title="Previous lesson"
-                >
-                  <SkipBackIcon className="h-4 w-4" />
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-secondary flex-2 py-2 text-sm"
-                  disabled={mainlineComplete ? false : !currentStep || busy}
-                  onClick={() => {
-                    if (mainlineComplete) {
-                      setPly(0);
-                      setFeedback(null);
-                      return;
-                    }
-                    setHint(true);
-                  }}
-                  title={
-                    mainlineComplete
-                      ? 'Replay this lesson from the start'
-                      : 'Shows the move on the board.'
-                  }
-                >
-                  {mainlineComplete ? 'Replay' : 'Hint'}
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-secondary flex-1 py-2"
-                  disabled={lessonIndex >= course.lessons.length - 1}
-                  onClick={() => {
-                    selectLesson(lessonIndex + 1);
-                  }}
-                  aria-label="Next lesson"
-                  title="Next lesson"
-                >
-                  <SkipForwardIcon className="h-4 w-4" />
-                </button>
-              </div>
-            ) : null}
-          </div>
+          <div className="shrink-0 rounded-xl border border-line bg-panel p-2">{footer}</div>
         </aside>
       </div>
     </div>

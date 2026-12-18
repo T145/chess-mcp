@@ -1,5 +1,18 @@
 @import 'tailwindcss';
 
+/*
+ * Chess.com's move-list piece icons are glyphs from its "Chess V3" icon font.
+ * The woff2 is mirrored into web/public/fonts (see that folder's README) and
+ * loaded `block`, as Chess.com does: a failed load shows nothing rather than
+ * flashing the private-use code points as tofu boxes.
+ */
+@font-face {
+  display: block;
+  font-family: 'Chess V3';
+  font-weight: 400;
+  src: url('/fonts/chessglyph-v3.woff2') format('woff2');
+}
+
 @theme {
   --color-surface: #0d1014;
   --color-panel: #151a20;
@@ -219,6 +232,64 @@ a {
     color: #f0d49a;
     border-color: rgba(218, 165, 74, 0.4);
     background: rgba(218, 165, 74, 0.1);
+  }
+
+  /*
+   * A piece inside a lesson's move notation. Chess.com's icon stylesheet pairs
+   * a hollow and a solid glyph per piece and swaps them in dark mode (White
+   * solid, Black outlined); this app is dark-only, so the dark pairings are
+   * used. The glyph takes the move's own text colour like any icon font.
+   */
+  .move-piece {
+    display: inline-block;
+    margin-right: 0.08em;
+    font-family: 'Chess V3';
+    font-size: 1.3em;
+    font-style: normal;
+    font-weight: 400;
+    line-height: 1;
+    text-align: center;
+    text-transform: none;
+  }
+
+  .move-piece.king-white::before {
+    content: '\100';
+  }
+
+  .move-piece.king-black::before {
+    content: '\104';
+  }
+
+  .move-piece.queen-white::before {
+    content: '\12e';
+  }
+
+  .move-piece.queen-black::before {
+    content: '\136';
+  }
+
+  .move-piece.rook-white::before {
+    content: '\13d';
+  }
+
+  .move-piece.rook-black::before {
+    content: '\13b';
+  }
+
+  .move-piece.bishop-white::before {
+    content: '\102';
+  }
+
+  .move-piece.bishop-black::before {
+    content: '\c4';
+  }
+
+  .move-piece.knight-white::before {
+    content: '\c7';
+  }
+
+  .move-piece.knight-black::before {
+    content: '\116';
   }
 
   .dialog-panel {

@@ -1,6 +1,7 @@
 import { UserError } from '../errors.js';
 import { generateGameId } from '../ids.js';
 import type {
+  Chapter,
   Course,
   CourseOpening,
   CourseSnapshot,
@@ -13,7 +14,13 @@ import { Emitter } from '../shared/emitter.js';
 import { cleanDisplayName } from '../shared/text.js';
 import { hashToken, newToken } from '../tokens.js';
 import { CourseStorage } from './storage.js';
-import { normalizeCourse, normalizeLesson, normalizeQuiz } from './validate.js';
+import {
+  chapterTestProblem,
+  normalizeChapter,
+  normalizeCourse,
+  normalizeLesson,
+  normalizeQuiz
+} from './validate.js';
 
 interface CreateCourseOptions {
   title: string;
@@ -22,7 +29,6 @@ interface CreateCourseOptions {
   authorKind: SeatKind;
   authorName: string;
   description?: string;
-  history?: string;
 }
 
 interface CourseStoreOptions {
@@ -40,10 +46,18 @@ interface AddedLesson {
   lesson: Lesson;
 }
 
+interface AddedChapter {
+  course: PublicCourse;
+  chapter: Chapter;
+}
+
 interface AddedQuiz {
   course: PublicCourse;
   quiz: QuizItem;
 }
+
+/** A course built around an opening starts with an empty history chapter. */
+const HISTORY_CHAPTER = { id: 'history', title: 'History' };
 
 type CourseEvent = { type: 'course'; course: PublicCourse } | { type: 'deleted'; id: string };
 
@@ -97,12 +111,12 @@ export class CourseStore {
       opening: options.opening ?? null,
       author: { kind: options.authorKind, name: cleanDisplayName(options.authorName, 'Author') },
       status: 'draft',
+      chapters: options.opening ? [HISTORY_CHAPTER] : [],
       lessons: [],
       quizzes: [],
       createdAt: now,
       updatedAt: now,
-      ...(options.description ? { description: options.description } : {}),
-      ...(options.history ? { history: options.history } : {})
+      ...(options.description ? { description: options.description } : {})
     });
 
     const token = newToken();
@@ -119,6 +133,7 @@ export class CourseStore {
   addLesson(id: string, token: string, input: unknown): AddedLesson {
     const snapshot = this.authorized(id, token);
     const lesson = normalizeLesson(input);
+    this.requireChapter(snapshot.course, lesson);
     if (snapshot.course.lessons.some((existing) => existing.id === lesson.id)) {
       throw new UserError(`Lesson id "${lesson.id}" already exists in this course.`);
     }
@@ -142,6 +157,7 @@ export class CourseStore {
   updateLesson(id: string, token: string, input: unknown): AddedLesson {
     const snapshot = this.authorized(id, token);
     const lesson = normalizeLesson(input);
+    this.requireChapter(snapshot.course, lesson);
     const index = snapshot.course.lessons.findIndex((existing) => existing.id === lesson.id);
     if (index < 0) {
       throw new UserError(
@@ -202,23 +218,47 @@ export class CourseStore {
     return { course: next.course, quiz };
   }
 
+  /** Append a chapter divider; its ids become valid `lesson.chapter` values. */
+  addChapter(id: string, token: string, input: unknown): AddedChapter {
+    const snapshot = this.authorized(id, token);
+    const chapter = normalizeChapter(input);
+    if (snapshot.course.chapters.some((existing) => existing.id === chapter.id)) {
+      throw new UserError(`Chapter id "${chapter.id}" already exists in this course.`);
+    }
+    this.requireTestQuizzes(snapshot.course, chapter);
+    const course: Course = {
+      ...snapshot.course,
+      chapters: [...snapshot.course.chapters, chapter],
+      updatedAt: Date.now()
+    };
+    const next = this.replace(snapshot, course);
+    return { course: next.course, chapter };
+  }
+
+  /** Replace a chapter in place (same id), typically to attach its test. */
+  updateChapter(id: string, token: string, input: unknown): AddedChapter {
+    const snapshot = this.authorized(id, token);
+    const chapter = normalizeChapter(input);
+    const index = snapshot.course.chapters.findIndex((existing) => existing.id === chapter.id);
+    if (index < 0) {
+      throw new UserError(
+        `Chapter "${chapter.id}" does not exist in this course. Use add_chapter to create it.`
+      );
+    }
+    this.requireTestQuizzes(snapshot.course, chapter);
+    const chapters = [...snapshot.course.chapters];
+    chapters[index] = chapter;
+    const course: Course = { ...snapshot.course, chapters, updatedAt: Date.now() };
+    const next = this.replace(snapshot, course);
+    return { course: next.course, chapter };
+  }
+
   publish(id: string, token: string): PublicCourse {
     const snapshot = this.authorized(id, token);
     if (snapshot.course.lessons.length === 0) {
       throw new UserError('Add at least one lesson before publishing the course.');
     }
     const course: Course = { ...snapshot.course, status: 'ready', updatedAt: Date.now() };
-    return this.replace(snapshot, course).course;
-  }
-
-  /** Replace the course-level historical context shown in the History tab. */
-  setHistory(id: string, token: string, history: string): PublicCourse {
-    const snapshot = this.authorized(id, token);
-    const course = normalizeCourse({
-      ...snapshot.course,
-      history,
-      updatedAt: Date.now()
-    });
     return this.replace(snapshot, course).course;
   }
 
@@ -244,6 +284,22 @@ export class CourseStore {
       throw new UserError('Invalid author token for this course.');
     }
     return snapshot;
+  }
+
+  /** A lesson may name a chapter, but not one that has not been added yet. */
+  private requireChapter(course: Readonly<Course>, lesson: Readonly<Lesson>): void {
+    if (lesson.chapter === undefined) return;
+    if (!course.chapters.some((chapter) => chapter.id === lesson.chapter)) {
+      throw new UserError(
+        `Chapter not found: ${lesson.chapter}. Use add_chapter to create it first.`
+      );
+    }
+  }
+
+  /** Chapter tests answer existing quizzes, each of them in one chapter only. */
+  private requireTestQuizzes(course: Readonly<Course>, chapter: Readonly<Chapter>): void {
+    const problem = chapterTestProblem(course, chapter);
+    if (problem) throw new UserError(problem);
   }
 
   /** Store a validated course and broadcast it. */
@@ -299,12 +355,13 @@ export type CourseRoutes = Pick<
   | 'list'
   | 'get'
   | 'create'
+  | 'addChapter'
+  | 'updateChapter'
   | 'addLesson'
   | 'updateLesson'
   | 'addQuiz'
   | 'updateQuiz'
   | 'publish'
-  | 'setHistory'
   | 'delete'
   | 'subscribe'
 >;

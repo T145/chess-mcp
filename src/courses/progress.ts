@@ -29,9 +29,16 @@ function parseSummary(value: unknown): QuizAttemptSummary | null {
 
 function parseProgress(value: unknown, courseId: string): CourseProgress | null {
   if (!isRecord(value)) return null;
-  const { learnerId, completed, quiz, updatedAt } = value;
+  const { learnerId, completed, read, quiz, updatedAt } = value;
   if (typeof learnerId !== 'string' || !ID_PATTERN.test(learnerId)) return null;
   if (!Array.isArray(completed) || !completed.every((entry) => typeof entry === 'string')) {
+    return null;
+  }
+  // Rows written before informational lessons existed have no `read` list.
+  if (
+    read !== undefined &&
+    (!Array.isArray(read) || !read.every((entry) => typeof entry === 'string'))
+  ) {
     return null;
   }
   if (!isRecord(quiz)) return null;
@@ -44,10 +51,13 @@ function parseProgress(value: unknown, courseId: string): CourseProgress | null 
   }
   if (!isFiniteNumber(updatedAt)) return null;
 
+  const readList: string[] = Array.isArray(read) ? read : [];
+
   return {
     courseId,
     learnerId,
     completed: [...new Set(completed)],
+    read: [...new Set(readList)],
     quiz: parsedQuiz,
     updatedAt
   };
@@ -62,7 +72,7 @@ function checkId(value: string, label: string): string {
 }
 
 function emptyProgress(courseId: string, learnerId: string): CourseProgress {
-  return { courseId, learnerId, completed: [], quiz: {}, updatedAt: 0 };
+  return { courseId, learnerId, completed: [], read: [], quiz: {}, updatedAt: 0 };
 }
 
 /** Mutable working copy used inside {@link ProgressStore.update}. */
@@ -70,6 +80,7 @@ interface MutableCourseProgress {
   courseId: string;
   learnerId: string;
   completed: string[];
+  read: string[];
   quiz: Record<string, QuizAttemptSummary>;
   updatedAt: number;
 }
@@ -129,6 +140,14 @@ export class ProgressStore {
     });
   }
 
+  /** Mark an informational lesson as read. Idempotent, like a completed step. */
+  recordRead(courseId: string, learnerId: string, lessonId: string): ProgressView {
+    const lesson = checkId(lessonId, 'lessonId');
+    return this.update(courseId, learnerId, (progress) => {
+      if (!progress.read.includes(lesson)) progress.read.push(lesson);
+    });
+  }
+
   /** Drop all progress for a deleted course. */
   remove(courseId: string): void {
     const id = checkId(courseId, 'courseId');
@@ -153,6 +172,7 @@ export class ProgressStore {
     const next: MutableCourseProgress = {
       ...current,
       completed: [...current.completed],
+      read: [...current.read],
       quiz: structuredClone(current.quiz),
       updatedAt: Date.now()
     };
@@ -223,5 +243,5 @@ export class ProgressStore {
 
 export type ProgressRoutes = Pick<
   ProgressStore,
-  'get' | 'recordStep' | 'recordQuiz' | 'remove' | 'subscribe'
+  'get' | 'recordStep' | 'recordRead' | 'recordQuiz' | 'remove' | 'subscribe'
 >;

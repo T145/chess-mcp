@@ -7,8 +7,15 @@ import { describe, expect, it } from 'vitest';
 
 import { CourseStore } from '../src/courses/store.js';
 import { courseWarnings, normalizeLesson, parseCourseSnapshot } from '../src/courses/validate.js';
+import type { Lesson } from '../src/shared/course.js';
 
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+
+/** Narrow a lesson in an assertion: these fixtures are always interactive. */
+function interactive(lesson: Lesson | undefined): Extract<Lesson, { kind: 'interactive' }> {
+  if (!lesson || lesson.kind !== 'interactive') throw new Error('expected an interactive lesson');
+  return lesson;
+}
 
 function fenAfter(moves: readonly string[]): string {
   const chess = new Chess();
@@ -76,9 +83,9 @@ describe('CourseStore', { tags: ['integration'] }, () => {
     expect(created.token).toMatch(/^[a-f0-9]+$/u);
 
     const added = store.addLesson(created.course.id, created.token, introLesson());
-    expect(added.lesson.moves).toEqual(['e4', 'e5', 'Nf3', 'Nc6', 'Bb5']);
+    expect(interactive(added.lesson).moves).toEqual(['e4', 'e5', 'Nf3', 'Nc6', 'Bb5']);
     // A step with no `expected` defaults to the mainline move.
-    expect(added.lesson.steps[0]?.expected).toEqual(['e4']);
+    expect(interactive(added.lesson).steps[0]?.expected).toEqual(['e4']);
 
     store.addQuiz(created.course.id, created.token, moveQuiz());
     store.addQuiz(created.course.id, created.token, choiceQuiz());
@@ -208,9 +215,9 @@ describe('CourseStore', { tags: ['integration'] }, () => {
     expect(updated.course.lessons.map((lesson) => lesson.id)).toEqual(['intro', 'second']);
     expect(updated.course.lessons[0]?.title).toBe('The Ruy Lopez (corrected)');
     expect(updated.course.lessons[0]?.intro).toBe('Corrected introduction.');
-    expect(updated.course.lessons[0]?.steps.map((step) => step.ply)).toEqual([1, 5]);
+    expect(interactive(updated.course.lessons[0]).steps.map((step) => step.ply)).toEqual([1, 5]);
     // A step with no `expected` still defaults to the mainline move.
-    expect(updated.course.lessons[0]?.steps[0]?.expected).toEqual(['e4']);
+    expect(interactive(updated.course.lessons[0]).steps[0]?.expected).toEqual(['e4']);
     // The quiz still points at a real lesson: updating in place does not orphan it.
     expect(updated.course.quizzes[0]?.lessonId).toBe('intro');
     expect(courseWarnings(updated.course)).toEqual([]);
@@ -245,8 +252,8 @@ describe('CourseStore', { tags: ['integration'] }, () => {
 
     const stored = store.get(id).lessons[0];
     expect(stored?.title).toBe('The Ruy Lopez (corrected)');
-    expect(stored?.moves).toEqual(['e4', 'e5', 'Nf3', 'Nc6', 'Bb5']);
-    expect(stored?.steps).toHaveLength(2);
+    expect(interactive(stored).moves).toEqual(['e4', 'e5', 'Nf3', 'Nc6', 'Bb5']);
+    expect(interactive(stored).steps).toHaveLength(2);
 
     // A published course can still be repaired, and it stays published.
     store.publish(id, token);
@@ -312,6 +319,151 @@ describe('normalising authored text', { tags: ['unit'] }, () => {
     const lesson = normalizeLesson(introLesson());
 
     expect(lesson.title).toBe('The Ruy Lopez');
-    expect(lesson.steps[0]?.prompt).toBe('Claim the centre with the king pawn.');
+    expect(interactive(lesson).steps[0]?.prompt).toBe('Claim the centre with the king pawn.');
+  });
+
+  it('accepts a famous-game mainline longer than 60 plies', () => {
+    // Knight shuffles repeat legally, so they generate any length of line.
+    const cycle = ['Nf3', 'Nf6', 'Ng1', 'Ng8'];
+    const fullGame = Array.from({ length: 19 }, () => cycle).flat();
+    expect(fullGame).toHaveLength(76);
+    const lesson = normalizeLesson({
+      id: 'famous',
+      title: 'A famous game',
+      startFen: START,
+      moves: fullGame,
+      steps: []
+    });
+    expect(interactive(lesson).moves).toHaveLength(76);
+
+    const tooLong = Array.from({ length: 30 }, () => cycle).flat();
+    expect(tooLong).toHaveLength(120);
+    expect(() =>
+      normalizeLesson({
+        id: 'too-long',
+        title: 'Too long',
+        startFen: START,
+        moves: [...tooLong, 'Nf3'],
+        steps: []
+      })
+    ).toThrow(/between 0 and 120/u);
+  });
+});
+
+function infoLesson(overrides: Readonly<Record<string, unknown>> = {}) {
+  return {
+    id: 'origins',
+    kind: 'informational',
+    title: 'Where the name comes from',
+    chapter: 'history',
+    body: 'Named after Ruy Lopez de Segura, who analysed it in 1561.',
+    citations: [
+      { title: 'Libro de la invencion liberal', url: 'https://example.com/libro', year: '1561' }
+    ],
+    ...overrides
+  };
+}
+
+describe('chapters and informational lessons', { tags: ['unit'] }, () => {
+  it('requires a body and at least one http(s) citation', () => {
+    expect(() => normalizeLesson({ ...infoLesson(), citations: undefined })).toThrow(/citations/u);
+    expect(() =>
+      normalizeLesson({ ...infoLesson(), citations: [{ title: 'Book', url: 'ftp://example.com' }] })
+    ).toThrow(/http/u);
+    expect(() =>
+      normalizeLesson({ ...infoLesson(), citations: [{ title: 'Book', url: 'nope' }] })
+    ).toThrow(/http/u);
+    expect(() => normalizeLesson({ ...infoLesson(), body: '   ' })).toThrow(/body/u);
+
+    const lesson = normalizeLesson(infoLesson());
+    if (lesson.kind !== 'informational') throw new Error('expected an informational lesson');
+    expect(lesson.citations).toEqual([
+      { title: 'Libro de la invencion liberal', url: 'https://example.com/libro', year: '1561' }
+    ]);
+  });
+
+  it('validates chapters, lesson membership, and chapter tests', () => {
+    const store = new CourseStore();
+    const created = store.create({
+      title: 'Ruy',
+      side: 'white',
+      opening: { eco: 'C60', name: 'Ruy Lopez', moves: ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5'] },
+      authorKind: 'llm',
+      authorName: 'Coach'
+    });
+    const id = created.course.id;
+    const token = created.token;
+    // An opening course starts with the empty history chapter.
+    expect(created.course.chapters).toEqual([{ id: 'history', title: 'History', testQuizzes: [] }]);
+
+    // A lesson cannot point at a chapter that has not been added yet.
+    expect(() => store.addLesson(id, token, { ...introLesson(), chapter: 'tactics' })).toThrow(
+      /Chapter not found/iu
+    );
+
+    store.addChapter(id, token, { id: 'tactics', title: 'Main lines' });
+    expect(() => store.addChapter(id, token, { id: 'tactics', title: 'Again' })).toThrow(
+      /already exists/iu
+    );
+
+    const added = store.addLesson(id, token, { ...introLesson(), chapter: 'history' });
+    expect(added.lesson.chapter).toBe('history');
+    expect(added.course.chapters.map((chapter) => chapter.id)).toEqual(['history', 'tactics']);
+
+    // Tests name real quizzes that do not already end a lesson.
+    expect(() =>
+      store.updateChapter(id, token, { id: 'tactics', title: 'Main', testQuizzes: ['missing'] })
+    ).toThrow(/unknown quiz/iu);
+    store.addQuiz(id, token, moveQuiz());
+    expect(() =>
+      store.updateChapter(id, token, { id: 'tactics', title: 'Main', testQuizzes: ['find-nf3'] })
+    ).toThrow(/ends lesson/iu);
+    expect(() => store.updateChapter(id, token, { id: 'missing', title: 'Main' })).toThrow(
+      /does not exist/iu
+    );
+
+    store.addQuiz(id, token, { ...choiceQuiz(), id: 'chapter-test-q', lessonId: undefined });
+    const updated = store.updateChapter(id, token, {
+      id: 'tactics',
+      title: 'Main lines',
+      testQuizzes: ['chapter-test-q']
+    });
+    // Replaced in place: the chapter keeps its position.
+    expect(updated.chapter.testQuizzes).toEqual(['chapter-test-q']);
+    expect(updated.course.chapters.map((chapter) => chapter.id)).toEqual(['history', 'tactics']);
+
+    // A quiz belongs to one chapter test only.
+    expect(() =>
+      store.addChapter(id, token, { id: 'more', title: 'More', testQuizzes: ['chapter-test-q'] })
+    ).toThrow(/already in the test/iu);
+    // And a test never lists the same quiz twice.
+    expect(() =>
+      store.updateChapter(id, token, {
+        id: 'tactics',
+        title: 'Main lines',
+        testQuizzes: ['chapter-test-q', 'chapter-test-q']
+      })
+    ).toThrow(/more than once/iu);
+  });
+
+  it('reads snapshots written before chapters and lesson kinds existed', () => {
+    const snapshot = parseCourseSnapshot({
+      version: 1,
+      authorTokenHash: 'abc',
+      course: {
+        id: 'legacy01',
+        title: 'Legacy',
+        side: 'white',
+        status: 'ready',
+        author: { kind: 'llm', name: 'Coach' },
+        opening: null,
+        lessons: [introLesson()],
+        quizzes: [],
+        createdAt: 1,
+        updatedAt: 1
+      }
+    });
+    expect(snapshot?.course.chapters).toEqual([]);
+    expect(snapshot?.course.lessons[0]?.kind).toBe('interactive');
   });
 });

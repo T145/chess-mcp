@@ -233,6 +233,23 @@ describe('course HTTP API and WebSocket', { tags: ['integration'] }, () => {
       expect(rejected.body.expected).toEqual(['Nf3']);
       expect(rejected.body.progress.completed).toEqual(['intro:1']);
 
+      // The lesson's quiz unlocks once its steps are done.
+      const lockedQuiz = await post<{ error: string }>(
+        server.base,
+        `/api/courses/${courseId}/quizzes/bishop-square/answer`,
+        { learnerId: 'learner-1', answer: 'b5' }
+      );
+      expect(lockedQuiz.status).toBe(400);
+      expect(lockedQuiz.body.error).toMatch(/unlocks once lesson/iu);
+
+      const completed = await post<StepAttemptResult>(
+        server.base,
+        `/api/courses/${courseId}/lessons/intro/attempt`,
+        { learnerId: 'learner-1', ply: 3, move: 'Nf3' }
+      );
+      expect(completed.body.accepted).toBe(true);
+      expect(completed.body.progress.completed).toEqual(['intro:1', 'intro:3']);
+
       const wrongMove = await post<QuizAnswerResult>(
         server.base,
         `/api/courses/${courseId}/quizzes/find-nf3/answer`,
@@ -270,7 +287,7 @@ describe('course HTTP API and WebSocket', { tags: ['integration'] }, () => {
         `${server.base}/api/courses/${courseId}/progress?learnerId=learner-1`
       );
       const progressBody = (await progress.json()) as CourseProgressResponse;
-      expect(progressBody.progress.completed).toEqual(['intro:1']);
+      expect(progressBody.progress.completed).toEqual(['intro:1', 'intro:3']);
 
       const withProgress = await fetch(`${server.base}/api/courses?learnerId=learner-1`);
       const withProgressBody = (await withProgress.json()) as CourseListResponse;
@@ -352,6 +369,109 @@ describe('course HTTP API and WebSocket', { tags: ['integration'] }, () => {
       );
       const anonymousBody = (await anonymous.json()) as CourseProgressResponse;
       expect(anonymousBody.progress.completed).toEqual([]);
+    } finally {
+      await server.close();
+    }
+  });
+
+  it('locks lessons, chapter tests, and review quizzes until prerequisites are complete', async () => {
+    const server = await startServer();
+    try {
+      const created = await post<CreateCourseResponse>(server.base, '/api/courses', {
+        name: 'Alice',
+        side: 'white'
+      });
+      const courseId = created.body.course.id;
+      const token = created.body.token;
+
+      server.courses.addChapter(courseId, token, { id: 'history', title: 'History' });
+      server.courses.addChapter(courseId, token, { id: 'theory', title: 'Theory' });
+      server.courses.addLesson(courseId, token, {
+        id: 'origins',
+        kind: 'informational',
+        title: 'Origins',
+        chapter: 'history',
+        body: 'Named after Ruy Lopez de Segura.',
+        citations: [{ title: 'Libro', url: 'https://example.com/libro' }]
+      });
+      server.courses.addLesson(courseId, token, { ...lesson(), id: 'intro', chapter: 'history' });
+      server.courses.addLesson(courseId, token, { ...lesson(), id: 'second', chapter: 'theory' });
+      server.courses.addQuiz(courseId, token, quiz());
+      server.courses.addQuiz(courseId, token, {
+        ...quiz(),
+        id: 'history-test',
+        lessonId: undefined
+      });
+      server.courses.addQuiz(courseId, token, {
+        ...quiz(),
+        id: 'course-review',
+        lessonId: undefined
+      });
+      server.courses.updateChapter(courseId, token, {
+        id: 'history',
+        title: 'History',
+        testQuizzes: ['history-test']
+      });
+
+      const attempt = (lessonId: string, ply: number, move: string) =>
+        post<StepAttemptResult & { error?: string }>(
+          server.base,
+          `/api/courses/${courseId}/lessons/${lessonId}/attempt`,
+          { learnerId: 'learner-1', ply, move }
+        );
+      const answer = (quizId: string) =>
+        post<QuizAnswerResult & { error?: string }>(
+          server.base,
+          `/api/courses/${courseId}/quizzes/${quizId}/answer`,
+          { learnerId: 'learner-1', answer: 'b5' }
+        );
+      const read = (lessonId: string) =>
+        post<CourseProgressResponse & { error?: string }>(
+          server.base,
+          `/api/courses/${courseId}/lessons/${lessonId}/read`,
+          { learnerId: 'learner-1' }
+        );
+
+      // The interactive lesson waits behind the reading in the same chapter.
+      const early = await attempt('intro', 1, 'e4');
+      expect(early.status).toBe(400);
+      expect(early.body.error).toMatch(/locked/iu);
+      const earlyRead = await read('intro');
+      expect(earlyRead.status).toBe(400);
+      expect(earlyRead.body.error).toMatch(/locked/iu);
+
+      const readings = await read('origins');
+      expect(readings.status).toBe(200);
+      expect(readings.body.progress.read).toEqual(['origins']);
+      // Marking as read is idempotent, and interactive lessons refuse it.
+      expect((await read('origins')).body.progress.read).toEqual(['origins']);
+      const wrongKind = await read('intro');
+      expect(wrongKind.status).toBe(400);
+      expect(wrongKind.body.error).toMatch(/interactive/iu);
+
+      expect((await attempt('intro', 1, 'e4')).body.accepted).toBe(true);
+      // The lesson's quiz waits for the second step.
+      const earlyQuiz = await answer('bishop-square');
+      expect(earlyQuiz.status).toBe(400);
+      expect(earlyQuiz.body.error).toMatch(/unlocks once lesson/iu);
+      expect((await attempt('intro', 3, 'Nf3')).body.accepted).toBe(true);
+
+      // The chapter test waits for the lesson quiz, which completes the lesson.
+      const lockedTest = await answer('history-test');
+      expect(lockedTest.status).toBe(400);
+      expect(lockedTest.body.error).toMatch(/until chapter "History" is complete/iu);
+      expect((await answer('bishop-square')).body.correct).toBe(true);
+
+      // The next chapter and the course review wait for the chapter test.
+      const blockedNext = await attempt('second', 1, 'e4');
+      expect(blockedNext.status).toBe(400);
+      expect(blockedNext.body.error).toMatch(/locked/iu);
+      const earlyReview = await answer('course-review');
+      expect(earlyReview.status).toBe(400);
+      expect(earlyReview.body.error).toMatch(/course is complete/iu);
+
+      expect((await answer('history-test')).body.correct).toBe(true);
+      expect((await attempt('second', 1, 'e4')).body.accepted).toBe(true);
     } finally {
       await server.close();
     }

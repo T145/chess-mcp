@@ -1,8 +1,30 @@
 import { describe, expect, it } from 'vitest';
 
-import { readMaterial } from '../src/shared/material.js';
+import { materialBalance, pieceCounts, readMaterial } from '../src/shared/material.js';
 
 const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+
+describe('piece counts and balance', { tags: ['unit'] }, () => {
+  it('counts the pieces each colour still has', () => {
+    expect(pieceCounts(START_FEN, 'white')).toEqual({ q: 1, r: 2, b: 2, n: 2, p: 8 });
+    expect(pieceCounts(START_FEN, 'black')).toEqual({ q: 1, r: 2, b: 2, n: 2, p: 8 });
+    // A promoted queen reads as a queen, and the pawn that made it is gone.
+    expect(pieceCounts('rnbqkbnr/pppppppp/8/8/Q7/8/PPPPPPP1/RNBQKBNR w - - 0 1', 'white')).toEqual({
+      q: 2,
+      r: 2,
+      b: 2,
+      n: 2,
+      p: 7
+    });
+  });
+
+  it('reads the static balance from the FEN', () => {
+    expect(materialBalance(START_FEN)).toBe(0);
+    // Black is missing its queen; White is missing both rooks.
+    expect(materialBalance('rnb1kbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1')).toBe(9);
+    expect(materialBalance('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/1NBQKBN1 w kq - 0 1')).toBe(-10);
+  });
+});
 
 describe('readMaterial', { tags: ['unit'] }, () => {
   it('reports no captures at the start of a game', () => {
@@ -78,6 +100,44 @@ describe('readMaterial', { tags: ['unit'] }, () => {
 
     expect(material.black.captured).toEqual(['p']);
     expect(material.black.value).toBe(1);
+  });
+
+  it('credits a black promotion to the black army', () => {
+    // Black's a-pawn promoted on a1, taking White's a1 rook on its way.
+    const fen = 'rnbqkbnr/1ppppppp/8/8/8/8/PPPPPPPP/qNBQKBNR w - - 0 1';
+    const moves = [{ san: 'a1=Q', from: 'a2', to: 'a1', color: 'black' as const, promotion: 'q' }];
+
+    const material = readMaterial(fen, moves);
+
+    expect(material.white.captured).toEqual([]);
+    expect(material.black.captured).toEqual(['r']);
+    expect(material.black.value).toBe(5);
+    expect(material.advantage).toBe(-5);
+  });
+
+  it('does not read a promoted queen as a lost queen', () => {
+    // White's original queen is gone and a pawn stands in for it on a4, so the
+    // missing queen is Black's capture, not White's.
+    const fen = 'rnbqkbnr/pppppppp/8/8/Q7/8/PPPPPPP1/RNB1KBNR w - - 0 1';
+    const moves = [{ san: 'a8=Q', from: 'a7', to: 'a8', color: 'white' as const, promotion: 'q' }];
+
+    const material = readMaterial(fen, moves);
+
+    expect(material.white.captured).toEqual([]);
+    expect(material.black.captured).toEqual(['q']);
+    expect(material.black.value).toBe(9);
+    expect(material.advantage).toBe(-9);
+  });
+
+  it('ignores a promotion naming a piece that cannot exist', () => {
+    // The army is unchanged, so the seventh missing pawn still reads as a capture.
+    const fen = 'rnbqkbnr/pppppppp/8/8/Q7/8/PPPPPPP1/RNBQKBNR w - - 0 1';
+    const moves = [{ san: 'a8=K', from: 'a7', to: 'a8', color: 'white' as const, promotion: 'k' }];
+
+    const material = readMaterial(fen, moves);
+
+    expect(material.black.captured).toEqual(['p']);
+    expect(material.advantage).toBe(-1);
   });
 
   it('treats an unreadable FEN as an empty board', () => {

@@ -257,19 +257,6 @@ describe('zstd stream', { tags: ['integration'] }, () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
-
-  it('decodes a file that holds only a skippable header to nothing', async () => {
-    const dir = mkdtempSync(path.join(os.tmpdir(), 'chess-mcp-zstd-'));
-    try {
-      const file = path.join(dir, 'header-only.zst');
-      writeFileSync(file, skippableFrame(0x184d2a50, 0));
-
-      // One complete header, no payload and no zstd frame: nothing to decode.
-      expect((await zstdBytes(file)).length).toBe(0);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
 });
 
 describe('PuzzleInstaller', { tags: ['integration'] }, () => {

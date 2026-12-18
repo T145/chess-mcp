@@ -246,6 +246,45 @@ describe('platform game import', { tags: ['unit'] }, () => {
     }
   });
 
+  it('caps a Lichess listing at the requested count', async () => {
+    const profiles = new ProfileStore();
+    const store = new GameStore({ profiles, autoTick: false });
+    try {
+      const fetchImpl: FetchLike = (url) => {
+        if (url.includes('/api/games/user/')) {
+          const lines = [
+            { id: 'g1', pgn: MATED_PGN, status: 'mate', variant: 'standard', speed: 'blitz' },
+            { id: 'g2', pgn: SECOND_PGN, status: 'resign', variant: 'standard', speed: 'rapid' },
+            { id: 'g3', pgn: RESIGNED_PGN, status: 'resign', variant: 'standard', speed: 'bullet' }
+          ];
+          return Promise.resolve(
+            textResponse(`${lines.map((line) => JSON.stringify(line)).join('\n')}\n`)
+          );
+        }
+        if (url.includes('/api/user/')) {
+          return Promise.resolve(
+            jsonResponse({
+              username: 'DrNykterstein',
+              perfs: { bullet: { games: 10, rating: 3263 } }
+            })
+          );
+        }
+        return Promise.resolve(jsonResponse({}, 404));
+      };
+
+      const service = new PlatformService({ profiles, store, fetchImpl });
+      const alice = profiles.signup({ username: 'alice', password: 'correct horse' });
+      await service.link(alice.profile.id, 'lichess', 'DrNykterstein');
+
+      // The server may stream more games than were asked for, so the reader stops at the count.
+      const listed = await service.listGames(alice.profile.id, 'lichess', 2);
+      expect(listed.games.map((game) => game.id)).toEqual(['g1', 'g2']);
+    } finally {
+      store.dispose();
+      profiles.dispose();
+    }
+  });
+
   it('imports only the selected games from a candidate list', async () => {
     const profiles = new ProfileStore();
     const store = new GameStore({ profiles, autoTick: false });

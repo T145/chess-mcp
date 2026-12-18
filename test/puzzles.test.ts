@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { zstdCompressSync } from 'node:zlib';
 import os from 'node:os';
 import path from 'node:path';
+import { createInterface } from 'node:readline';
 
 import { describe, expect, it } from 'vitest';
 
@@ -19,6 +20,7 @@ import { PuzzleInstaller } from '../src/puzzles/install.js';
 import { LICHESS_PUZZLE_RELEASE } from '../src/puzzles/release.js';
 import { PuzzleService } from '../src/puzzles/service.js';
 import { PuzzleStorage } from '../src/puzzles/storage.js';
+import { createZstdCsvStream } from '../src/puzzles/zstd.js';
 
 const SAMPLE =
   '00sHx,q3k1nr/1pp1nQpp/3p4/1P2p3/4P3/B1PP1b2/B5PP/5K2 b k - 0 17,e8d7 a2e6 d7d8 f7f8,1760,80,83,72,mate mateIn2 middlegame short,https://lichess.org/yyznGmXs/black#34,Italian_Game Italian_Game_Classical_Variation,';
@@ -154,6 +156,60 @@ describe('puzzle import', { tags: ['integration'] }, () => {
       expect(storage.get('fork1')).not.toBeNull();
     } finally {
       storage.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+function skippableFrame(magic: number, payloadLength: number): Buffer {
+  const header = Buffer.alloc(8);
+  header.writeUInt32LE(magic, 0);
+  header.writeUInt32LE(payloadLength, 4);
+  return Buffer.concat([header, Buffer.alloc(payloadLength, 0x2a)]);
+}
+
+async function zstdLines(file: string): Promise<string[]> {
+  const collected: string[] = [];
+  const reader = createInterface({ input: createZstdCsvStream(file), crlfDelay: Infinity });
+  try {
+    for await (const line of reader) collected.push(line);
+  } finally {
+    reader.close();
+  }
+  return collected;
+}
+
+describe('zstd stream', { tags: ['integration'] }, () => {
+  it('strips leading skippable frames at both ends of the magic range', async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'chess-mcp-zstd-'));
+    try {
+      const csv = 'PuzzleId,FEN,Moves\n00sHx,fen,abc';
+      const body = zstdCompressSync(Buffer.from(csv, 'utf8'));
+      const frames: readonly [string, Buffer][] = [
+        // The first and last magic values in the skippable range, both empty.
+        ['lowest magic', skippableFrame(0x184d2a50, 0)],
+        ['highest magic', skippableFrame(0x184d2a5f, 0)],
+        // A payload larger than one read chunk, so the skip spans several chunks.
+        ['payload across chunks', skippableFrame(0x184d2a55, 200_000)],
+        // Several frames in a row are all stripped before the real one.
+        [
+          'two frames',
+          Buffer.concat([skippableFrame(0x184d2a51, 3), skippableFrame(0x184d2a52, 1)])
+        ]
+      ];
+
+      const outputs = await Promise.all(
+        frames.map(([name, frame]) => {
+          const file = path.join(dir, `${name.replaceAll(' ', '-')}.zst`);
+          writeFileSync(file, Buffer.concat([frame, body]));
+          return zstdLines(file);
+        })
+      );
+
+      for (const output of outputs) {
+        expect(output).toEqual(['PuzzleId,FEN,Moves', '00sHx,fen,abc']);
+      }
+    } finally {
       rmSync(dir, { recursive: true, force: true });
     }
   });

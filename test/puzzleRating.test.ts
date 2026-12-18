@@ -388,6 +388,24 @@ describe('PuzzleProgressStore', { tags: ['integration'] }, () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it('drops only the oldest anonymous entry when the map is full', () => {
+    const dir = tempDir();
+    const store = new PuzzleProgressStore(dir);
+    try {
+      // The in-memory map holds 4096 entries, so the 4097th pushes out the first.
+      for (let index = 0; index < 4_097; index += 1) {
+        store.advance({ profileId: null, clientKey: `client-${index}` }, 'p1', 1);
+      }
+
+      expect(store.step({ profileId: null, clientKey: 'client-0' }, 'p1')).toBe(0);
+      expect(store.step({ profileId: null, clientKey: 'client-1' }, 'p1')).toBe(1);
+      expect(store.step({ profileId: null, clientKey: 'client-4096' }, 'p1')).toBe(1);
+    } finally {
+      store.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });
 
 describe('PuzzleService move order', { tags: ['integration'] }, () => {

@@ -40,6 +40,13 @@ export default defineConfig({
         plugins: [react()],
         test: {
           name: 'web',
+          /**
+           * The default `forks` pool boots a fresh Happy DOM environment for
+           * every file, and that boot dominates this project's run. `vmThreads`
+           * boots one environment per worker and still gives each file a fresh
+           * VM context, so state cannot leak the way `isolate: false` allows.
+           */
+          pool: 'vmThreads',
           environment: 'happy-dom',
           include: ['web/test/**/*.test.ts', 'web/test/**/*.test.tsx'],
           setupFiles: ['web/test/setup.ts']

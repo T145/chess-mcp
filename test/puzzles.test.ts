@@ -133,6 +133,30 @@ describe('puzzle import', { tags: ['integration'] }, () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it('keeps at most one puzzle per primary theme when the cap is one', async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'chess-mcp-puzzle-import-'));
+    const storage = new PuzzleStorage(dir);
+    try {
+      const header =
+        'PuzzleId,FEN,Moves,Rating,RatingDeviation,Popularity,NbPlays,Themes,GameUrl,OpeningTags,DailyDate';
+      // Two rows share the primary theme "mate"; the third starts with "fork".
+      const fork =
+        'fork1,rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1,e2e4 e7e5,1200,80,80,100,fork opening short,https://lichess.org/fork1/white,King_Pawn_Game,';
+      const csv = [header, SAMPLE, SAMPLE.replace('00sHx', '00sHy'), fork].join('\n');
+      const file = path.join(dir, 'puzzle.csv.zst');
+      writeFileSync(file, zstdCompressSync(Buffer.from(csv, 'utf8')));
+
+      const count = await importLichessPuzzles({ file, storage, maxRows: 10, perTheme: 1 });
+      expect(count).toBe(2);
+      expect(storage.get('00sHx')).not.toBeNull();
+      expect(storage.get('00sHy')).toBeNull();
+      expect(storage.get('fork1')).not.toBeNull();
+    } finally {
+      storage.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });
 
 describe('PuzzleInstaller', { tags: ['integration'] }, () => {

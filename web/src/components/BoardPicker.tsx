@@ -80,9 +80,7 @@ export function BoardPicker() {
 
       <fieldset className="min-w-0 border-0 p-0">
         <legend className="mb-2 text-sm font-semibold">Background</legend>
-        <p className="mb-2 text-xs text-muted">
-          Artwork from Chess.com&apos;s monthly bot drops, drawn behind the board.
-        </p>
+        <p className="mb-2 text-xs text-muted">Backdrops from Chess.com, drawn behind the board.</p>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
           <button
             type="button"

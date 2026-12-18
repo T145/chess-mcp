@@ -58,6 +58,7 @@ type PieceThemeAssetSource =
   | { readonly type: 'lichess'; readonly directory: string }
   | { readonly type: 'chesscom'; readonly slug: string }
   | { readonly type: 'chesscomAssets'; readonly slug: string }
+  | { readonly type: 'chesscomTheme'; readonly slug: string }
   | { readonly type: 'files'; readonly files: Readonly<Record<PieceCode, string>> };
 
 export interface RuntimePieceThemeDefinition extends PieceThemeMetadata {
@@ -328,10 +329,29 @@ const NEO_ANGLE_PIECE_THEME: LocalPieceThemeDefinition = {
   assetSource: { type: 'files', files: NEO_ANGLE_FILES }
 };
 
+/**
+ * The Trap Door Chess edition's Beast Games set. Chess.com publishes it as a
+ * named folder — `assets-themes.chess.com/image/pieces/trap_door/<size>/<piece>.png`
+ * — so it resolves like a cosmetic set, not as a single catalog id.
+ */
+const BEAST_GAMES_PIECE_THEME: LocalPieceThemeDefinition = {
+  id: 'chesscom-beast-games',
+  name: 'Beast Games',
+  author: 'Chess.com',
+  license: 'All rights reserved',
+  licenseUrl: 'https://www.chess.com/legal',
+  source: 'Chess.com',
+  sourceUrl: 'https://www.chess.com/variants/trap-door',
+  kind: 'local',
+  extension: 'png',
+  assetSource: { type: 'chesscomTheme', slug: 'trap_door' }
+};
+
 export const LOCAL_PIECE_THEMES: readonly LocalPieceThemeDefinition[] = [
   ...CHESSCOM_PIECE_THEMES,
   ...CHESSCOM_COSMETIC_PIECE_THEMES,
-  NEO_ANGLE_PIECE_THEME
+  NEO_ANGLE_PIECE_THEME,
+  BEAST_GAMES_PIECE_THEME
 ];
 
 export const RUNTIME_PIECE_THEMES: readonly RuntimePieceThemeDefinition[] = [

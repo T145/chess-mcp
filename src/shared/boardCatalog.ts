@@ -1,13 +1,18 @@
 import { BOARD_BACKGROUNDS } from './boardBackgrounds.js';
 import { DROP_BOARDS } from './boardDrops.js';
+import { EVENT_BOARDS } from './boardEvents.js';
 import { BOARD_THEMES } from './boardThemes.js';
 import type { BoardCatalogResponse, BoardThemeDefinition } from './boardTypes.js';
 
 /** The green board, which is also Chess.com's default. */
 export const DEFAULT_BOARD_THEME_ID = 'board-default';
 
-/** Every board the picker offers: the board-library styles, then the drops. */
-export const ALL_BOARD_THEMES: readonly BoardThemeDefinition[] = [...BOARD_THEMES, ...DROP_BOARDS];
+/** Every board the picker offers: library styles, drops, then event boards. */
+export const ALL_BOARD_THEMES: readonly BoardThemeDefinition[] = [
+  ...BOARD_THEMES,
+  ...DROP_BOARDS,
+  ...EVENT_BOARDS
+];
 
 const BOARD_THEME_IDS = new Set(ALL_BOARD_THEMES.map((theme) => theme.id));
 const BACKGROUND_IDS = new Set(BOARD_BACKGROUNDS.map((background) => background.id));

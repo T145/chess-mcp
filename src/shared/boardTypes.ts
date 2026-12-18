@@ -23,11 +23,17 @@ export interface BoardThemeDefinition extends BoardThemeMetadata {
   readonly texture: string | null;
   /** Set when the board ships with a monthly drop: one 1600 px board render. */
   readonly drop?: { readonly id: string; readonly file: '200.png' | '200.jpg' };
+  /** Full-board render for a named theme folder; drop boards use `drop`. */
+  readonly image?: string;
 }
 
-/** A backdrop drawn behind the board, one per monthly bot drop. */
+/**
+ * A backdrop drawn behind the board. Monthly drop art resolves by catalog id;
+ * an event or library backdrop carries its full source `url` instead.
+ */
 export interface BoardBackgroundDefinition extends BoardThemeMetadata {
-  readonly file: 'background.png' | 'background.jpg';
+  readonly file: 'background.png' | 'background.jpg' | 'background.jpeg';
+  readonly url?: string;
 }
 
 /** A board as sent to the web app; `textureUrl` is null until the file is ready. */

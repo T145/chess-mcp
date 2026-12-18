@@ -30,7 +30,8 @@ function fetchUrl(input: ReadonlyFetchInput): string {
 }
 
 function fakeFetch(input: ReadonlyFetchInput): Promise<Response> {
-  return Promise.resolve(new Response(fetchUrl(input).endsWith('.jpg') ? JPEG : PNG));
+  const url = fetchUrl(input);
+  return Promise.resolve(new Response(url.endsWith('.jpg') || url.endsWith('.jpeg') ? JPEG : PNG));
 }
 
 afterEach(() => {
@@ -63,17 +64,29 @@ describe('BoardAssetService', { tags: ['integration'] }, () => {
 
     // Drop boards come from the cosmetic host as one full-board render.
     expect(urls).toContain('https://assets-themes.chess.com/image/nudpd/200.png');
+    // Event boards use the named theme folder.
+    expect(urls).toContain('https://assets-themes.chess.com/image/boards/trap_door/200.png');
     // Textures use the 300 px render, not the 150 px fallback.
     expect(urls).toContain('https://images.chesscomfiles.com/chess-themes/boards/green/300.png');
     // Backdrops come from the cosmetic host, with no size segment.
     const backdrop = /assets-themes\.chess\.com\/image\/[a-z0-9]+\/background\./u;
     expect(urls.some((url) => backdrop.test(url))).toBe(true);
+    // The Beast Games stage and the Classic backdrop carry explicit source URLs.
+    expect(urls).toContain(
+      'https://assets-themes.chess.com/image/backgrounds/trap_door/background.png'
+    );
+    expect(urls).toContain(
+      'https://images.chesscomfiles.com/chess-themes/backgrounds/originals/large/classic.jpeg'
+    );
 
     const texture = service.textureFile(DEFAULT_BOARD_THEME_ID);
     expect(texture !== null && existsSync(texture)).toBe(true);
+    expect(service.textureFile('board-beast-games')).not.toBeNull();
     const jpeg = BOARD_BACKGROUNDS.find((bg) => bg.file.endsWith('.jpg'));
     const background = service.backgroundFile(jpeg?.id ?? BOARD_BACKGROUNDS[0]?.id ?? '');
     expect(background !== null && existsSync(background)).toBe(true);
+    expect(service.backgroundFile('bg-trap-door')).not.toBeNull();
+    expect(service.backgroundFile('bg-classic')).not.toBeNull();
     expect(service.textureFile('board-nope')).toBeNull();
     expect(service.backgroundFile('bg-nope')).toBeNull();
 

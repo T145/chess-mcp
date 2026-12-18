@@ -5,6 +5,8 @@ import type { BoardBackgroundDefinition } from './boardTypes.js';
  * Backdrops from the monthly bot drops: each drop publishes its artwork as
  * `background.png` beside the pieces. Names follow the same drop calendar as
  * `CHESSCOM_COSMETIC_PIECE_THEMES`, so a backdrop and its pieces read alike.
+ * The final entries carry explicit source URLs: the Beast Games stage and
+ * Chess.com's library Classic backdrop.
  */
 export const BOARD_BACKGROUNDS: readonly BoardBackgroundDefinition[] = [
   {
@@ -288,5 +290,19 @@ export const BOARD_BACKGROUNDS: readonly BoardBackgroundDefinition[] = [
     id: 'bg-d65et',
     name: 'Endgame Heroes',
     file: 'background.png'
+  },
+  {
+    ...CHESSCOM,
+    id: 'bg-trap-door',
+    name: 'Beast Games',
+    file: 'background.png',
+    url: 'https://assets-themes.chess.com/image/backgrounds/trap_door/background.png'
+  },
+  {
+    ...CHESSCOM,
+    id: 'bg-classic',
+    name: 'Classic',
+    file: 'background.jpeg',
+    url: 'https://images.chesscomfiles.com/chess-themes/backgrounds/originals/large/classic.jpeg'
   }
 ];

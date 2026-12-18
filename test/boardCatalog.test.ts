@@ -9,6 +9,7 @@ import {
   isBoardThemeId
 } from '../src/shared/boardCatalog.js';
 import { DROP_BOARDS } from '../src/shared/boardDrops.js';
+import { EVENT_BOARDS } from '../src/shared/boardEvents.js';
 import { BOARD_THEMES } from '../src/shared/boardThemes.js';
 
 describe('board catalog', { tags: ['integration'] }, () => {
@@ -20,9 +21,11 @@ describe('board catalog', { tags: ['integration'] }, () => {
 
     // De-duplicated by what is actually rendered, so no two boards share a look.
     const looks = new Set(
-      BOARD_THEMES.map((theme) => `${theme.light}${theme.dark}${theme.texture}`)
+      [...BOARD_THEMES, ...EVENT_BOARDS].map(
+        (theme) => `${theme.light}${theme.dark}${theme.texture}`
+      )
     );
-    expect(looks.size).toBe(BOARD_THEMES.length);
+    expect(looks.size).toBe(BOARD_THEMES.length + EVENT_BOARDS.length);
 
     for (const theme of BOARD_THEMES) {
       expect(theme.light).toMatch(/^#[0-9a-f]{6}$/u);
@@ -33,6 +36,14 @@ describe('board catalog', { tags: ['integration'] }, () => {
     expect(isBoardThemeId(DEFAULT_BOARD_THEME_ID)).toBe(true);
     expect(isBoardThemeId('board-nope')).toBe(false);
     expect(isBackgroundId(BOARD_BACKGROUNDS[0]?.id ?? '')).toBe(true);
+    expect(isBackgroundId('bg-trap-door')).toBe(true);
+    expect(isBackgroundId('bg-classic')).toBe(true);
+    expect(BOARD_BACKGROUNDS.find((background) => background.id === 'bg-trap-door')?.url).toContain(
+      'backgrounds/trap_door/background.png'
+    );
+    expect(BOARD_BACKGROUNDS.find((background) => background.id === 'bg-classic')?.url).toContain(
+      'classic.jpeg'
+    );
     expect(isBackgroundId('bg-nope')).toBe(false);
   });
 
@@ -63,5 +74,19 @@ describe('drop boards', { tags: ['integration'] }, () => {
     // No board id is shared between the two families.
     const classic = new Set(BOARD_THEMES.map((board) => board.id));
     expect(DROP_BOARDS.some((board) => classic.has(board.id))).toBe(false);
+  });
+});
+
+describe('event boards', { tags: ['integration'] }, () => {
+  it('ships the Beast Games board as a named render', () => {
+    expect(EVENT_BOARDS).toHaveLength(1);
+    const board = EVENT_BOARDS[0];
+    expect(board?.id).toBe('board-beast-games');
+    expect(board?.name).toBe('Beast Games');
+    expect(board?.texture).toBeNull();
+    expect(board?.image).toBe('https://assets-themes.chess.com/image/boards/trap_door/200.png');
+    expect(board?.light).toBe('#dedfe2');
+    expect(board?.dark).toBe('#2e2e31');
+    expect(isBoardThemeId('board-beast-games')).toBe(true);
   });
 });

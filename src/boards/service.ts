@@ -5,6 +5,7 @@ import path from 'node:path';
 import { BOARD_BACKGROUNDS } from '../shared/boardBackgrounds.js';
 import { ALL_BOARD_THEMES } from '../shared/boardCatalog.js';
 import type {
+  BoardBackgroundDefinition,
   BoardBackgroundEntry,
   BoardCatalogResponse,
   BoardThemeDefinition,
@@ -42,20 +43,26 @@ function sleep(ms: number): Promise<void> {
   });
 }
 
-function extensionOf(background: Readonly<{ file: string }>): 'png' | 'jpg' {
-  return background.file.endsWith('.jpg') ? 'jpg' : 'png';
+function extensionOf(file: string): 'png' | 'jpg' {
+  return file.endsWith('.jpg') || file.endsWith('.jpeg') ? 'jpg' : 'png';
 }
 
 /** Extension a board's artwork is stored and served under. */
 function textureExtension(theme: Readonly<BoardThemeDefinition>): 'png' | 'jpg' {
-  return theme.drop?.file.endsWith('.jpg') ? 'jpg' : 'png';
+  const source = theme.image ?? theme.drop?.file;
+  return source ? extensionOf(source) : 'png';
+}
+
+/** Extension a backdrop is stored and served under. */
+function backgroundExtension(background: Readonly<BoardBackgroundDefinition>): 'png' | 'jpg' {
+  return extensionOf(background.url ?? background.file);
 }
 
 /**
- * Owns the board textures and drop backdrops. Textures live in
- * `<data-dir>/boards/<theme-id>.png` and backdrops in
+ * Owns the board textures and backdrops. Textures live in
+ * `<data-dir>/boards/<theme-id>.<ext>` and backdrops in
  * `<data-dir>/backgrounds/<background-id>.<ext>`, served by the HTTP app at
- * `/board-assets/<theme-id>.png` and `/background-assets/<background-id>`.
+ * `/board-assets/<theme-id>.<ext>` and `/background-assets/<background-id>`.
  *
  * Square colours are catalog data rather than an asset, so every board is
  * playable on a cold cache; only the texture and the backdrop need downloading.
@@ -66,7 +73,6 @@ export class BoardAssetService {
   private readonly enabled: boolean;
   private readonly fetchImpl: FetchLike;
   private readonly log: (message: string) => void;
-  private readonly complete = new Set<string>();
   private status: PieceThemeAssetStatus;
   private inFlight: Promise<void> | null = null;
 
@@ -130,10 +136,11 @@ export class BoardAssetService {
   backgroundFile(backgroundId: string): string | null {
     const background = BOARD_BACKGROUNDS.find((candidate) => candidate.id === backgroundId);
     if (!background) return null;
-    const file = path.join(this.backgroundsRoot, `${background.id}.${extensionOf(background)}`);
+    const extension = backgroundExtension(background);
+    const file = path.join(this.backgroundsRoot, `${background.id}.${extension}`);
     if (!existsSync(file)) return null;
     // A backdrop can be a JPEG photograph, so only PNGs get the byte check.
-    return extensionOf(background) === 'png' && !isPngFile(file) ? null : file;
+    return extension === 'png' && !isPngFile(file) ? null : file;
   }
 
   private async downloadAll(): Promise<void> {
@@ -186,7 +193,7 @@ export class BoardAssetService {
     let failures = 0;
     if (!this.backgroundFile(background.id)) {
       try {
-        await this.downloadBackground(background.id, background.file);
+        await this.downloadBackground(background);
       } catch (error) {
         failures += 1;
         const message = error instanceof Error ? error.message : String(error);
@@ -204,9 +211,13 @@ export class BoardAssetService {
     return textures + backdrops;
   }
 
-  /** Fetch one board's artwork: a board-library texture or a drop board render. */
+  /** Fetch one board's artwork: a named theme render, a drop render, or a texture. */
   private async downloadTexture(theme: Readonly<BoardThemeDefinition>): Promise<void> {
     const target = path.join(this.root, `${theme.id}.${textureExtension(theme)}`);
+    if (theme.image) {
+      await writeFile(target, await this.fetchFile(theme.image, 'png'));
+      return;
+    }
     if (theme.drop) {
       const url = `${BACKGROUND_BASE}/${theme.drop.id}/${theme.drop.file}`;
       await writeFile(target, await this.fetchFile(url, 'bytes'));
@@ -216,11 +227,13 @@ export class BoardAssetService {
     await writeFile(target, await this.fetchTexture(theme.texture));
   }
 
-  private async downloadBackground(backgroundId: string, file: string): Promise<void> {
-    const slug = backgroundId.replace(/^bg-/u, '');
-    const target = path.join(this.backgroundsRoot, `${backgroundId}.${extensionOf({ file })}`);
-    await writeFile(target, await this.fetchFile(`${BACKGROUND_BASE}/${slug}/${file}`, 'bytes'));
-    this.complete.add(backgroundId);
+  private async downloadBackground(background: Readonly<BoardBackgroundDefinition>): Promise<void> {
+    const extension = backgroundExtension(background);
+    const target = path.join(this.backgroundsRoot, `${background.id}.${extension}`);
+    const url =
+      background.url ??
+      `${BACKGROUND_BASE}/${background.id.replace(/^bg-/u, '')}/${background.file}`;
+    await writeFile(target, await this.fetchFile(url, 'bytes'));
   }
 
   /** Try the known Chess.com texture sizes largest-first. */

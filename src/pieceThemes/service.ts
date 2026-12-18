@@ -18,6 +18,8 @@ import type { FetchLike } from '../shared/fetch.js';
 const CHESSCOM_BASE = 'https://images.chesscomfiles.com/chess-themes/pieces';
 /** Cosmetic sets use their own host, keyed by an opaque catalog id, not a name. */
 const CHESSCOM_ASSETS_BASE = 'https://assets-themes.chess.com/image';
+/** Named theme folders, e.g. the Trap Door edition's `trap_door` set. */
+const CHESSCOM_THEME_BASE = 'https://assets-themes.chess.com/image/pieces';
 /**
  * Chess.com renders each piece at a size given by the URL path segment. 300 px is
  * the biggest most sets publish, but the board CDN answers 403 for anything larger
@@ -202,6 +204,9 @@ export class PieceThemeAssetService {
     }
     if (source.type === 'chesscomAssets') {
       return this.fetchSizedPiece(CHESSCOM_ASSETS_BASE, source.slug, code);
+    }
+    if (source.type === 'chesscomTheme') {
+      return this.fetchSizedPiece(CHESSCOM_THEME_BASE, source.slug, code);
     }
     const url =
       source.type === 'lichess'

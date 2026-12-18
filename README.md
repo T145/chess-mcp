@@ -175,7 +175,7 @@ choice in `localStorage`. **Default** uses react-chessboard's built-in Cburnett 
 (CC BY-SA 3.0, via Wikimedia Commons).
 
 Piece themes are centralized in `src/shared/pieceThemes.ts`, which defines the
-built-in theme plus 78 runtime sets: 10 permissively licensed Lichess sets, 67
+built-in theme plus 79 runtime sets: 10 permissively licensed Lichess sets, 68
 Chess.com sets, and Neo Angle. Every piece-theme identifier carries the name — the
 catalog types, `PieceThemeAssetService`, `/api/piece-themes`, `pieceThemeId` — so a
 `theme` on its own always means the board. The picker loads `/api/piece-themes` and
@@ -185,12 +185,13 @@ All non-default sets are downloaded at runtime into
 `<data-dir>/piece-themes/<theme-id>/` and served from `/piece-theme-assets/...`. The
 download starts with the server when automatic downloads are enabled and runs
 alongside the Stockfish install hook. Passing `--no-engine-download` disables
-Stockfish, piece-theme, board-theme, opening-book, and puzzle downloads.
+Stockfish, piece-theme, board-theme, opening-book, and puzzle downloads. Cached
+files are reused as-is, so changing a set's asset source or render size needs its
+`<data-dir>/piece-themes/<theme-id>` folder removed once.
 
 Chess.com renders each piece at a size chosen by a URL path segment. The service
 requests the 300 px master render and falls back to 150 px for the one set that
-never published the larger size (`dark`); anything larger than 300 px answers 403. Cached files are reused as-is, so switching resolution needs the matching
-`<data-dir>/themes/chesscom-*` folders removed once.
+never published the larger size (`dark`); anything larger than 300 px answers 403.
 
 Chess.com's seasonal sets — the monthly bot drop pieces — are not part of the
 name-derived list above. They use Chess.com's "theme-assets" strategy, where the
@@ -214,10 +215,15 @@ verbatim between them are excluded, so the picker never offers a duplicate of a
 theme it already has. Chess.com retires these drops, so a dead id costs only that
 one set while the cached copy keeps working.
 
+The Trap Door Chess edition's **Beast Games** set is a named folder rather than a
+catalog id: `assets-themes.chess.com/image/pieces/trap_door/<size>/<piece>.png`,
+which the service resolves with the same 300→150 walk as the cosmetic sets.
+
 ### Board themes and backdrops
 
-The same page switches the board under the pieces. `src/shared/boards.ts` carries
-two catalogs, both derived from Chess.com's own data:
+The same page switches the board under the pieces. `src/shared/boardThemes.ts`,
+`boardDrops.ts`, `boardEvents.ts`, and `boardBackgrounds.ts` carry the catalog, all
+derived from Chess.com's own data:
 
 - **32 board-library palettes**, from the square-colour table inside Chess.com's
   board library (`light`/`dark` hex plus the texture it renders for that style).
@@ -229,15 +235,21 @@ two catalogs, both derived from Chess.com's own data:
   They carry the same drop names — `nudpd` is Endgame Heroes' board, `ohdxn` is
   Band Class' — and their two square colours are sampled from the render so the
   swatch reads correctly before the file arrives.
-- **47 backdrops**, the `background.png` artwork from the monthly bot drops,
+- **1 event board**, the Trap Door edition's **Beast Games** render at
+  `assets-themes.chess.com/image/boards/trap_door/200.png`, with its square colours
+  sampled from the render.
+- **49 backdrops**: 47 `background.png` artworks from the monthly bot drops,
   named on the same drop calendar as the seasonal piece sets — the archive's first
   capture of each backdrop matches the drop ids Chess.com's own forum thread lists
-  (`d65et` = Endgame Heroes, `ckv59` = Aliens, `ftebi` = Holiday).
+  (`d65et` = Endgame Heroes, `ckv59` = Aliens, `ftebi` = Holiday) — plus the
+  Beast Games stage (`backgrounds/trap_door/background.png`) and the library
+  **Classic** backdrop, each at an explicit source URL.
 
-`BoardAssetService` downloads textures into `<data-dir>/boards/<board-id>.png`
+`BoardAssetService` downloads textures into `<data-dir>/boards/<board-id>.<ext>`
 (300 px, falling back to 150) and backdrops into
-`<data-dir>/backgrounds/<background-id>.<ext>`, served at `/board-assets/<id>.png`
-and `/background-assets/<id>`. The catalog arrives at `/api/boards`. A texture
+`<data-dir>/backgrounds/<background-id>.<ext>`, served at
+`/board-assets/<id>.<ext>` and `/background-assets/<id>`. The catalog arrives at
+`/api/boards`. A texture
 paints the squares instead of the two hex colours. A chosen backdrop fills the
 viewport behind the whole app — fixed, scrimmed and lifted for legibility — so the
 artwork reads around the board instead of only in a thin frame. Both choices are
@@ -247,9 +259,9 @@ per-account preferences (`boardThemeId`, `boardBackgroundId`) and fall back to
 The Lichess sets use Apache-2.0, CC0-1.0, CC BY 4.0, CC BY-SA 4.0, or MIT; the
 Chess.com and Neo Angle sets are local-only and labelled “All rights reserved”.
 Each catalog entry carries its author, license, and source URL, which the picker
-displays. `Classic` is excluded because it duplicates Default; `Icy Sea` is
-excluded because its CDN files are white silhouette/mask images; `Chesskid` is
-excluded because it is the same art as `Club` on all 12 pieces (and never
+displays. The `Classic` piece set is excluded because it duplicates Default; `Icy
+Sea` is excluded because its CDN files are white silhouette/mask images; `Chesskid`
+is excluded because it is the same art as `Club` on all 12 pieces (and never
 published a 300 px render, unlike `Club`).
 
 ## Play against an LLM

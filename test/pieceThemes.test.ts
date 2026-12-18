@@ -52,13 +52,14 @@ describe('theme catalog', { tags: ['integration'] }, () => {
     );
     expect(new Set(ids).size).toBe(ids.length);
     expect(OPEN_PIECE_THEMES).toHaveLength(10);
-    expect(LOCAL_PIECE_THEMES).toHaveLength(68);
+    expect(LOCAL_PIECE_THEMES).toHaveLength(69);
     expect(LOCAL_PIECE_THEMES.some((theme) => theme.name === 'Classic')).toBe(false);
     expect(LOCAL_PIECE_THEMES.some((theme) => theme.name === 'Icy Sea')).toBe(false);
     // `chesskid` is the same art as `club`, so only one of the pair ships.
     expect(LOCAL_PIECE_THEMES.some((theme) => theme.name === 'Chesskid')).toBe(false);
     expect(LOCAL_PIECE_THEMES.some((theme) => theme.name === 'Club')).toBe(true);
     expect(LOCAL_PIECE_THEMES.some((theme) => theme.name === 'Neo Angle')).toBe(true);
+    expect(LOCAL_PIECE_THEMES.some((theme) => theme.name === 'Beast Games')).toBe(true);
     expect(LOCAL_PIECE_THEMES.some((theme) => theme.name === 'Band Class')).toBe(true);
     expect(LOCAL_PIECE_THEMES.some((theme) => theme.name === 'Endgame Heroes')).toBe(true);
     expect(LOCAL_PIECE_THEMES.some((theme) => theme.name === 'K-Pop')).toBe(true);
@@ -74,7 +75,7 @@ describe('theme catalog', { tags: ['integration'] }, () => {
     ]) {
       expect(LOCAL_PIECE_THEMES.some((theme) => theme.id === dropped)).toBe(false);
     }
-    expect(RUNTIME_PIECE_THEMES).toHaveLength(78);
+    expect(RUNTIME_PIECE_THEMES).toHaveLength(79);
     expect(PIECE_CODES).toHaveLength(12);
   });
 });
@@ -101,7 +102,7 @@ describe('PieceThemeAssetService', { tags: ['integration'] }, () => {
     await service.ensureAll();
 
     const after = service.catalog();
-    expect(after.themes).toHaveLength(79);
+    expect(after.themes).toHaveLength(80);
     expect(after.status.phase).toBe('ready');
     expect(after.status.ready).toBe(RUNTIME_PIECE_THEMES.length);
     expect(requests).toBe(RUNTIME_PIECE_THEMES.length * PIECE_CODES.length);
@@ -113,6 +114,9 @@ describe('PieceThemeAssetService', { tags: ['integration'] }, () => {
     // Cosmetic sets are keyed by an opaque id on a separate host, never by name.
     expect(urls).toContain('https://assets-themes.chess.com/image/ca09k/300/wn.png');
     expect(urls).toContain('https://assets-themes.chess.com/image/zsao7/300/wn.png');
+    // Beast Games resolves from its named `trap_door` theme folder.
+    expect(urls).toContain('https://assets-themes.chess.com/image/pieces/trap_door/300/wk.png');
+    expect(urls).toContain('https://assets-themes.chess.com/image/pieces/trap_door/300/wn.png');
 
     const png = service.assetFile('chesscom-neo', 'wK.png');
     expect(png).not.toBeNull();
@@ -120,6 +124,9 @@ describe('PieceThemeAssetService', { tags: ['integration'] }, () => {
     const svg = service.assetFile('chessnut', 'wK.svg');
     expect(svg).not.toBeNull();
     expect(svg && existsSync(svg)).toBe(true);
+    const beastKnight = service.assetFile('chesscom-beast-games', 'wN.png');
+    expect(beastKnight).not.toBeNull();
+    expect(beastKnight && existsSync(beastKnight)).toBe(true);
     expect(service.assetFile('chesscom-neo', '../evil.png')).toBeNull();
 
     await service.ensureAll();
@@ -159,8 +166,10 @@ describe('PieceThemeAssetService', { tags: ['integration'] }, () => {
         const url = fetchUrl(input);
         urls.push(url);
         // The cosmetic host publishes 150 and 300 only and misses with a 404,
-        // where the board CDN uses a 403; both must walk down to 150.
-        if (url.includes('assets-themes.chess.com') && url.includes('/300/')) {
+        // where the board CDN uses a 403; both must walk down to 150. Only the
+        // name-derived cosmetic set is mocked, so the other asset sources keep
+        // their 300 px URLs.
+        if (url.includes('assets-themes.chess.com/image/ca09k/300/')) {
           return Promise.resolve(new Response('missing', { status: 404 }));
         }
         return fakeFetch(input);
@@ -272,7 +281,7 @@ describe('theme asset route', { tags: ['integration'] }, () => {
         const catalog = (await (await fetch(`${base}/api/piece-themes`)).json()) as {
           themes: unknown[];
         };
-        expect(catalog.themes).toHaveLength(79);
+        expect(catalog.themes).toHaveLength(80);
 
         const asset = await fetch(`${base}/piece-theme-assets/chesscom-neo/wK.png`);
         expect(asset.status).toBe(200);

@@ -38,6 +38,7 @@ import type { SanAnchor } from '../lib/sanText';
 import { useAsyncAction } from '../lib/useAsyncAction';
 import { useBoardOrientation } from '../lib/useBoardOrientation';
 import { useCopyToClipboard } from '../lib/useCopyToClipboard';
+import { useFitSquare } from '../lib/useFitSquare';
 import { Board } from './Board';
 import { CopyButton } from './CopyButton';
 import { DeleteButton } from './DeleteButton';
@@ -149,6 +150,7 @@ function CourseSession({
   const { busy, error, run } = useAsyncAction();
   const { copiedKey, copy } = useCopyToClipboard();
   const copied = copiedKey !== null;
+  const { ref: boardSlotRef, size: boardSize } = useFitSquare();
   const { orientation, setOrientation, flip } = useBoardOrientation(
     initial.lastLesson?.kind === 'interactive'
       ? (initial.lastLesson.side ?? course.side)
@@ -622,7 +624,7 @@ function CourseSession({
     );
 
   const bodyClass =
-    'scroll-thin min-h-0 space-y-3.5 overflow-y-auto p-3.5 text-sm leading-6 text-muted';
+    'scroll-thin min-h-0 flex-1 space-y-3.5 overflow-y-auto p-3.5 text-sm leading-6 text-muted';
 
   const infoBody =
     lesson?.kind === 'informational' ? (
@@ -731,7 +733,7 @@ function CourseSession({
 
   const draftBanner =
     course.status === 'draft' ? (
-      <div className="mx-3.5 mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-100/90">
+      <div className="mx-3.5 mt-3 flex shrink-0 flex-wrap items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-100/90">
         <span className="font-semibold">Draft.</span>
         <span>
           {course.lessons.length === 0
@@ -793,25 +795,30 @@ function CourseSession({
   ) : null;
 
   return (
-    <div className="mx-auto w-full max-w-375 px-3 pb-10 pt-3 sm:px-6">
-      <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_420px] lg:items-start xl:grid-cols-[minmax(0,1fr)_480px]">
-        <section className="order-2 min-w-0 lg:col-start-1 lg:row-start-1">
-          <div className="mx-auto w-full max-w-5xl">
-            <Board
-              key={`${key}-${epoch}-${activeQuiz?.id ?? 'lesson'}`}
-              position={boardFen}
-              orientation={orientation}
-              canMove={canMove}
-              onMove={handleMove}
-              onIllegalMove={handleIllegalMove}
-              lastMove={boardLastMove}
-              bestMove={hintArrow}
-            />
+    <div className="mx-auto flex h-full w-full max-w-375 flex-col px-3 pb-10 pt-3 sm:px-6 lg:pb-4">
+      <div className="flex min-h-0 flex-1 flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_420px] lg:grid-rows-[minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_480px]">
+        <section className="order-2 flex min-h-0 min-w-0 items-center justify-center lg:col-start-1 lg:row-start-1">
+          <div
+            ref={boardSlotRef}
+            className="flex h-full w-full max-w-5xl items-center justify-center"
+          >
+            <div className="w-full" style={boardSize > 0 ? { width: boardSize } : undefined}>
+              <Board
+                key={`${key}-${epoch}-${activeQuiz?.id ?? 'lesson'}`}
+                position={boardFen}
+                orientation={orientation}
+                canMove={canMove}
+                onMove={handleMove}
+                onIllegalMove={handleIllegalMove}
+                lastMove={boardLastMove}
+                bestMove={hintArrow}
+              />
+            </div>
           </div>
         </section>
 
         <aside className="order-1 flex min-h-0 flex-col gap-3 lg:col-start-2 lg:row-start-1">
-          <div className="panel flex flex-col overflow-hidden lg:max-h-[calc(100dvh-8rem)]">
+          <div className="panel flex min-h-0 flex-col overflow-hidden lg:flex-1">
             <header className="flex shrink-0 items-start gap-2 border-b border-line px-3.5 py-2.5">
               <div className="min-w-0 flex-1">
                 <h1 className="truncate text-base font-semibold">{displayCourseTitle(course)}</h1>
@@ -840,7 +847,7 @@ function CourseSession({
               </div>
             </header>
 
-            <ErrorBanner message={error} className="mx-3.5 mt-3 px-3 py-2 text-sm" />
+            <ErrorBanner message={error} className="mx-3.5 mt-3 shrink-0 px-3 py-2 text-sm" />
             {draftBanner}
 
             {showOverview ? (

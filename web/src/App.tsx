@@ -95,6 +95,9 @@ export function App() {
   const gameId = gameMatch?.[1] ?? null;
   const courseMatch = /^\/course\/([a-f0-9]{8})$/iu.exec(pathname);
   const courseId = courseMatch?.[1] ?? null;
+  // Game and course pages keep the viewport fixed on desktop: their board fits
+  // the space left over, so the page itself never scrolls behind the panel.
+  const boardPage = gameId !== null || courseId !== null;
   const classroom = pathname === '/classroom';
   const themesPage = pathname === '/themes';
   const puzzlesPage = pathname === '/puzzles';
@@ -135,7 +138,7 @@ export function App() {
       className={`flex ${
         puzzlesPage
           ? 'h-dvh min-h-0 overflow-hidden'
-          : `min-h-screen ${gameId ? 'lg:h-dvh lg:min-h-0 lg:overflow-hidden' : ''}`
+          : `min-h-screen ${boardPage ? 'lg:h-dvh lg:min-h-0 lg:overflow-hidden' : ''}`
       }`}
     >
       <Sidebar
@@ -184,7 +187,7 @@ export function App() {
           className={
             puzzlesPage
               ? 'flex min-h-0 flex-1 flex-col overflow-hidden'
-              : gameId
+              : boardPage
                 ? 'flex-1 lg:flex lg:min-h-0 lg:flex-col lg:overflow-hidden'
                 : 'flex-1'
           }

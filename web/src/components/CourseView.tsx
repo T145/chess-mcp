@@ -10,6 +10,7 @@ import type {
 import {
   courseOutline,
   findOutlineLesson,
+  lessonContentComplete,
   lessonQuizzes,
   quizLocked
 } from '../../../src/shared/courseAccess';
@@ -44,9 +45,13 @@ import { CopyButton } from './CopyButton';
 import { DeleteButton } from './DeleteButton';
 import { CourseFooter } from './course/CourseFooter';
 import { CourseOverview } from './course/CourseOverview';
+import { AuthorPromptCard } from './course/AuthorPromptCard';
 import { InfoLesson, type InfoMoveSelection } from './course/InfoLesson';
 import { InteractiveLessonBody } from './course/InteractiveLessonBody';
+import { LessonHeader } from './course/LessonHeader';
+import { LessonMaterials } from './course/LessonMaterials';
 import { QuizCard, type QuizResult } from './course/QuizCard';
+import { VideoLessonBody } from './course/VideoLessonBody';
 import { ListIcon } from './Icons';
 import { ErrorBanner, NotFoundState, ViewSkeleton } from './ViewState';
 
@@ -184,23 +189,36 @@ function CourseSession({
     setOrientation(lesson?.kind === 'interactive' ? (lesson.side ?? course.side) : course.side);
   }
 
-  // The position an informational lesson or the overview shows behind the panel:
-  // the end of the course's opening line, so the board matches the reading.
-  const openingFen = useMemo(() => {
-    const moves = course.opening?.moves ?? [];
-    return positions(START_FEN, moves).at(-1) ?? START_FEN;
-  }, [course.opening]);
-
-  // Readings place their move numbers on the course's own line.
-  const infoAnchor = useMemo<SanAnchor>(
+  // The line the board shows when no lesson position is active: the course's
+  // opening from the standard start position.
+  const courseLine = useMemo<SanAnchor>(
     () => ({ startFen: START_FEN, moves: course.opening?.moves ?? [] }),
     [course.opening]
   );
+  const openingFen = useMemo(
+    () => positions(courseLine.startFen, courseLine.moves).at(-1) ?? START_FEN,
+    [courseLine]
+  );
+
+  // A reading replays its mentions against its own anchor when it has one
+  // (e.g. a famous game); otherwise it follows the course opening.
+  const infoAnchor = useMemo<SanAnchor>(
+    () =>
+      lesson?.kind === 'informational' && lesson.anchor
+        ? { startFen: lesson.anchor.startFen, moves: lesson.anchor.moves }
+        : courseLine,
+    [courseLine, lesson]
+  );
+  const infoEndFen = useMemo(
+    () => positions(infoAnchor.startFen, infoAnchor.moves).at(-1) ?? infoAnchor.startFen,
+    [infoAnchor]
+  );
+  const fallbackFen = lesson?.kind === 'informational' ? infoEndFen : openingFen;
 
   const fens = useMemo(
     () =>
-      lesson?.kind === 'interactive' ? positions(lesson.startFen, lesson.moves) : [openingFen],
-    [lesson, openingFen]
+      lesson?.kind === 'interactive' ? positions(lesson.startFen, lesson.moves) : [fallbackFen],
+    [lesson, fallbackFen]
   );
   const stepByPly = useMemo(() => {
     const map = new Map<number, LessonStep>();
@@ -219,18 +237,21 @@ function CourseSession({
   // learner retries, so they can see exactly which move was graded.
   const activeQuizPlay = activeQuiz && quizPlay?.quizId === activeQuiz.id ? quizPlay : null;
   // A move clicked in a reading shows its own position until another is chosen.
-  const readingFen = lesson?.kind === 'informational' ? (infoMove?.fen ?? null) : null;
+  const infoMoveFen = lesson?.kind === 'informational' ? (infoMove?.fen ?? null) : null;
   const boardFen =
-    activeQuizPlay?.fen ?? quizFen ?? readingFen ?? fens[ply] ?? fens[0] ?? START_FEN;
+    activeQuizPlay?.fen ?? quizFen ?? infoMoveFen ?? fens[ply] ?? fens[0] ?? START_FEN;
 
   const boardLastMove = useMemo(() => {
     if (activeQuizPlay) return activeQuizPlay.lastMove;
     if (activeQuiz) return null;
-    if (lesson?.kind === 'informational' && infoMove) return infoMove.lastMove;
+    if (lesson?.kind === 'informational') {
+      if (infoMove) return infoMove.lastMove;
+      return moveRecord(infoAnchor.startFen, infoAnchor.moves, infoAnchor.moves.length);
+    }
     if (lesson?.kind === 'interactive') return moveRecord(lesson.startFen, lesson.moves, ply);
     const openingMoves = course.opening?.moves ?? [];
     return moveRecord(START_FEN, openingMoves, openingMoves.length);
-  }, [activeQuiz, activeQuizPlay, course.opening, infoMove, lesson, ply]);
+  }, [activeQuiz, activeQuizPlay, course.opening, infoAnchor, infoMove, lesson, ply]);
 
   const hintArrow = useMemo(() => {
     if (!hint || !currentStep) return null;
@@ -240,18 +261,12 @@ function CourseSession({
   }, [currentStep, fens, hint, ply]);
 
   const completed = useMemo(() => new Set(progress.completed), [progress.completed]);
-  const readLessons = useMemo(() => new Set(progress.read), [progress.read]);
   const doneSteps =
     lesson?.kind === 'interactive'
       ? lesson.steps.filter((step) => completed.has(stepKey(lesson.id, step.ply))).length
       : 0;
   const totalSteps = lesson?.kind === 'interactive' ? lesson.steps.length : 0;
-  const stepsComplete = lesson?.kind === 'interactive' && doneSteps >= totalSteps;
-  const contentComplete = lesson
-    ? lesson.kind === 'informational'
-      ? readLessons.has(lesson.id)
-      : stepsComplete
-    : false;
+  const contentComplete = lesson ? lessonContentComplete(lesson, progress) : false;
   const mainlineComplete = lesson?.kind === 'interactive' && ply >= lesson.moves.length;
 
   const lessonQuestions = useMemo(
@@ -261,6 +276,10 @@ function CourseSession({
   const correctLessonQuestions = lessonQuestions.filter(
     (quiz) => (progress.quiz[quiz.id]?.correct ?? 0) > 0
   ).length;
+  const nextPracticeQuiz =
+    lesson?.kind === 'practice'
+      ? (lessonQuestions.find((quiz) => (progress.quiz[quiz.id]?.correct ?? 0) === 0) ?? null)
+      : null;
 
   const lessonIndex =
     selection.kind === 'lesson'
@@ -410,15 +429,30 @@ function CourseSession({
     [clearPrompt, course.id, learnerId, run]
   );
 
-  /** Mark the open informational lesson as read, which completes it. */
+  /** Mark the open reading or video as read/watched, which completes it. */
   const markRead = useCallback((): void => {
-    if (!lesson || lesson.kind !== 'informational') return;
+    if (!lesson || (lesson.kind !== 'informational' && lesson.kind !== 'video')) return;
     void run(async () => {
       const { progress: saved } = await api.readLesson(course.id, lesson.id, { learnerId });
       mergeCourseProgress(saved);
       return true;
     });
   }, [course.id, learnerId, lesson, run]);
+
+  /** Open a practice lesson's next question: on the board, or scrolled into view. */
+  const practiceNext = useCallback((): void => {
+    if (!nextPracticeQuiz) return;
+    if (nextPracticeQuiz.kind === 'move') {
+      setActiveQuizId(nextPracticeQuiz.id);
+      setQuizPlay(null);
+      setQuizResults((current) => clearQuizResult(current, nextPracticeQuiz.id));
+      clearPrompt();
+      return;
+    }
+    document
+      .querySelector(`#quiz-${nextPracticeQuiz.id}`)
+      ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [clearPrompt, nextPracticeQuiz]);
 
   const handleMove = useCallback(
     (move: Readonly<MoveInput>): void => {
@@ -523,23 +557,7 @@ function CourseSession({
   );
 
   const promptCard = authorPrompt ? (
-    <div className="rounded-lg border border-line bg-panel-2 p-3">
-      <div className="flex items-center gap-2">
-        <p className="text-xs font-bold uppercase tracking-wider">Author prompt</p>
-        <CopyButton
-          copied={copied}
-          onClick={copyPrompt}
-          className="btn btn-ghost ml-auto px-2 py-1 text-xs"
-          iconClassName="h-3.5 w-3.5"
-          copiedLabel="Copied"
-        >
-          Copy
-        </CopyButton>
-      </div>
-      <pre className="mt-1.5 max-h-40 overflow-auto whitespace-pre-wrap font-mono text-xs leading-5 text-muted">
-        {authorPrompt}
-      </pre>
-    </div>
+    <AuthorPromptCard prompt={authorPrompt} copied={copied} onCopy={copyPrompt} />
   ) : null;
 
   const quizCard = (quiz: Readonly<QuizItem>) => {
@@ -582,46 +600,28 @@ function CourseSession({
     );
   };
 
-  const remainingSteps = Math.max(0, totalSteps - doneSteps);
-  const lessonQuestionsSection =
-    lessonQuestions.length === 0 ? null : contentComplete ? (
-      <div>
-        <p className="text-xs font-bold uppercase tracking-wider">Lesson questions</p>
-        <div className="mt-2 space-y-2.5">{lessonQuestions.map((quiz) => quizCard(quiz))}</div>
-      </div>
-    ) : (
-      <div className="rounded-xl border border-line bg-panel-2 p-3">
-        <p className="font-semibold text-ink">
-          {lesson?.kind === 'informational'
-            ? 'Questions unlock after the reading'
-            : 'Questions unlock after the steps'}
-        </p>
-        <p className="mt-1 text-sm leading-6">
-          {lesson?.kind === 'informational'
-            ? `Mark this lesson as read to answer its ${lessonQuestions.length} question${
-                lessonQuestions.length === 1 ? '' : 's'
-              }.`
-            : `Complete ${remainingSteps} more step${remainingSteps === 1 ? '' : 's'} to answer ` +
-              `${lessonQuestions.length} question${lessonQuestions.length === 1 ? '' : 's'} ` +
-              'for this lesson.'}
-        </p>
-      </div>
-    );
-
-  const reviewSection =
-    courseReviewQuizzes.length === 0 ? null : outline.reviewLocked ? (
-      <div className="rounded-xl border border-line bg-panel-2 p-3">
-        <p className="font-semibold text-ink">Course review locked</p>
-        <p className="mt-1 text-sm leading-6">
-          Finish every chapter to answer the course review questions.
-        </p>
-      </div>
-    ) : (
-      <div>
-        <p className="text-xs font-bold uppercase tracking-wider">Course review</p>
-        <div className="mt-2 space-y-2.5">{courseReviewQuizzes.map((quiz) => quizCard(quiz))}</div>
-      </div>
-    );
+  const materials = (
+    <LessonMaterials
+      kind={lesson?.kind ?? 'interactive'}
+      questions={lessonQuestions}
+      questionsComplete={contentComplete}
+      remainingSteps={Math.max(0, totalSteps - doneSteps)}
+      reviewQuizzes={courseReviewQuizzes}
+      reviewLocked={outline.reviewLocked}
+      renderQuiz={quizCard}
+      emptyNote={
+        lesson?.kind === 'practice' ? (
+          <div className="rounded-xl border border-line bg-panel-2 p-3">
+            <p className="font-semibold text-ink">No questions yet</p>
+            <p className="mt-1">
+              Add them with add_quiz and this lesson’s id; each becomes one step of the practice
+              set.
+            </p>
+          </div>
+        ) : null
+      }
+    />
+  );
 
   const bodyClass =
     'scroll-thin min-h-0 flex-1 space-y-3.5 overflow-y-auto p-3.5 text-sm leading-6 text-muted';
@@ -635,8 +635,7 @@ function CourseSession({
           selectedIndex={infoMove?.index ?? null}
           onSelectMove={selectInfoMove}
         />
-        {lessonQuestionsSection}
-        {reviewSection}
+        {materials}
       </>
     ) : null;
 
@@ -649,8 +648,7 @@ function CourseSession({
         hint={hint}
         completed={completed}
         draftPrompt={course.status === 'draft' ? promptCard : null}
-        questions={lessonQuestionsSection}
-        review={reviewSection}
+        materials={materials}
         onSelectStep={(stepPly) => {
           setPly(Math.max(0, stepPly - 1));
           setActiveQuizId(null);
@@ -658,6 +656,22 @@ function CourseSession({
           clearPrompt();
         }}
       />
+    ) : null;
+
+  const practiceBody =
+    lesson?.kind === 'practice' ? (
+      <>
+        {lesson.intro && <p className="leading-6">{lesson.intro}</p>}
+        {materials}
+      </>
+    ) : null;
+
+  const videoBody =
+    lesson?.kind === 'video' ? (
+      <>
+        <VideoLessonBody lesson={lesson} />
+        {materials}
+      </>
     ) : null;
 
   // `key` remounts the scroll container on every lesson or test change, so the
@@ -691,6 +705,10 @@ function CourseSession({
         </div>
       ) : lesson.kind === 'informational' ? (
         infoBody
+      ) : lesson.kind === 'practice' ? (
+        practiceBody
+      ) : lesson.kind === 'video' ? (
+        videoBody
       ) : (
         interactiveBody
       )}
@@ -714,6 +732,7 @@ function CourseSession({
       contentComplete={contentComplete}
       mainlineComplete={mainlineComplete}
       canHint={Boolean(currentStep)}
+      canPractice={nextPracticeQuiz !== null}
       onPrevious={() => {
         stepLesson(-1);
       }}
@@ -721,6 +740,7 @@ function CourseSession({
         stepLesson(1);
       }}
       onMarkRead={markRead}
+      onPractice={practiceNext}
       onHint={() => {
         setHint(true);
       }}
@@ -770,34 +790,20 @@ function CourseSession({
     ) : null;
 
   const lessonHeader = lesson ? (
-    <div className="flex shrink-0 items-center gap-2 border-b border-line px-3.5 py-2.5">
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-semibold">{lesson.title}</p>
-        <p className="truncate text-xs text-muted">
-          {lessonLocked
-            ? 'Locked'
-            : lesson.kind === 'informational'
-              ? `Reading · ${lesson.citations.length} source${
-                  lesson.citations.length === 1 ? '' : 's'
-                }`
-              : `${doneSteps}/${totalSteps} steps`}
-        </p>
-      </div>
-      <div className="flex shrink-0 items-center gap-1">
-        <span className="chip">{lesson.kind === 'informational' ? 'Info' : 'Interactive'}</span>
-        {lessonQuestions.length > 0 && (
-          <span className="chip">
-            {correctLessonQuestions}/{lessonQuestions.length}
-          </span>
-        )}
-      </div>
-    </div>
+    <LessonHeader
+      lesson={lesson}
+      locked={lessonLocked}
+      doneSteps={doneSteps}
+      totalSteps={totalSteps}
+      correctQuestions={correctLessonQuestions}
+      totalQuestions={lessonQuestions.length}
+    />
   ) : null;
 
   return (
-    <div className="mx-auto flex h-full w-full max-w-375 flex-col px-3 pb-10 pt-3 sm:px-6 lg:pb-4">
-      <div className="flex min-h-0 flex-1 flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_420px] lg:grid-rows-[minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_480px]">
-        <section className="order-2 flex min-h-0 min-w-0 items-center justify-center lg:col-start-1 lg:row-start-1">
+    <div className="mx-auto flex h-full w-full max-w-375 flex-col px-3 pb-3 pt-2 sm:px-6 lg:pb-4">
+      <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)_auto] gap-3 lg:grid-cols-[minmax(0,1fr)_420px] lg:grid-rows-[minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_480px]">
+        <section className="flex min-h-0 min-w-0 items-center justify-center lg:col-start-1 lg:row-start-1">
           <div
             ref={boardSlotRef}
             className="flex h-full w-full max-w-5xl items-center justify-center"
@@ -817,7 +823,7 @@ function CourseSession({
           </div>
         </section>
 
-        <aside className="order-1 flex min-h-0 flex-col gap-3 lg:col-start-2 lg:row-start-1">
+        <aside className="flex min-h-0 max-h-[46dvh] flex-col gap-2 overflow-hidden lg:col-start-2 lg:row-start-1 lg:max-h-none lg:gap-3">
           <div className="panel flex min-h-0 flex-col overflow-hidden lg:flex-1">
             <header className="flex shrink-0 items-start gap-2 border-b border-line px-3.5 py-2.5">
               <div className="min-w-0 flex-1">

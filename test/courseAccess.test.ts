@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import type { Course, CourseProgress, QuizItem } from '../src/shared/course.js';
-import { courseOutline, lessonComplete, quizLocked } from '../src/shared/courseAccess.js';
+import {
+  courseOutline,
+  lessonComplete,
+  lessonContentComplete,
+  quizLocked
+} from '../src/shared/courseAccess.js';
 
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
@@ -210,5 +215,71 @@ describe('course access', { tags: ['unit'] }, () => {
       quiz: { 'intro-quiz': PASSED, 'history-test': PASSED, review: PASSED }
     });
     expect(courseOutline(model, allDone).reviewComplete).toBe(true);
+  });
+
+  it('completes a video when watched and a practice set when its questions are right', () => {
+    const model: Course = {
+      ...course(),
+      chapters: [{ id: 'history', title: 'History', testQuizzes: [] }],
+      lessons: [
+        {
+          id: 'film',
+          kind: 'video',
+          title: 'Documentary',
+          chapter: 'history',
+          provider: 'youtube',
+          url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'
+        },
+        { id: 'drill', kind: 'practice', title: 'Tactics drill', chapter: 'history' },
+        {
+          id: 'next',
+          kind: 'interactive',
+          title: 'Next lesson',
+          chapter: 'history',
+          startFen: START,
+          moves: ['d4'],
+          steps: [{ ply: 1, prompt: 'Play d4.', expected: ['d4'] }]
+        }
+      ],
+      quizzes: [
+        choiceQuiz('film-q', 'film'),
+        choiceQuiz('drill-q1', 'drill'),
+        choiceQuiz('drill-q2', 'drill')
+      ]
+    };
+    const film = model.lessons[0];
+    const drill = model.lessons[1];
+    if (!film || !drill) throw new Error('missing fixtures');
+    expect(lessonContentComplete(film, progress())).toBe(false);
+    expect(lessonContentComplete(drill, progress())).toBe(true);
+
+    // A video is watched when read; its question unlocks with it, not before.
+    const watched = progress({ read: ['film'] });
+    const afterRead = courseOutline(model, watched);
+    expect(afterRead.lessons.map((entry) => entry.status)).toEqual(['open', 'locked', 'locked']);
+    expect(quizLocked(choiceQuiz('film-q', 'film'), progress(), afterRead)).toBe(true);
+    expect(quizLocked(choiceQuiz('film-q', 'film'), watched, afterRead)).toBe(false);
+
+    // Passing its question completes the video, which opens the practice set;
+    // the practice set's questions are open at once.
+    const filmDone = progress({ read: ['film'], quiz: { 'film-q': PASSED } });
+    const drillOpen = courseOutline(model, filmDone);
+    expect(drillOpen.lessons.map((entry) => entry.status)).toEqual(['complete', 'open', 'locked']);
+    expect(quizLocked(choiceQuiz('drill-q1', 'drill'), filmDone, drillOpen)).toBe(false);
+
+    // The practice set completes only when every question is right.
+    const partial = progress({
+      read: ['film'],
+      quiz: { 'film-q': PASSED, 'drill-q1': PASSED }
+    });
+    expect(courseOutline(model, partial).lessons[1]?.status).toBe('open');
+
+    const drillDone = progress({
+      read: ['film'],
+      quiz: { 'film-q': PASSED, 'drill-q1': PASSED, 'drill-q2': PASSED }
+    });
+    const nextOpen = courseOutline(model, drillDone);
+    expect(nextOpen.lessons[1]?.status).toBe('complete');
+    expect(nextOpen.lessons[2]?.status).toBe('open');
   });
 });

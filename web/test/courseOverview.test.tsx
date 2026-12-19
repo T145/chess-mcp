@@ -127,4 +127,42 @@ describe('the course overview', { tags: ['component'] }, () => {
     fireEvent.click(test);
     expect(onSelectTest).toHaveBeenCalledWith('history');
   });
+
+  it('labels practice and video lessons with their own icons', () => {
+    const model: Course = {
+      ...course(),
+      chapters: [{ id: 'history', title: 'History', testQuizzes: [] }],
+      lessons: [
+        { id: 'drill', kind: 'practice', title: 'Tactics drill', chapter: 'history' },
+        {
+          id: 'film',
+          kind: 'video',
+          title: 'Documentary',
+          chapter: 'history',
+          provider: 'youtube',
+          url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'
+        }
+      ],
+      quizzes: []
+    };
+    render(
+      <CourseOverview
+        outline={courseOutline(model, EMPTY)}
+        selectedLessonId={null}
+        selectedChapterId={null}
+        onSelectLesson={() => {}}
+        onSelectTest={() => {}}
+        onClose={() => {}}
+      />
+    );
+
+    const practice = screen.getByRole('button', { name: /Tactics drill/u });
+    expect(practice.textContent).toContain('Practice');
+    // The trainable glyph is filled like Chess.com's icon font; the outline
+    // icons leave the svg fill at none.
+    expect(practice.querySelector('svg')?.getAttribute('fill')).toBe('currentColor');
+
+    const film = screen.getByRole('button', { name: /Documentary/u });
+    expect(film.textContent).toContain('Video · YouTube');
+  });
 });

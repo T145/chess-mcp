@@ -6,8 +6,19 @@ import type {
   LessonStatus,
   OutlineChapter
 } from '../../../../src/shared/courseAccess';
+import { videoProviderLabel } from '../../../../src/shared/video';
+import { assertNever } from '../../../../src/shared/guards';
 import { Link } from '../../lib/router';
-import { BoardIcon, CheckIcon, ChevronRightIcon, CloseIcon, InfoIcon, LockIcon } from '../Icons';
+import {
+  BoardIcon,
+  CheckIcon,
+  ChevronRightIcon,
+  CloseIcon,
+  InfoIcon,
+  LockIcon,
+  PracticeIcon,
+  VideoIcon
+} from '../Icons';
 
 interface CourseOverviewProps {
   readonly outline: CourseOutline;
@@ -19,8 +30,34 @@ interface CourseOverviewProps {
 }
 
 function lessonSubtitle(lesson: Readonly<Lesson>): string {
-  if (lesson.kind === 'informational') return 'Reading';
-  return `${lesson.moves.length} ${lesson.moves.length === 1 ? 'move' : 'moves'}`;
+  switch (lesson.kind) {
+    case 'informational':
+      return 'Reading';
+    case 'practice':
+      return 'Practice';
+    case 'video':
+      return `Video · ${videoProviderLabel(lesson.provider)}`;
+    case 'interactive':
+      return `${lesson.moves.length} ${lesson.moves.length === 1 ? 'move' : 'moves'}`;
+    default:
+      return assertNever(lesson);
+  }
+}
+
+/** The row icon that names each kind of lesson. */
+function LessonIcon({ lesson }: Readonly<{ lesson: Readonly<Lesson> }>) {
+  switch (lesson.kind) {
+    case 'informational':
+      return <InfoIcon className="h-4 w-4" />;
+    case 'practice':
+      return <PracticeIcon className="h-4 w-4" />;
+    case 'video':
+      return <VideoIcon className="h-4 w-4" />;
+    case 'interactive':
+      return <BoardIcon className="h-4 w-4" />;
+    default:
+      return assertNever(lesson);
+  }
 }
 
 function statusLabel(status: LessonStatus, selected: boolean): string {
@@ -121,13 +158,7 @@ export function CourseOverview({
               {chapter.lessons.map(({ lesson, status }) => (
                 <li key={lesson.id}>
                   <TocRow
-                    icon={
-                      lesson.kind === 'informational' ? (
-                        <InfoIcon className="h-4 w-4" />
-                      ) : (
-                        <BoardIcon className="h-4 w-4" />
-                      )
-                    }
+                    icon={<LessonIcon lesson={lesson} />}
                     title={lesson.title}
                     subtitle={lessonSubtitle(lesson)}
                     status={status}

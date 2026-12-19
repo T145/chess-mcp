@@ -493,6 +493,84 @@ describe('course HTTP API and WebSocket', { tags: ['integration'] }, () => {
     }
   });
 
+  it('grades a practice lesson by its questions and a video by watching it', async () => {
+    const server = await startServer();
+    try {
+      const created = await post<CreateCourseResponse>(server.base, '/api/courses', {
+        name: 'Alice',
+        side: 'white'
+      });
+      const courseId = created.body.course.id;
+      const token = created.body.token;
+
+      server.courses.addLesson(courseId, token, {
+        id: 'drill',
+        kind: 'practice',
+        title: 'Find the pin'
+      });
+      server.courses.addLesson(courseId, token, {
+        id: 'film',
+        kind: 'video',
+        title: 'Documentary',
+        provider: 'youtube',
+        url: 'https://youtu.be/dQw4w9WgXcQ'
+      });
+      server.courses.addQuiz(courseId, token, { ...quiz(), id: 'drill-q', lessonId: 'drill' });
+      server.courses.addQuiz(courseId, token, { ...quiz(), id: 'film-q', lessonId: 'film' });
+
+      // The practice set opens first and its question is answerable at once.
+      const solved = await post<QuizAnswerResult & { error?: string }>(
+        server.base,
+        `/api/courses/${courseId}/quizzes/drill-q/answer`,
+        { learnerId: 'learner-1', answer: 'b5' }
+      );
+      expect(solved.status).toBe(200);
+      expect(solved.body.correct).toBe(true);
+
+      // A practice set takes no board move and cannot be marked read.
+      const readDrill = await post<{ error: string }>(
+        server.base,
+        `/api/courses/${courseId}/lessons/drill/read`,
+        { learnerId: 'learner-1' }
+      );
+      expect(readDrill.status).toBe(400);
+      expect(readDrill.body.error).toMatch(/practice set/iu);
+      const attemptDrill = await post<{ error: string }>(
+        server.base,
+        `/api/courses/${courseId}/lessons/drill/attempt`,
+        { learnerId: 'learner-1', ply: 1, move: 'e4' }
+      );
+      expect(attemptDrill.status).toBe(400);
+      expect(attemptDrill.body.error).toMatch(/practice set/iu);
+
+      // The video opens next; its question waits until the video is watched.
+      const earlyFilmQuiz = await post<{ error: string }>(
+        server.base,
+        `/api/courses/${courseId}/quizzes/film-q/answer`,
+        { learnerId: 'learner-1', answer: 'b5' }
+      );
+      expect(earlyFilmQuiz.status).toBe(400);
+      expect(earlyFilmQuiz.body.error).toMatch(/unlocks once lesson/iu);
+
+      const watched = await post<CourseProgressResponse>(
+        server.base,
+        `/api/courses/${courseId}/lessons/film/read`,
+        { learnerId: 'learner-1' }
+      );
+      expect(watched.status).toBe(200);
+      expect(watched.body.progress.read).toEqual(['film']);
+
+      const filmQuiz = await post<QuizAnswerResult>(
+        server.base,
+        `/api/courses/${courseId}/quizzes/film-q/answer`,
+        { learnerId: 'learner-1', answer: 'b5' }
+      );
+      expect(filmQuiz.body.correct).toBe(true);
+    } finally {
+      await server.close();
+    }
+  });
+
   it('defaults the learner colour to the opening perspective', async () => {
     const server = await startServer();
     try {

@@ -1,6 +1,6 @@
 import type { Express } from 'express';
 
-import { evaluateQuiz, evaluateStep } from '../../courses/session.js';
+import { evaluateQuiz, evaluateStep, readRefusal } from '../../courses/session.js';
 import { UserError } from '../../errors.js';
 import type { Course, CourseProgress, ProgressView, QuizItem } from '../../shared/course.js';
 import {
@@ -154,11 +154,8 @@ export function registerCourseRoutes(app: Express, ctx: Readonly<ServerContext>)
     const course = courses.get(req.params.id);
     const learnerId = learnerIdFor(ctx, req, body.learnerId);
     const entry = openLesson(course, req.params.lessonId, courseProgress.get(course.id, learnerId));
-    if (entry.lesson.kind !== 'informational') {
-      throw new UserError(
-        `Lesson "${entry.lesson.title}" is interactive; complete its steps instead.`
-      );
-    }
+    const refusal = readRefusal(entry.lesson);
+    if (refusal) throw new UserError(refusal);
     const progress = courseProgress.recordRead(course.id, learnerId, entry.lesson.id);
     res.json({ progress });
   });

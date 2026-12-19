@@ -78,6 +78,16 @@ interface LessonBase {
   readonly chapter?: string;
 }
 
+/**
+ * The line a reading's SAN mentions replay against. Without one a reading
+ * follows the course opening from the standard start position; a reading about
+ * its own game or line sets this instead.
+ */
+export interface ReadingAnchor {
+  readonly startFen: string;
+  readonly moves: readonly string[];
+}
+
 /** A lesson practised on the board: prompts sitting on plies of a mainline. */
 export interface InteractiveLesson extends LessonBase {
   readonly kind: 'interactive';
@@ -95,9 +105,33 @@ export interface InformationalLesson extends LessonBase {
   readonly kind: 'informational';
   readonly body: string;
   readonly citations: readonly Citation[];
+  /** The line its move mentions replay against; the course opening when omitted. */
+  readonly anchor?: ReadingAnchor;
 }
 
-export type Lesson = InteractiveLesson | InformationalLesson;
+/**
+ * A practice set: the lesson is the quiz questions attached to it (added with
+ * `lessonId`), answered one at a time, and completes when every one is right.
+ */
+export interface PracticeLesson extends LessonBase {
+  readonly kind: 'practice';
+}
+
+/** Platforms whose player a video lesson can embed. */
+export type VideoProvider = 'youtube' | 'twitch' | 'kick';
+
+/**
+ * A video or stream watched as a lesson: a YouTube video, a Twitch channel or
+ * VOD, or a Kick channel or VOD. `url` is the canonical watch URL; the player
+ * is embedded by `src/shared/video.ts`.
+ */
+export interface VideoLesson extends LessonBase {
+  readonly kind: 'video';
+  readonly provider: VideoProvider;
+  readonly url: string;
+}
+
+export type Lesson = InteractiveLesson | InformationalLesson | PracticeLesson | VideoLesson;
 
 interface QuizBase {
   readonly id: string;
@@ -186,7 +220,7 @@ export interface ProgressView {
   readonly courseId: string;
   readonly learnerId: string;
   readonly completed: readonly string[];
-  /** Ids of informational lessons the learner has marked as read. */
+  /** Ids of informational and video lessons the learner has marked as read/watched. */
   readonly read: readonly string[];
   readonly quiz: Readonly<Record<string, QuizAttemptSummary>>;
   readonly updatedAt: number;

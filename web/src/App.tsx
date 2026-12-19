@@ -95,12 +95,13 @@ export function App() {
   const gameId = gameMatch?.[1] ?? null;
   const courseMatch = /^\/course\/([a-f0-9]{8})$/iu.exec(pathname);
   const courseId = courseMatch?.[1] ?? null;
-  // Game and course pages keep the viewport fixed on desktop: their board fits
-  // the space left over, so the page itself never scrolls behind the panel.
-  const boardPage = gameId !== null || courseId !== null;
+  // Puzzles and courses fill the screen at every width: their own panels scroll
+  // inside, so swiping anywhere on the page can never move the page itself. A
+  // game page pins to the viewport from `lg` up, and scrolls on a phone.
   const classroom = pathname === '/classroom';
   const themesPage = pathname === '/themes';
   const puzzlesPage = pathname === '/puzzles';
+  const fixedPage = puzzlesPage || courseId !== null;
 
   const toggleCollapsed = (): void => {
     setCollapsed((current) => {
@@ -136,9 +137,9 @@ export function App() {
   return (
     <div
       className={`flex ${
-        puzzlesPage
+        fixedPage
           ? 'h-dvh min-h-0 overflow-hidden'
-          : `min-h-screen ${boardPage ? 'lg:h-dvh lg:min-h-0 lg:overflow-hidden' : ''}`
+          : `min-h-screen ${gameId ? 'lg:h-dvh lg:min-h-0 lg:overflow-hidden' : ''}`
       }`}
     >
       <Sidebar
@@ -185,9 +186,9 @@ export function App() {
 
         <main
           className={
-            puzzlesPage
+            fixedPage
               ? 'flex min-h-0 flex-1 flex-col overflow-hidden'
-              : boardPage
+              : gameId
                 ? 'flex-1 lg:flex lg:min-h-0 lg:flex-col lg:overflow-hidden'
                 : 'flex-1'
           }

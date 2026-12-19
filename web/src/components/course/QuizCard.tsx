@@ -46,7 +46,7 @@ export function QuizCard({
   const playedSan = quiz.kind === 'move' ? (result?.playedSan ?? null) : null;
 
   return (
-    <div className="rounded-xl border border-line bg-panel-2 p-3.5">
+    <div id={`quiz-${quiz.id}`} className="rounded-xl border border-line bg-panel-2 p-3.5">
       <div className="flex items-center gap-2">
         <span className={`chip ${quiz.kind === 'move' ? 'chip-open' : 'chip-llm'}`}>
           {quiz.kind}

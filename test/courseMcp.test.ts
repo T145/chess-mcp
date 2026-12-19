@@ -558,6 +558,109 @@ describe('course MCP endpoint', { tags: ['integration'] }, () => {
     }
   });
 
+  it('authors practice and video lessons and anchored readings', async () => {
+    const harness = await setup();
+    try {
+      const created = await harness.course.callTool({
+        name: 'create_course',
+        arguments: { opening: 'Ruy Lopez', name: 'Coach' }
+      });
+      const createdText = textOf(created);
+      const courseId = courseIdFrom(createdText);
+      const token = tokenFrom(createdText);
+
+      const drill = await harness.course.callTool({
+        name: 'add_lesson',
+        arguments: {
+          course_id: courseId,
+          author_token: token,
+          lesson: { id: 'drill', kind: 'practice', title: 'Find the pin', chapter: 'history' }
+        }
+      });
+      expect(drill.isError).toBeFalsy();
+      expect(textOf(drill)).toContain('Added lesson drill (practice set)');
+
+      // A practice lesson with no questions is reported, not rejected.
+      const beforeQuiz = await harness.course.callTool({
+        name: 'validate_course',
+        arguments: { course_id: courseId }
+      });
+      expect(textOf(beforeQuiz)).toContain('has no questions to train');
+
+      const drillQuiz = await harness.course.callTool({
+        name: 'add_quiz',
+        arguments: {
+          course_id: courseId,
+          author_token: token,
+          quiz: {
+            kind: 'choice',
+            id: 'drill-q',
+            prompt: 'Where does the bishop go?',
+            options: [
+              { id: 'b5', text: 'b5' },
+              { id: 'c4', text: 'c4' }
+            ],
+            answerId: 'b5',
+            explanation: 'Bb5 pins the knight.',
+            lessonId: 'drill'
+          }
+        }
+      });
+      expect(drillQuiz.isError).toBeFalsy();
+
+      const film = await harness.course.callTool({
+        name: 'add_lesson',
+        arguments: {
+          course_id: courseId,
+          author_token: token,
+          lesson: {
+            id: 'film',
+            kind: 'video',
+            title: 'Ruy Lopez documentary',
+            chapter: 'history',
+            provider: 'youtube',
+            url: 'https://youtu.be/dQw4w9WgXcQ'
+          }
+        }
+      });
+      expect(film.isError).toBeFalsy();
+      expect(textOf(film)).toContain('Added lesson film (video on YouTube)');
+      expect(
+        harness.courses.get(courseId).lessons.find((lesson) => lesson.id === 'film')
+      ).toMatchObject({
+        kind: 'video',
+        provider: 'youtube',
+        url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'
+      });
+
+      const anchored = await harness.course.callTool({
+        name: 'add_lesson',
+        arguments: {
+          course_id: courseId,
+          author_token: token,
+          lesson: {
+            ...infoLessonInput('morphy'),
+            title: 'The Opera Game',
+            anchor: { moves: ['e4', 'e5', 'Nf3', 'd6', 'd4', 'Bg4'] }
+          }
+        }
+      });
+      expect(anchored.isError).toBeFalsy();
+      expect(textOf(anchored)).toContain(
+        'morphy: The Opera Game — informational, 1 citations, own line'
+      );
+
+      const summary = await harness.course.callTool({
+        name: 'get_course',
+        arguments: { course_id: courseId }
+      });
+      expect(textOf(summary)).toContain('practice, 1 questions');
+      expect(textOf(summary)).toContain('video on YouTube');
+    } finally {
+      await harness.close();
+    }
+  });
+
   it('defaults the learner colour to the opening perspective', async () => {
     const harness = await setup();
     try {

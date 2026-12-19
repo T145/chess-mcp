@@ -668,21 +668,21 @@ from the same pinned download; the catalog is cached as
 
 Courses are authored over the **separate** `/mcp/courses` endpoint:
 
-| Tool                          | Purpose                                                                                                                                                                                                                                                                                                                  |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `list_openings`               | Search the catalog by ECO code or name; each result shows the colour the opening is normally learned as.                                                                                                                                                                                                                 |
-| `get_opening_line`            | Resolve an ECO/name to its SAN line and main perspective.                                                                                                                                                                                                                                                                |
-| `analyze_position`            | Run Stockfish on a FEN (optionally after a SAN continuation) and return the evaluation from White's side, the best move in SAN, and the principal variation (1–3 lines, depth 6–24). Read-only; no game tools.                                                                                                           |
-| `create_course`               | Create a draft (optional opening, learner colour, title). The learner colour defaults to the opening's perspective (Black for the Caro-Kann) and can be overridden. A course seeded from an opening starts with an empty `history` chapter. Returns a course id and author token.                                        |
-| `add_chapter`                 | Append a chapter divider to the course overview: `id`, `title`, and optional `testQuizzes` (quiz ids answered at the end of the chapter).                                                                                                                                                                                |
-| `update_chapter`              | Replace a chapter (same id) in place, typically to attach its `testQuizzes` once those questions exist.                                                                                                                                                                                                                  |
-| `add_lesson`                  | Append a lesson, optionally inside a `chapter`. `kind: "interactive"` lessons carry `startFen`, mainline `moves`, prompts per ply (`steps`), optional `variations` and `side`; `kind: "informational"` lessons carry a `body` and at least one http(s) `citations` entry. Every move is validated with chess.js.         |
-| `update_lesson`               | Replace a lesson that already exists (same id) without moving it or detaching the quizzes that reference it. The whole lesson is re-validated, so send the complete lesson rather than a patch.                                                                                                                          |
-| `add_quiz`                    | Append a `move` quiz (accepted SAN in a FEN) or `choice` quiz (2–8 options, one answer). Give `lessonId` to end a lesson with it; omit it to use the quiz in a chapter test. Use `wrongFeedback` and per-option `feedback` to explain incorrect answers; `feedbackByMove` explains the specific moves a learner may try. |
-| `update_quiz`                 | Replace a quiz that already exists (same id) — for example to add `feedbackByMove` after a learner reported a confusing question.                                                                                                                                                                                        |
-| `publish_course`              | Mark the course ready; requires at least one lesson.                                                                                                                                                                                                                                                                     |
-| `get_course` / `list_courses` | Read the summary and full JSON.                                                                                                                                                                                                                                                                                          |
-| `validate_course`             | Non-fatal gaps: no lessons/quizzes, chapters without lessons or tests, lessons outside a chapter, missing explanations, steps asking about the opponent’s move, custom start positions.                                                                                                                                  |
+| Tool                          | Purpose                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `list_openings`               | Search the catalog by ECO code or name; each result shows the colour the opening is normally learned as.                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `get_opening_line`            | Resolve an ECO/name to its SAN line and main perspective.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `analyze_position`            | Run Stockfish on a FEN (optionally after a SAN continuation) and return the evaluation from White's side, the best move in SAN, and the principal variation (1–3 lines, depth 6–24). Read-only; no game tools.                                                                                                                                                                                                                                                                                                                                                |
+| `create_course`               | Create a draft (optional opening, learner colour, title). The learner colour defaults to the opening's perspective (Black for the Caro-Kann) and can be overridden. A course seeded from an opening starts with an empty `history` chapter. Returns a course id and author token.                                                                                                                                                                                                                                                                             |
+| `add_chapter`                 | Append a chapter divider to the course overview: `id`, `title`, and optional `testQuizzes` (quiz ids answered at the end of the chapter).                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `update_chapter`              | Replace a chapter (same id) in place, typically to attach its `testQuizzes` once those questions exist.                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `add_lesson`                  | Append a lesson, optionally inside a `chapter`. `kind: "interactive"` lessons carry `startFen`, mainline `moves`, prompts per ply (`steps`), optional `variations` and `side`; `kind: "informational"` lessons carry a `body`, at least one http(s) `citations` entry, and an optional `anchor` line for their move mentions; `kind: "practice"` lessons are question sets filled with `add_quiz` + `lessonId`; `kind: "video"` lessons embed a YouTube video or Twitch/Kick channel or VOD from `provider` and `url`. Every move is validated with chess.js. |
+| `update_lesson`               | Replace a lesson that already exists (same id) without moving it or detaching the quizzes that reference it. The whole lesson is re-validated, so send the complete lesson rather than a patch.                                                                                                                                                                                                                                                                                                                                                               |
+| `add_quiz`                    | Append a `move` quiz (accepted SAN in a FEN) or `choice` quiz (2–8 options, one answer). Give `lessonId` to end a lesson with it; omit it to use the quiz in a chapter test. Use `wrongFeedback` and per-option `feedback` to explain incorrect answers; `feedbackByMove` explains the specific moves a learner may try.                                                                                                                                                                                                                                      |
+| `update_quiz`                 | Replace a quiz that already exists (same id) — for example to add `feedbackByMove` after a learner reported a confusing question.                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `publish_course`              | Mark the course ready; requires at least one lesson.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `get_course` / `list_courses` | Read the summary and full JSON.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `validate_course`             | Non-fatal gaps: no lessons/quizzes, chapters without lessons or tests, lessons outside a chapter, practice lessons without questions, missing explanations, steps asking about the opponent’s move, custom start positions.                                                                                                                                                                                                                                                                                                                                   |
 
 Authoring loop for an agent:
 
@@ -702,7 +702,10 @@ plies are theory. Either way, use analyze_position to check a claim before you
 write it (what a move was worth, what the best move was, how a branch evaluates)
 instead of asserting an evaluation from memory. Fill the seeded history chapter
 first: informational lessons on the opening's origins, name and evolution, plus
-famous games that featured it replayed as interactive lessons. Add further
+famous games that featured it replayed as interactive lessons (a reading about a
+game sets its own `anchor` line; a documentary or stream becomes a `video`
+lesson with `provider` and `url`). Tactics and "find the move" drills are
+`practice` lessons filled with add_quiz and `lessonId`. Add further
 chapters with add_chapter and give each lesson its `chapter`; set lesson.side or
 variation.side when a line is best studied from the other colour. A mid-game
 lesson may start from a FEN the line reaches; validate_course reports that as a
@@ -788,8 +791,9 @@ On the course page:
 - **Course overview**: chapters are dividers with a `done/total` tally, each
   lesson and chapter test shows whether it is complete (green check), open
   (ring), or still locked (padlock). Informational lessons carry an `i` icon,
-  interactive lessons a board icon. Selecting a row opens it; locked rows cannot
-  be opened, and the overview footer links back to Classroom.
+  interactive lessons a board icon, practice lessons the pawn-and-board trainable
+  glyph, and video lessons a play icon. Selecting a row opens it; locked rows
+  cannot be opened, and the overview footer links back to Classroom.
 - The board shows the current lesson position. When a step is prompted, play the
   move on the board. Accepted moves advance the mainline and the coach replies
   automatically; rejected moves snap back with feedback (and an optional hint
@@ -808,14 +812,24 @@ On the course page:
   line, a reference repeats an earlier ply, a sideline paragraph plays out its
   own branch, and a new paragraph returns to the main line. A bare square in
   prose ("the c5 bishop") stays text, and a mention that cannot be replayed is
-  still drawn as a move but has no position to show. Behind the panel the board
-  shows either the chosen move or the end of the course's opening line.
+  still drawn as a move but has no position to show. A reading with an `anchor`
+  line replays its mentions against that line instead (for example a famous game
+  in the history chapter); otherwise the course opening is the spine. Behind the
+  panel the board shows either the chosen move or the end of that line.
   **Mark as read** completes the lesson; the reading's quiz unlocks once it is
   read.
+- **Video lessons** embed a YouTube video (`youtube-nocookie.com`), a Twitch
+  channel or VOD (`player.twitch.tv`, with the page's hostname as `parent`), or
+  a Kick channel or VOD (`player.kick.com`), with a link to watch at source.
+  **Mark as watched** completes the lesson; its quiz unlocks once it is watched.
+- **Practice lessons** (Chess.com-style _trainable_ sets) are only their
+  questions: the **Practice** button starts the next unanswered one on the board
+  (or scrolls to a multiple-choice question), and every question is open from
+  the start. The lesson completes when every question is answered correctly.
 - **Steps** lists every prompt with a checkmark when completed; click one to
   replay from that ply.
 - **Lesson questions** appear inline at the end of a lesson and unlock only after
-  every step is complete (or the reading is marked as read). A quiz with no
+  every step is complete (or the reading/video is complete). A quiz with no
   `lessonId` belongs to a chapter test, shown under the chapter's divider and
   unlocked once the chapter's lessons are complete. Quizzes outside every test
   form the **course review** on the final lesson, unlocked once the course is
@@ -827,8 +841,10 @@ On the course page:
   move** returns the board to the question position.
 - **Unlocking** follows one rule set shared by the server and the web app
   (`src/shared/courseAccess.ts`): a lesson is complete when its steps are done
-  (interactive) or it is read (informational) and every quiz attached to it was
-  answered correctly; a lesson unlocks after the lesson before it in its chapter;
+  (interactive), it is read or watched (informational, video), or — for a
+  practice set — every question attached to it is answered correctly (and every
+  quiz attached to any lesson is answered correctly); a lesson unlocks after the
+  lesson before it in its chapter;
   a chapter opens after the previous chapter is complete; a chapter test unlocks
   after its chapter's lessons and its result unlocks the next chapter. The API
   refuses attempts, reads, and quiz answers on locked material, so the rules hold
@@ -1159,7 +1175,7 @@ Guest games still use the per-game seat token returned by create/join.
 | `DELETE /api/courses/:id`                         | Delete a course and its progress                                                                                                                                                                                                                                                   |
 | `GET /api/courses/:id/progress?learnerId=…`       | Per-learner completed steps and quiz counts; the signed-in account wins, or pass `learnerId` while signed out                                                                                                                                                                      |
 | `POST /api/courses/:id/lessons/:lessonId/attempt` | Grade a step move `{ learnerId, ply, move }`; `learnerId` is used only while signed out. Refused while the lesson is locked                                                                                                                                                        |
-| `POST /api/courses/:id/lessons/:lessonId/read`    | Mark an informational lesson as read `{ learnerId }`; refused for interactive or locked lessons                                                                                                                                                                                    |
+| `POST /api/courses/:id/lessons/:lessonId/read`    | Mark an informational lesson as read or a video lesson as watched `{ learnerId }`; refused for interactive or practice lessons, and for locked lessons                                                                                                                             |
 | `POST /api/courses/:id/quizzes/:quizId/answer`    | Grade a quiz answer `{ learnerId, answer }`; `learnerId` is used only while signed out. Refused while the lesson, chapter test, or course review is locked                                                                                                                         |
 | `GET /ws`                                         | WebSocket: `snapshot`, `game`, `deleted`, `review`, `engine`, `courses`, `course`, `course-deleted`, `course-progress`, `hello`                                                                                                                                                    |
 
@@ -1383,8 +1399,9 @@ The repository ships with:
 - API tests: real HTTP server + WebSocket broadcast + validation errors, account
   signup/signin/signout cookies, session-authenticated moves, engine and review
   routes when no engine is configured.
-- Course tests: catalog build/round-trip, lesson (interactive and informational,
-  with citations), chapter, and quiz validation, store persistence/tokens,
+- Course tests: catalog build/round-trip, lesson (interactive, informational with
+  citations and an optional anchor line, practice, and video with provider URL
+  parsing), chapter, and quiz validation, store persistence/tokens,
   step/quiz/read grading, the shared unlock rules across chapters, lessons, and
   tests, progress persistence, REST attempts, reads, and quiz answers (including
   locked-material refusals) with live `course-progress` broadcasts, and disjoint

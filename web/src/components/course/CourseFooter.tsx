@@ -15,9 +15,12 @@ interface CourseFooterProps {
   readonly contentComplete: boolean;
   readonly mainlineComplete: boolean;
   readonly canHint: boolean;
+  /** A practice lesson still has an unanswered question. */
+  readonly canPractice: boolean;
   readonly onPrevious: () => void;
   readonly onNext: () => void;
   readonly onMarkRead: () => void;
+  readonly onPractice: () => void;
   readonly onHint: () => void;
   readonly onReplay: () => void;
 }
@@ -35,9 +38,11 @@ export function CourseFooter({
   contentComplete,
   mainlineComplete,
   canHint,
+  canPractice,
   onPrevious,
   onNext,
   onMarkRead,
+  onPractice,
   onHint,
   onReplay
 }: Readonly<CourseFooterProps>) {
@@ -86,21 +91,46 @@ export function CourseFooter({
       >
         <SkipBackIcon className="h-4 w-4" />
       </button>
-      {lesson.kind === 'informational' ? (
+      {lesson.kind === 'informational' || lesson.kind === 'video' ? (
         <button
           type="button"
           className="btn btn-primary flex-2 py-2 text-sm"
           disabled={busy || contentComplete}
           onClick={onMarkRead}
-          title={contentComplete ? 'This lesson is complete' : 'Mark this reading as complete'}
+          title={
+            contentComplete
+              ? 'This lesson is complete'
+              : lesson.kind === 'video'
+                ? 'Mark this video as watched'
+                : 'Mark this reading as complete'
+          }
         >
           {contentComplete ? (
             <>
               <CheckIcon className="h-4 w-4" />
-              Read
+              {lesson.kind === 'video' ? 'Watched' : 'Read'}
             </>
+          ) : lesson.kind === 'video' ? (
+            'Mark as watched'
           ) : (
             'Mark as read'
+          )}
+        </button>
+      ) : lesson.kind === 'practice' ? (
+        <button
+          type="button"
+          className="btn btn-primary flex-2 py-2 text-sm"
+          disabled={busy || !canPractice}
+          onClick={onPractice}
+          title={canPractice ? 'Open the next question' : 'Every question is answered correctly'}
+        >
+          {canPractice ? (
+            'Practice'
+          ) : (
+            <>
+              <CheckIcon className="h-4 w-4" />
+              Trained
+            </>
           )}
         </button>
       ) : (

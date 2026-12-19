@@ -382,6 +382,106 @@ describe('chapters and informational lessons', { tags: ['unit'] }, () => {
     ]);
   });
 
+  it('normalizes a reading anchor line and rejects illegal moves', () => {
+    const lesson = normalizeLesson({ ...infoLesson(), anchor: { moves: ['e4!', 'e5', 'Nf3'] } });
+    if (lesson.kind !== 'informational') throw new Error('expected an informational lesson');
+    expect(lesson.anchor).toEqual({ startFen: START, moves: ['e4', 'e5', 'Nf3'] });
+
+    const middlegame = '4k3/8/8/8/8/8/4P3/4K3 w - - 0 1';
+    const fromFen = normalizeLesson({
+      ...infoLesson(),
+      anchor: { startFen: middlegame, moves: ['e4'] }
+    });
+    if (fromFen.kind !== 'informational') throw new Error('expected an informational lesson');
+    expect(fromFen.anchor).toEqual({ startFen: middlegame, moves: ['e4'] });
+
+    expect(() => normalizeLesson({ ...infoLesson(), anchor: { moves: ['e4', 'e4'] } })).toThrow(
+      /lesson\.anchor/u
+    );
+    expect(() =>
+      normalizeLesson({ ...infoLesson(), anchor: { startFen: 'nope', moves: ['e4'] } })
+    ).toThrow(/FEN/u);
+    expect(() => normalizeLesson({ ...infoLesson(), anchor: { moves: [] } })).toThrow(
+      /lesson\.anchor/u
+    );
+  });
+
+  it('normalizes practice and video lessons', () => {
+    expect(
+      normalizeLesson({ id: 'drill', kind: 'practice', title: 'Tactics drill', intro: 'Find it.' })
+    ).toEqual({
+      id: 'drill',
+      kind: 'practice',
+      title: 'Tactics drill',
+      intro: 'Find it.'
+    });
+
+    expect(
+      normalizeLesson({
+        id: 'film',
+        kind: 'video',
+        title: 'Documentary',
+        provider: 'youtube',
+        url: 'https://youtu.be/dQw4w9WgXcQ?t=42'
+      })
+    ).toEqual({
+      id: 'film',
+      kind: 'video',
+      title: 'Documentary',
+      provider: 'youtube',
+      url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'
+    });
+
+    expect(
+      normalizeLesson({
+        id: 'stream',
+        kind: 'video',
+        title: 'Stream',
+        provider: 'twitch',
+        url: 'twitch.tv/Chessexplained'
+      })
+    ).toMatchObject({ url: 'https://www.twitch.tv/chessexplained' });
+
+    expect(() =>
+      normalizeLesson({
+        id: 'bad',
+        kind: 'video',
+        title: 'Mismatch',
+        provider: 'youtube',
+        url: 'https://www.twitch.tv/chessexplained'
+      })
+    ).toThrow(/lesson\.url/u);
+    expect(() =>
+      normalizeLesson({
+        id: 'bad',
+        kind: 'video',
+        title: 'Provider',
+        provider: 'vimeo',
+        url: 'https://vimeo.com/1'
+      })
+    ).toThrow(/provider/u);
+    expect(() => normalizeLesson({ id: 'bad', kind: 'podcast', title: 'Unknown' })).toThrow(
+      /lesson\.kind/u
+    );
+  });
+
+  it('warns about a practice lesson with no questions until one is attached', () => {
+    const store = new CourseStore();
+    const created = store.create({
+      title: 'Drill',
+      side: 'white',
+      authorKind: 'llm',
+      authorName: 'Coach'
+    });
+    const id = created.course.id;
+    store.addLesson(id, created.token, { id: 'drill', kind: 'practice', title: 'Tactics drill' });
+    const warning = 'Practice lesson "Tactics drill" has no questions to train.';
+    expect(courseWarnings(store.get(id))).toContain(warning);
+
+    store.addQuiz(id, created.token, { ...choiceQuiz(), id: 'drill-q', lessonId: 'drill' });
+    expect(courseWarnings(store.get(id))).not.toContain(warning);
+  });
+
   it('validates chapters, lesson membership, and chapter tests', () => {
     const store = new CourseStore();
     const created = store.create({

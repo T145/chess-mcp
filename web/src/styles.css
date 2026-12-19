@@ -40,6 +40,12 @@ body,
   min-height: 100%;
 }
 
+/* A pull on the page never bounces the shell or triggers pull-to-refresh. */
+html,
+body {
+  overscroll-behavior: none;
+}
+
 body {
   margin: 0;
   background:
@@ -332,6 +338,7 @@ a {
   }
 
   .scroll-thin {
+    overscroll-behavior: contain;
     scrollbar-width: thin;
     scrollbar-color: #3a4552 transparent;
   }

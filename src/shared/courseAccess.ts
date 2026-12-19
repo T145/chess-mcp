@@ -1,12 +1,14 @@
 import type { Chapter, Course, CourseProgress, Lesson, QuizItem } from './course.js';
+import { assertNever } from './guards.js';
 
 /**
  * Course completion and unlock rules, shared by the server (which refuses
  * attempts on locked material) and the web app (which renders the table of
  * contents). One module so the two can never disagree about what is open:
  *
- * - a lesson is complete when its steps are done (interactive) or it was read
- *   (informational) and every quiz attached to it was answered correctly;
+ * - a lesson is complete when its steps are done (interactive), it was read or
+ *   watched (informational, video), or — for a practice set — its questions are
+ *   answered, and every quiz attached to it was answered correctly;
  * - a lesson unlocks once every lesson before it in its chapter is complete,
  *   and a chapter opens once the previous chapter is complete;
  * - a chapter test unlocks once the chapter's lessons are complete, and its
@@ -61,13 +63,25 @@ export function lessonQuizzes(course: Readonly<Course>, lessonId: string): QuizI
   return course.quizzes.filter((quiz) => quiz.lessonId === lessonId);
 }
 
-/** Steps done (interactive) or read (informational), ignoring quizzes. */
-function lessonContentComplete(
+/**
+ * Steps done (interactive), read/watched (informational, video), or always true
+ * for a practice set, whose content is the questions attached to it.
+ */
+export function lessonContentComplete(
   lesson: Readonly<Lesson>,
   progress: Readonly<CourseProgress>
 ): boolean {
-  if (lesson.kind === 'informational') return progress.read.includes(lesson.id);
-  return lesson.steps.every((step) => progress.completed.includes(`${lesson.id}:${step.ply}`));
+  switch (lesson.kind) {
+    case 'interactive':
+      return lesson.steps.every((step) => progress.completed.includes(`${lesson.id}:${step.ply}`));
+    case 'informational':
+    case 'video':
+      return progress.read.includes(lesson.id);
+    case 'practice':
+      return true;
+    default:
+      return assertNever(lesson);
+  }
 }
 
 export function lessonComplete(

@@ -14,3 +14,11 @@ export function isFiniteNumber(value: unknown): value is number {
 export function isColor(value: unknown): value is 'white' | 'black' {
   return value === 'white' || value === 'black';
 }
+
+/**
+ * Exhaustiveness guard for switches over discriminated unions: leaving a member
+ * unhandled fails to typecheck here instead of falling through at runtime.
+ */
+export function assertNever(value: never): never {
+  throw new Error(`Unhandled value: ${String(value)}`);
+}

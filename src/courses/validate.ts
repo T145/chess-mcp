@@ -16,12 +16,17 @@ import type {
   LessonStep,
   LessonVariation,
   MoveQuiz,
-  QuizItem
+  PracticeLesson,
+  QuizItem,
+  ReadingAnchor,
+  VideoLesson,
+  VideoProvider
 } from '../shared/course.js';
 import { ID_PATTERN, isRecord } from '../shared/guards.js';
 import { parseAlgebraic } from '../shared/moves.js';
 import { isStandardStart } from '../shared/openings.js';
 import type { Color } from '../shared/protocol.js';
+import { isVideoProvider, parseVideoUrl } from '../shared/video.js';
 
 /** Hard caps: agent-authored content is untrusted, so every collection is bounded. */
 const MAX_CHAPTERS = 20;
@@ -311,6 +316,13 @@ function normalizeCitation(input: unknown, index: number): Citation {
   };
 }
 
+function normalizeReadingAnchor(input: unknown): ReadingAnchor {
+  if (!isRecord(input)) throw new UserError('lesson.anchor must be an object.');
+  const startFen = readFen(input.startFen ?? DEFAULT_POSITION, 'lesson.anchor.startFen');
+  const line = replayLine(startFen, input.moves, 'lesson.anchor');
+  return { startFen, moves: line.moves };
+}
+
 function normalizeInformationalLesson(
   input: Readonly<Record<string, unknown>>
 ): InformationalLesson {
@@ -321,7 +333,42 @@ function normalizeInformationalLesson(
   const citations = readArray(input.citations, 'lesson.citations', MAX_CITATIONS, 1).map(
     (citation, index) => normalizeCitation(citation, index)
   );
-  return { ...base, kind: 'informational', body, citations };
+  const anchor =
+    input.anchor === undefined || input.anchor === null
+      ? undefined
+      : normalizeReadingAnchor(input.anchor);
+  return {
+    ...base,
+    kind: 'informational',
+    body,
+    citations,
+    ...(anchor === undefined ? {} : { anchor })
+  };
+}
+
+function normalizePracticeLesson(input: Readonly<Record<string, unknown>>): PracticeLesson {
+  return { ...lessonBase(input), kind: 'practice' };
+}
+
+function readVideoProvider(value: unknown): VideoProvider {
+  if (!isVideoProvider(value)) {
+    throw new UserError('lesson.provider must be "youtube", "twitch", or "kick".');
+  }
+  return value;
+}
+
+function normalizeVideoLesson(input: Readonly<Record<string, unknown>>): VideoLesson {
+  const base = lessonBase(input);
+  const provider = readVideoProvider(input.provider);
+  const pasted = cleanText(input.url, 'lesson.url', MAX_URL, true);
+  const source = parseVideoUrl(provider, pasted);
+  if (!source) {
+    throw new UserError(
+      'lesson.url must name a video on lesson.provider: a YouTube video, a Twitch channel or ' +
+        'video, or a Kick channel or video.'
+    );
+  }
+  return { ...base, kind: 'video', provider, url: source.url };
 }
 
 export function normalizeLesson(input: unknown): Lesson {
@@ -329,9 +376,20 @@ export function normalizeLesson(input: unknown): Lesson {
 
   // Stored courses written before lesson kinds existed are interactive.
   const kind = input.kind ?? 'interactive';
-  if (kind === 'interactive') return normalizeInteractiveLesson(input);
-  if (kind === 'informational') return normalizeInformationalLesson(input);
-  throw new UserError('lesson.kind must be "interactive" or "informational".');
+  switch (kind) {
+    case 'interactive':
+      return normalizeInteractiveLesson(input);
+    case 'informational':
+      return normalizeInformationalLesson(input);
+    case 'practice':
+      return normalizePracticeLesson(input);
+    case 'video':
+      return normalizeVideoLesson(input);
+    default:
+      throw new UserError(
+        'lesson.kind must be "interactive", "informational", "practice", or "video".'
+      );
+  }
 }
 
 export function normalizeChapter(input: unknown, label = 'chapter'): Chapter {
@@ -618,7 +676,13 @@ export function courseWarnings(course: Readonly<Course>): string[] {
   const lessonIds = new Set(course.lessons.map((lesson) => lesson.id));
 
   for (const lesson of course.lessons) {
-    if (lesson.kind === 'informational') continue;
+    if (lesson.kind === 'informational' || lesson.kind === 'video') continue;
+    if (lesson.kind === 'practice') {
+      if (!course.quizzes.some((quiz) => quiz.lessonId === lesson.id)) {
+        warnings.push(`Practice lesson "${lesson.title}" has no questions to train.`);
+      }
+      continue;
+    }
 
     if (lesson.steps.length === 0) {
       warnings.push(`Lesson "${lesson.title}" has no steps, so nothing prompts the learner.`);

@@ -20,11 +20,12 @@ function CourseCard({
     ? course.quizzes.filter((quiz) => (entry.quiz[quiz.id]?.correct ?? 0) > 0).length
     : 0;
   for (const lesson of course.lessons) {
-    if (lesson.kind === 'informational') {
+    if (lesson.kind === 'informational' || lesson.kind === 'video') {
       total += 1;
       if (read.has(lesson.id)) done += 1;
       continue;
     }
+    if (lesson.kind !== 'interactive') continue;
     total += lesson.steps.length;
     for (const step of lesson.steps) {
       if (completed.has(`${lesson.id}:${step.ply}`)) done += 1;

@@ -13,10 +13,8 @@ interface InteractiveLessonBodyProps {
   readonly completed: ReadonlySet<string>;
   /** The author prompt, shown while the course is still a draft. */
   readonly draftPrompt: ReactNode;
-  /** The questions that end the lesson. */
-  readonly questions: ReactNode;
-  /** The course review, shown under the final lesson. */
-  readonly review: ReactNode;
+  /** The lesson's questions and the course review, under the steps. */
+  readonly materials: ReactNode;
   readonly onSelectStep: (ply: number) => void;
 }
 
@@ -28,8 +26,7 @@ export function InteractiveLessonBody({
   hint,
   completed,
   draftPrompt,
-  questions,
-  review,
+  materials,
   onSelectStep
 }: Readonly<InteractiveLessonBodyProps>) {
   return (
@@ -95,8 +92,7 @@ export function InteractiveLessonBody({
         )}
       </div>
 
-      {questions}
-      {review}
+      {materials}
     </>
   );
 }

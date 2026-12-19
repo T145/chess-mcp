@@ -232,6 +232,28 @@ export function BoardIcon(props: IconProps) {
   );
 }
 
+/**
+ * Pawn beside a board: the `board-simple-pawn` glyph Chess.com uses for its
+ * trainable lessons, filled like its icon font.
+ */
+export function PracticeIcon(props: IconProps) {
+  return (
+    <svg {...base(props)} fill="currentColor" stroke="none">
+      <path d="m17.33 22h-5.23c0-4.73 4.3-2.77 4.43-8.3h-1.63c-.2-.37-.27-.77-.27-1.17l.82-.53h2.55v-6h.03c.76 0 1.45.28 1.97.75v4.23c-.14.12-.29.23-.47.31l.47.3v2.1h-.47c.03 1.04.2 1.82.47 2.43v3.21c0 2-.67 2.67-2.67 2.67zm-15.33-2h8v-8h-8zm16.03-16c-.01 0-.02 0-.03 0h-8v8h2.65c.07 1.38.39 2.45 1.07 3.7h.2c-1.22 1.68-3.82 1.71-3.82 6.3h-7.43c-2 0-2.67-.67-2.67-2.67v-14.67c0-2 .67-2.67 2.67-2.67h14.67c1.92 0 2.61.62 2.66 2.44-.61-.28-1.28-.44-1.96-.44zm5.97 18h-11.9c0-4.73 4.3-2.77 4.43-8.3h-1.63c-.2-.37-.27-.77-.27-1.17l1.9-1.23c-.97-.5-1.4-1.53-1.4-2.47 0-1.57 1.3-2.83 2.9-2.83s2.9 1.27 2.9 2.83c0 .93-.43 1.97-1.4 2.47l1.9 1.23c0 .4-.07.8-.27 1.17h-1.63c.13 5.53 4.47 3.57 4.47 8.3zm0 0" />
+    </svg>
+  );
+}
+
+/** Play triangle in a frame: a video lesson. */
+export function VideoIcon(props: IconProps) {
+  return (
+    <svg {...base(props)}>
+      <rect x="3" y="5" width="18" height="14" rx="2.5" />
+      <path d="m10 9 5 3-5 3z" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
 export function ChevronDownIcon(props: IconProps) {
   return (
     <svg {...base(props)}>

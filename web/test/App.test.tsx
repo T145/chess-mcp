@@ -63,14 +63,14 @@ describe('the app shell', { tags: ['component'] }, () => {
     expect(screen.getByRole('link', { name: 'Games' })).toBeTruthy();
   });
 
-  it('pins the course page to the viewport on desktop so the board cannot scroll the page', async () => {
+  it('pins the course page to the viewport at every width so swiping cannot scroll the page', async () => {
     window.history.replaceState(null, '', '/course/abcdef12');
     const { container } = render(<App />);
 
     expect(await screen.findByRole('heading', { name: 'Course not found' })).toBeTruthy();
     const shell = container.firstElementChild;
-    expect(shell?.className).toContain('lg:h-dvh');
-    expect(shell?.className).toContain('lg:overflow-hidden');
-    expect(screen.getByRole('main').className).toContain('lg:overflow-hidden');
+    expect(shell?.className).toContain('h-dvh');
+    expect(shell?.className).toContain('overflow-hidden');
+    expect(screen.getByRole('main').className).toContain('overflow-hidden');
   });
 });

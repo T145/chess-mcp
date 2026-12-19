@@ -1,5 +1,7 @@
 import type { Chapter, Lesson, PublicCourse, QuizItem } from '../../shared/course.js';
+import { assertNever } from '../../shared/guards.js';
 import { formatSanLine, openingSide, type OpeningLine } from '../../shared/openings.js';
+import { videoProviderLabel } from '../../shared/video.js';
 
 /** One-line description of a catalog opening, including the colour to learn it as. */
 export function describeOpening(line: Readonly<OpeningLine>): string {
@@ -7,18 +9,32 @@ export function describeOpening(line: Readonly<OpeningLine>): string {
   return `${line.name} (${line.eco}) — ${formatSanLine(line.moves)} · learn as ${side}`;
 }
 
-function lessonLine(lesson: Readonly<Lesson>): string {
+function lessonLine(lesson: Readonly<Lesson>, course: Readonly<PublicCourse>): string {
   const chapter = lesson.chapter ? ` [chapter ${lesson.chapter}]` : '';
-  if (lesson.kind === 'informational') {
-    return `${lesson.id}: ${lesson.title} — informational, ${lesson.citations.length} citations${chapter}`;
+  switch (lesson.kind) {
+    case 'informational':
+      return (
+        `${lesson.id}: ${lesson.title} — informational, ${lesson.citations.length} citations` +
+        `${lesson.anchor ? ', own line' : ''}${chapter}`
+      );
+    case 'practice': {
+      const questions = course.quizzes.filter((quiz) => quiz.lessonId === lesson.id).length;
+      return `${lesson.id}: ${lesson.title} — practice, ${questions} questions${chapter}`;
+    }
+    case 'video':
+      return `${lesson.id}: ${lesson.title} — video on ${videoProviderLabel(lesson.provider)}${chapter}`;
+    case 'interactive': {
+      const variations = lesson.variations?.length ?? 0;
+      return (
+        `${lesson.id}: ${lesson.title} — ${lesson.moves.length} plies, ` +
+        `${lesson.steps.length} steps, ${variations} variations` +
+        (lesson.side ? `, learned as ${lesson.side}` : '') +
+        chapter
+      );
+    }
+    default:
+      return assertNever(lesson);
   }
-  const variations = lesson.variations?.length ?? 0;
-  return (
-    `${lesson.id}: ${lesson.title} — ${lesson.moves.length} plies, ` +
-    `${lesson.steps.length} steps, ${variations} variations` +
-    (lesson.side ? `, learned as ${lesson.side}` : '') +
-    chapter
-  );
 }
 
 function chapterLine(chapter: Readonly<Chapter>): string {
@@ -53,7 +69,7 @@ export function formatCourseSummary(course: PublicCourse): string {
     '',
     course.lessons.length === 0
       ? 'Lessons: none yet.'
-      : `Lessons (${course.lessons.length}):\n${course.lessons.map(lessonLine).join('\n')}`,
+      : `Lessons (${course.lessons.length}):\n${course.lessons.map((lesson) => lessonLine(lesson, course)).join('\n')}`,
     '',
     course.quizzes.length === 0
       ? 'Quizzes: none yet.'

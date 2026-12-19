@@ -9,6 +9,7 @@ import type {
   LessonStep,
   QuizItem
 } from '../shared/course.js';
+import { assertNever } from '../shared/guards.js';
 import { parseMoveInput } from '../shared/moves.js';
 
 /** Normalize any accepted move input to canonical SAN, or throw a UserError. */
@@ -39,6 +40,35 @@ function findStep(lesson: Readonly<InteractiveLesson>, ply: number): LessonStep 
   return step;
 }
 
+/** Why a lesson cannot take a board move, for the kinds that have no steps. */
+function stepRefusal(lesson: Exclude<Lesson, InteractiveLesson>): string {
+  switch (lesson.kind) {
+    case 'informational':
+      return `Lesson "${lesson.title}" is informational; mark it as read instead.`;
+    case 'video':
+      return `Lesson "${lesson.title}" is a video; mark it as watched instead.`;
+    case 'practice':
+      return `Lesson "${lesson.title}" is a practice set; answer its questions instead.`;
+    default:
+      return assertNever(lesson);
+  }
+}
+
+/** Why a lesson cannot be marked read, or null when it can (a reading or video). */
+export function readRefusal(lesson: Readonly<Lesson>): string | null {
+  switch (lesson.kind) {
+    case 'informational':
+    case 'video':
+      return null;
+    case 'interactive':
+      return `Lesson "${lesson.title}" is interactive; complete its steps instead.`;
+    case 'practice':
+      return `Lesson "${lesson.title}" is a practice set; answer its questions instead.`;
+    default:
+      return assertNever(lesson);
+  }
+}
+
 interface StepOutcome {
   accepted: boolean;
   playedSan: string;
@@ -58,9 +88,7 @@ export function evaluateStep(
   move: Readonly<CourseMoveInput>
 ): StepOutcome {
   const lesson = findLesson(course, lessonId);
-  if (lesson.kind !== 'interactive') {
-    throw new UserError(`Lesson "${lesson.title}" is informational; mark it as read instead.`);
-  }
+  if (lesson.kind !== 'interactive') throw new UserError(stepRefusal(lesson));
   const step = findStep(lesson, ply);
   const fens = lessonPositions(lesson);
   const fenBefore = fens[ply - 1];

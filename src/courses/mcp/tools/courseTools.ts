@@ -3,8 +3,10 @@ import * as z from 'zod/v4';
 
 import { textResult } from '../../../mcp/result.js';
 import type { Lesson } from '../../../shared/course.js';
+import { assertNever } from '../../../shared/guards.js';
 import { openingSide } from '../../../shared/openings.js';
 import { firstNonEmpty } from '../../../shared/text.js';
+import { videoProviderLabel } from '../../../shared/video.js';
 import { resolveOpening } from '../../catalog.js';
 import { courseWarnings } from '../../validate.js';
 import { requireCatalog } from '../catalog.js';
@@ -13,8 +15,18 @@ import { formatCourseSummary } from '../format.js';
 import { AUTHOR_TOKEN, COURSE_ID, chapterSchema, lessonSchema, quizSchema } from '../schemas.js';
 
 function lessonSummary(lesson: Readonly<Lesson>): string {
-  if (lesson.kind === 'informational') return `${lesson.citations.length} citations`;
-  return `${lesson.moves.length} plies, ${lesson.steps.length} steps`;
+  switch (lesson.kind) {
+    case 'informational':
+      return `${lesson.citations.length} citations`;
+    case 'practice':
+      return 'practice set';
+    case 'video':
+      return `video on ${videoProviderLabel(lesson.provider)}`;
+    case 'interactive':
+      return `${lesson.moves.length} plies, ${lesson.steps.length} steps`;
+    default:
+      return assertNever(lesson);
+  }
 }
 
 /** Course authoring tools: chapter, lesson, quiz, and publication management. */
@@ -192,8 +204,11 @@ export function registerCourseTools(server: McpServer, ctx: Readonly<CourseMcpCo
         'chapter (`chapter`). An `interactive` lesson is practised on the board: `moves` is the ' +
         'mainline SAN line, `startFen` its start position, `steps` attach prompts to plies, and ' +
         '`variations` are optional branches. An `informational` lesson is reading material: ' +
-        '`body` plus at least one external `citations` entry. Every move is validated with ' +
-        'chess.js. Requires the author token.',
+        '`body` plus at least one external `citations` entry, and an optional `anchor` line its ' +
+        'move mentions replay against. A `practice` lesson is a set of questions: attach them ' +
+        'with add_quiz and `lessonId`, and it completes when every one is answered correctly. A ' +
+        '`video` lesson embeds a YouTube video or a Twitch/Kick channel or VOD from `provider` ' +
+        'and `url`. Every move is validated with chess.js. Requires the author token.',
       inputSchema: z.object({
         course_id: COURSE_ID,
         author_token: AUTHOR_TOKEN,
@@ -324,9 +339,10 @@ export function registerCourseTools(server: McpServer, ctx: Readonly<CourseMcpCo
       title: 'Check a course for gaps',
       description:
         'Course authoring only. Returns non-fatal warnings (missing lessons, chapters without ' +
-        'lessons or tests, lessons outside a chapter, quizzes without explanations, lesson steps ' +
-        'asking about the opponent’s move, custom start positions). Illegal moves are already ' +
-        'rejected by add_lesson/add_quiz, and readings without citations by add_lesson.',
+        'lessons or tests, lessons outside a chapter, practice lessons without questions, ' +
+        'quizzes without explanations, lesson steps asking about the opponent’s move, custom ' +
+        'start positions). Illegal moves are already rejected by add_lesson/add_quiz, readings ' +
+        'without citations by add_lesson, and video URLs that do not match their provider.',
       inputSchema: z.object({ course_id: COURSE_ID }),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true }
     },

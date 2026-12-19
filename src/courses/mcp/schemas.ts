@@ -69,7 +69,43 @@ export const lessonSchema = z.discriminatedUnion('kind', [
     citations: z
       .array(citationSchema)
       .min(1)
-      .describe('External sources for the claims in the body. At least one is required.')
+      .describe('External sources for the claims in the body. At least one is required.'),
+    anchor: z
+      .object({
+        startFen: z
+          .string()
+          .optional()
+          .describe('Position the line starts from; the standard start when omitted.'),
+        moves: z
+          .array(z.string())
+          .min(1)
+          .describe('SAN line the reading’s move mentions replay against.')
+      })
+      .optional()
+      .describe(
+        'Replay the reading’s moves against this line instead of the course opening — e.g. a famous game in the history chapter.'
+      )
+  }),
+  z.object({
+    ...LESSON_FIELDS,
+    kind: z
+      .literal('practice')
+      .describe(
+        'A practice set: the lesson is its quiz questions, added with add_quiz and lessonId.'
+      )
+  }),
+  z.object({
+    ...LESSON_FIELDS,
+    kind: z.literal('video').describe('A video or stream watched as a lesson.'),
+    provider: z.enum(['youtube', 'twitch', 'kick']).describe('Platform hosting the video.'),
+    url: z
+      .string()
+      .min(1)
+      .describe(
+        'Watch URL: a YouTube video (watch, youtu.be, live, shorts), a Twitch channel ' +
+          '(twitch.tv/<channel>) or VOD (twitch.tv/videos/<id>), or a Kick channel ' +
+          '(kick.com/<channel>) or VOD (kick.com/<channel>/videos/<id>).'
+      )
   })
 ]);
 

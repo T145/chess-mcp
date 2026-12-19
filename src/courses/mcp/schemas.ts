@@ -96,6 +96,13 @@ export const lessonSchema = z.discriminatedUnion('kind', [
   }),
   z.object({
     ...LESSON_FIELDS,
+    title: z
+      .string()
+      .min(1)
+      .describe(
+        'The video\'s own title. Do not prefix it with "Video:" — the play icon marks the ' +
+          'kind, and the platform and channel are shown beside it.'
+      ),
     kind: z.literal('video').describe('A video or stream watched as a lesson.'),
     provider: z.enum(['youtube', 'twitch', 'kick']).describe('Platform hosting the video.'),
     url: z
@@ -105,6 +112,13 @@ export const lessonSchema = z.discriminatedUnion('kind', [
         'Watch URL: a YouTube video (watch, youtu.be, live, shorts), a Twitch channel ' +
           '(twitch.tv/<channel>) or VOD (twitch.tv/videos/<id>), or a Kick channel ' +
           '(kick.com/<channel>) or VOD (kick.com/<channel>/videos/<id>).'
+      ),
+    channel: z
+      .string()
+      .min(1)
+      .describe(
+        'Channel or publisher name, shown with the platform beside the icon — e.g. ' +
+          '"Chess School" renders as "YouTube · Chess School".'
       )
   })
 ]);

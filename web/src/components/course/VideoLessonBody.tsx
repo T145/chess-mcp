@@ -1,6 +1,6 @@
 /* oxlint-disable react/iframe-missing-sandbox -- third-party player origins may pair allow-scripts with allow-same-origin */
 import type { VideoLesson } from '../../../../src/shared/course';
-import { videoEmbedUrl, videoProviderLabel } from '../../../../src/shared/video';
+import { videoEmbedUrl, videoProviderLabel, videoSourceLabel } from '../../../../src/shared/video';
 
 interface VideoLessonBodyProps {
   readonly lesson: VideoLesson;
@@ -9,11 +9,13 @@ interface VideoLessonBodyProps {
 /** A video lesson: the provider's embedded player plus a link to watch at source. */
 export function VideoLessonBody({ lesson }: Readonly<VideoLessonBodyProps>) {
   const label = videoProviderLabel(lesson.provider);
+  const attribution = videoSourceLabel(lesson.provider, lesson.channel);
   const embed = videoEmbedUrl(lesson.provider, lesson.url, window.location.hostname);
 
   return (
     <div className="space-y-3.5">
       {lesson.intro && <p className="leading-6">{lesson.intro}</p>}
+      <p className="text-xs font-medium text-muted">{attribution}</p>
       {embed ? (
         <div className="overflow-hidden rounded-xl border border-line bg-black">
           <iframe

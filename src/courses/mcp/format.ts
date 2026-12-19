@@ -1,7 +1,7 @@
 import type { Chapter, Lesson, PublicCourse, QuizItem } from '../../shared/course.js';
 import { assertNever } from '../../shared/guards.js';
 import { formatSanLine, openingSide, type OpeningLine } from '../../shared/openings.js';
-import { videoProviderLabel } from '../../shared/video.js';
+import { videoSourceLabel } from '../../shared/video.js';
 
 /** One-line description of a catalog opening, including the colour to learn it as. */
 export function describeOpening(line: Readonly<OpeningLine>): string {
@@ -22,7 +22,7 @@ function lessonLine(lesson: Readonly<Lesson>, course: Readonly<PublicCourse>): s
       return `${lesson.id}: ${lesson.title} — practice, ${questions} questions${chapter}`;
     }
     case 'video':
-      return `${lesson.id}: ${lesson.title} — video on ${videoProviderLabel(lesson.provider)}${chapter}`;
+      return `${lesson.id}: ${lesson.title} — video, ${videoSourceLabel(lesson.provider, lesson.channel)}${chapter}`;
     case 'interactive': {
       const variations = lesson.variations?.length ?? 0;
       return (

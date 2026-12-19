@@ -1,6 +1,6 @@
 import type { Lesson } from '../../../../src/shared/course';
 import { assertNever } from '../../../../src/shared/guards';
-import { videoProviderLabel } from '../../../../src/shared/video';
+import { videoSourceLabel } from '../../../../src/shared/video';
 
 interface LessonHeaderProps {
   readonly lesson: Lesson;
@@ -32,7 +32,7 @@ function describeLesson(props: Readonly<LessonHeaderProps>): KindAndProgress {
     case 'video':
       return {
         kind: 'Video',
-        progress: locked ? 'Locked' : `Video · ${videoProviderLabel(lesson.provider)}`,
+        progress: locked ? 'Locked' : videoSourceLabel(lesson.provider, lesson.channel),
         showQuestionScore: true
       };
     case 'practice':

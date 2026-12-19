@@ -513,7 +513,8 @@ describe('course HTTP API and WebSocket', { tags: ['integration'] }, () => {
         kind: 'video',
         title: 'Documentary',
         provider: 'youtube',
-        url: 'https://youtu.be/dQw4w9WgXcQ'
+        url: 'https://youtu.be/dQw4w9WgXcQ',
+        channel: 'Chess School'
       });
       server.courses.addQuiz(courseId, token, { ...quiz(), id: 'drill-q', lessonId: 'drill' });
       server.courses.addQuiz(courseId, token, { ...quiz(), id: 'film-q', lessonId: 'film' });

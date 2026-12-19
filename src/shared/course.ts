@@ -129,6 +129,8 @@ export interface VideoLesson extends LessonBase {
   readonly kind: 'video';
   readonly provider: VideoProvider;
   readonly url: string;
+  /** Channel or publisher name shown with the platform, e.g. "YouTube · Chess School". */
+  readonly channel?: string;
 }
 
 export type Lesson = InteractiveLesson | InformationalLesson | PracticeLesson | VideoLesson;

@@ -619,18 +619,20 @@ describe('course MCP endpoint', { tags: ['integration'] }, () => {
             title: 'Ruy Lopez documentary',
             chapter: 'history',
             provider: 'youtube',
-            url: 'https://youtu.be/dQw4w9WgXcQ'
+            url: 'https://youtu.be/dQw4w9WgXcQ',
+            channel: 'Chess School'
           }
         }
       });
       expect(film.isError).toBeFalsy();
-      expect(textOf(film)).toContain('Added lesson film (video on YouTube)');
+      expect(textOf(film)).toContain('Added lesson film (video, YouTube · Chess School)');
       expect(
         harness.courses.get(courseId).lessons.find((lesson) => lesson.id === 'film')
       ).toMatchObject({
         kind: 'video',
         provider: 'youtube',
-        url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'
+        url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+        channel: 'Chess School'
       });
 
       const anchored = await harness.course.callTool({
@@ -655,7 +657,7 @@ describe('course MCP endpoint', { tags: ['integration'] }, () => {
         arguments: { course_id: courseId }
       });
       expect(textOf(summary)).toContain('practice, 1 questions');
-      expect(textOf(summary)).toContain('video on YouTube');
+      expect(textOf(summary)).toContain('video, YouTube · Chess School');
     } finally {
       await harness.close();
     }

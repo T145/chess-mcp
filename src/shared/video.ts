@@ -76,6 +76,15 @@ export function videoProviderLabel(provider: VideoProvider): string {
   return PROVIDER_LABELS[provider];
 }
 
+/**
+ * How a video lesson is credited beside its icon and player: the platform, and
+ * the channel or publisher when one is known ("YouTube · Chess School").
+ */
+export function videoSourceLabel(provider: VideoProvider, channel?: string): string {
+  const label = videoProviderLabel(provider);
+  return channel === undefined || channel.length === 0 ? label : `${label} · ${channel}`;
+}
+
 /** Parse a pasted URL (scheme optional); null when it is not http(s). */
 function readUrl(input: string): URL | null {
   const trimmed = input.trim();

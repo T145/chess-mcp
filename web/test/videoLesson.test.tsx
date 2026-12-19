@@ -14,24 +14,28 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function lesson(provider: VideoLesson['provider'], url: string): VideoLesson {
+function lesson(provider: VideoLesson['provider'], url: string, channel?: string): VideoLesson {
   return {
     id: 'film',
     kind: 'video',
     title: 'Ruy Lopez documentary',
     intro: 'Watch the history.',
     provider,
-    url
+    url,
+    ...(channel === undefined ? {} : { channel })
   };
 }
 
 describe('a video lesson', { tags: ['component'] }, () => {
   it('embeds a YouTube video in the privacy-enhanced player and links to it', () => {
     render(
-      <VideoLessonBody lesson={lesson('youtube', 'https://www.youtube.com/watch?v=dQw4w9WgXcQ')} />
+      <VideoLessonBody
+        lesson={lesson('youtube', 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', 'Chess School')}
+      />
     );
 
     expect(screen.getByText('Watch the history.')).toBeTruthy();
+    expect(screen.getByText('YouTube · Chess School')).toBeTruthy();
     const frame = screen.getByTitle('Ruy Lopez documentary');
     expect(frame.getAttribute('src')).toBe('https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ');
     expect(frame.getAttribute('allowfullscreen')).not.toBeNull();
@@ -42,16 +46,20 @@ describe('a video lesson', { tags: ['component'] }, () => {
 
   it('passes the page hostname to the Twitch and Kick players', () => {
     const { rerender } = render(
-      <VideoLessonBody lesson={lesson('twitch', 'https://www.twitch.tv/chessexplained')} />
+      <VideoLessonBody
+        lesson={lesson('twitch', 'https://www.twitch.tv/chessexplained', 'Chessexplained')}
+      />
     );
     expect(screen.getByTitle('Ruy Lopez documentary').getAttribute('src')).toBe(
       `https://player.twitch.tv/?channel=chessexplained&parent=${window.location.hostname}&autoplay=false`
     );
+    expect(screen.getByText('Twitch · Chessexplained')).toBeTruthy();
 
-    rerender(<VideoLessonBody lesson={lesson('kick', 'https://kick.com/xqc')} />);
+    rerender(<VideoLessonBody lesson={lesson('kick', 'https://kick.com/xqc', 'xQc')} />);
     expect(screen.getByTitle('Ruy Lopez documentary').getAttribute('src')).toBe(
       'https://player.kick.com/xqc'
     );
+    expect(screen.getByText('Kick · xQc')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Watch on Kick' }).getAttribute('href')).toBe(
       'https://kick.com/xqc'
     );

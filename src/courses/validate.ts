@@ -368,7 +368,14 @@ function normalizeVideoLesson(input: Readonly<Record<string, unknown>>): VideoLe
         'video, or a Kick channel or video.'
     );
   }
-  return { ...base, kind: 'video', provider, url: source.url };
+  const channel = optionalText(input.channel, 'lesson.channel', MAX_NAME);
+  return {
+    ...base,
+    kind: 'video',
+    provider,
+    url: source.url,
+    ...(channel === undefined ? {} : { channel })
+  };
 }
 
 export function normalizeLesson(input: unknown): Lesson {
@@ -676,7 +683,13 @@ export function courseWarnings(course: Readonly<Course>): string[] {
   const lessonIds = new Set(course.lessons.map((lesson) => lesson.id));
 
   for (const lesson of course.lessons) {
-    if (lesson.kind === 'informational' || lesson.kind === 'video') continue;
+    if (lesson.kind === 'informational') continue;
+    if (lesson.kind === 'video') {
+      if (lesson.channel === undefined) {
+        warnings.push(`Video lesson "${lesson.title}" has no channel attribution.`);
+      }
+      continue;
+    }
     if (lesson.kind === 'practice') {
       if (!course.quizzes.some((quiz) => quiz.lessonId === lesson.id)) {
         warnings.push(`Practice lesson "${lesson.title}" has no questions to train.`);

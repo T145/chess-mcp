@@ -140,7 +140,8 @@ describe('the course overview', { tags: ['component'] }, () => {
           title: 'Documentary',
           chapter: 'history',
           provider: 'youtube',
-          url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'
+          url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+          channel: 'Chess School'
         }
       ],
       quizzes: []
@@ -163,6 +164,6 @@ describe('the course overview', { tags: ['component'] }, () => {
     expect(practice.querySelector('svg')?.getAttribute('fill')).toBe('currentColor');
 
     const film = screen.getByRole('button', { name: /Documentary/u });
-    expect(film.textContent).toContain('Video · YouTube');
+    expect(film.textContent).toContain('YouTube · Chess School');
   });
 });

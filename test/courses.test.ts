@@ -422,14 +422,16 @@ describe('chapters and informational lessons', { tags: ['unit'] }, () => {
         kind: 'video',
         title: 'Documentary',
         provider: 'youtube',
-        url: 'https://youtu.be/dQw4w9WgXcQ?t=42'
+        url: 'https://youtu.be/dQw4w9WgXcQ?t=42',
+        channel: 'Chess School'
       })
     ).toEqual({
       id: 'film',
       kind: 'video',
       title: 'Documentary',
       provider: 'youtube',
-      url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'
+      url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+      channel: 'Chess School'
     });
 
     expect(
@@ -479,6 +481,36 @@ describe('chapters and informational lessons', { tags: ['unit'] }, () => {
     expect(courseWarnings(store.get(id))).toContain(warning);
 
     store.addQuiz(id, created.token, { ...choiceQuiz(), id: 'drill-q', lessonId: 'drill' });
+    expect(courseWarnings(store.get(id))).not.toContain(warning);
+  });
+
+  it('warns about a video lesson with no channel attribution', () => {
+    const store = new CourseStore();
+    const created = store.create({
+      title: 'Film',
+      side: 'white',
+      authorKind: 'llm',
+      authorName: 'Coach'
+    });
+    const id = created.course.id;
+    store.addLesson(id, created.token, {
+      id: 'film',
+      kind: 'video',
+      title: 'Documentary',
+      provider: 'youtube',
+      url: 'https://youtu.be/dQw4w9WgXcQ'
+    });
+    const warning = 'Video lesson "Documentary" has no channel attribution.';
+    expect(courseWarnings(store.get(id))).toContain(warning);
+
+    store.updateLesson(id, created.token, {
+      id: 'film',
+      kind: 'video',
+      title: 'Documentary',
+      provider: 'youtube',
+      url: 'https://youtu.be/dQw4w9WgXcQ',
+      channel: 'Chess School'
+    });
     expect(courseWarnings(store.get(id))).not.toContain(warning);
   });
 

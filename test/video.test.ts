@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { parseVideoUrl, videoEmbedUrl, videoProviderLabel } from '../src/shared/video.js';
+import {
+  parseVideoUrl,
+  videoEmbedUrl,
+  videoProviderLabel,
+  videoSourceLabel
+} from '../src/shared/video.js';
 
 const YOUTUBE_ID = 'dQw4w9WgXcQ';
 const KICK_VOD = '1234abcd-0000-4000-8000-1234567890ab';
@@ -87,6 +92,9 @@ describe('video lesson URLs', { tags: ['unit'] }, () => {
     expect(videoProviderLabel('youtube')).toBe('YouTube');
     expect(videoProviderLabel('twitch')).toBe('Twitch');
     expect(videoProviderLabel('kick')).toBe('Kick');
+    expect(videoSourceLabel('youtube', 'Chess School')).toBe('YouTube · Chess School');
+    expect(videoSourceLabel('twitch', 'Chessfactor')).toBe('Twitch · Chessfactor');
+    expect(videoSourceLabel('kick')).toBe('Kick');
     expect(videoEmbedUrl('youtube', 'https://example.com/video', 'localhost')).toBeNull();
   });
 });

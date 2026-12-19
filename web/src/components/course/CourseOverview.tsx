@@ -6,7 +6,7 @@ import type {
   LessonStatus,
   OutlineChapter
 } from '../../../../src/shared/courseAccess';
-import { videoProviderLabel } from '../../../../src/shared/video';
+import { videoSourceLabel } from '../../../../src/shared/video';
 import { assertNever } from '../../../../src/shared/guards';
 import { Link } from '../../lib/router';
 import {
@@ -36,7 +36,7 @@ function lessonSubtitle(lesson: Readonly<Lesson>): string {
     case 'practice':
       return 'Practice';
     case 'video':
-      return `Video · ${videoProviderLabel(lesson.provider)}`;
+      return videoSourceLabel(lesson.provider, lesson.channel);
     case 'interactive':
       return `${lesson.moves.length} ${lesson.moves.length === 1 ? 'move' : 'moves'}`;
     default:

@@ -1,0 +1,218 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type {
+  PuzzleAttemptResult,
+  PuzzleRatingResponse,
+  PuzzleStats,
+  PuzzleStatsResponse,
+  PuzzleStatus,
+  PuzzleView
+} from '../../src/shared/puzzles';
+import { PuzzlesPage } from '../src/components/PuzzlesPage';
+import type { StoredAccount } from '../src/lib/account';
+
+/**
+ * The Puzzles page keeps counters in the browser while signed out and on the
+ * server while signed in. The API and the chessboard are the boundaries here, so
+ * both are faked; the board is reduced to a button that plays one move.
+ */
+const STATS_KEY = 'chess-mcp:puzzle-stats';
+const ACCOUNT: StoredAccount = {
+  id: 'alice',
+  username: 'alice',
+  name: 'Alice',
+  imageUrl: null,
+  links: []
+};
+
+const PUZZLE: PuzzleView = {
+  id: 'p1',
+  fen: '6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1',
+  solverColor: 'white',
+  rating: 800,
+  themes: [],
+  openingTags: [],
+  gameUrl: null,
+  lastMove: null,
+  source: 'lichess'
+};
+
+const READY: PuzzleStatus = {
+  phase: 'ready',
+  count: 1,
+  source: null,
+  error: null,
+  progress: null
+};
+
+const mocks = vi.hoisted(() => {
+  const api = {
+    getPuzzles: vi.fn<() => Promise<{ puzzles: PuzzleStatus }>>(),
+    nextPuzzle: vi.fn<() => Promise<{ puzzle: PuzzleView | null }>>(),
+    attemptPuzzle: vi.fn<() => Promise<PuzzleAttemptResult>>(),
+    getPuzzleRating: vi.fn<() => Promise<PuzzleRatingResponse>>(),
+    getPuzzleStats: vi.fn<() => Promise<PuzzleStatsResponse>>(),
+    adoptPuzzleStats: vi.fn<(stats: PuzzleStats) => Promise<PuzzleStatsResponse>>(),
+    resetPuzzleStats: vi.fn<() => Promise<PuzzleStatsResponse>>()
+  };
+  return { api };
+});
+
+vi.mock('../src/lib/api', () => ({ api: mocks.api }));
+
+vi.mock('../src/components/Board', () => ({
+  Board: ({ canMove, onMove }: Readonly<{ canMove: boolean; onMove: (move: unknown) => void }>) => (
+    <button
+      type="button"
+      data-testid="board"
+      disabled={!canMove}
+      onClick={() => {
+        onMove({ from: 'a1', to: 'a8' });
+      }}
+    >
+      Play a move
+    </button>
+  )
+}));
+
+function storedStats(): PuzzleStats | null {
+  const raw = window.localStorage.getItem(STATS_KEY);
+  return raw ? (JSON.parse(raw) as PuzzleStats) : null;
+}
+
+function saveLocalStats(stats: PuzzleStats): void {
+  window.localStorage.setItem(STATS_KEY, JSON.stringify(stats));
+}
+
+function statValue(label: string): string | null {
+  return screen.getByText(label).previousElementSibling?.textContent ?? null;
+}
+
+function attemptResult(stats: PuzzleStats | null): PuzzleAttemptResult {
+  return {
+    correct: true,
+    solved: true,
+    step: 1,
+    fen: PUZZLE.fen,
+    lastMove: null,
+    message: 'Solved!',
+    rating: null,
+    stats
+  };
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  window.localStorage.clear();
+  mocks.api.getPuzzles.mockResolvedValue({ puzzles: READY });
+  mocks.api.nextPuzzle.mockResolvedValue({ puzzle: PUZZLE });
+  mocks.api.getPuzzleRating.mockResolvedValue({ rating: { rating: 1200, games: 2 } });
+  mocks.api.getPuzzleStats.mockResolvedValue({ stats: null });
+  mocks.api.adoptPuzzleStats.mockResolvedValue({ stats: null });
+  mocks.api.attemptPuzzle.mockResolvedValue(attemptResult(null));
+  mocks.api.resetPuzzleStats.mockResolvedValue({
+    stats: { solved: 0, attempted: 0, streak: 0, bestStreak: 0 }
+  });
+});
+
+describe('puzzle counters', { tags: ['component'] }, () => {
+  it('shows the signed-in account the counters stored on the server', async () => {
+    saveLocalStats({ solved: 9, attempted: 10, streak: 0, bestStreak: 9 });
+    mocks.api.getPuzzleStats.mockResolvedValue({
+      stats: { solved: 2, attempted: 3, streak: 1, bestStreak: 2 }
+    });
+
+    render(<PuzzlesPage account={ACCOUNT} />);
+
+    await waitFor(() => {
+      expect(statValue('Solved')).toBe('2');
+    });
+    expect(statValue('Attempted')).toBe('3');
+    expect(statValue('Streak')).toBe('1');
+    expect(statValue('Best')).toBe('2');
+    // The account's counters become the browser's mirror for a later sign-out.
+    expect(storedStats()).toEqual({ solved: 2, attempted: 3, streak: 1, bestStreak: 2 });
+    expect(mocks.api.adoptPuzzleStats).not.toHaveBeenCalled();
+  });
+
+  it('seeds a fresh account from the browser counters already on this machine', async () => {
+    const local: PuzzleStats = { solved: 4, attempted: 6, streak: 2, bestStreak: 3 };
+    saveLocalStats(local);
+    mocks.api.getPuzzleStats.mockResolvedValue({ stats: null });
+    mocks.api.adoptPuzzleStats.mockResolvedValue({ stats: local });
+
+    render(<PuzzlesPage account={ACCOUNT} />);
+
+    await waitFor(() => {
+      expect(statValue('Solved')).toBe('4');
+    });
+    expect(mocks.api.adoptPuzzleStats).toHaveBeenCalledWith(local);
+    expect(statValue('Attempted')).toBe('6');
+    expect(statValue('Streak')).toBe('2');
+    expect(statValue('Best')).toBe('3');
+  });
+
+  it('shows the counters an attempt returns for a signed-in solver', async () => {
+    mocks.api.attemptPuzzle.mockResolvedValue(
+      attemptResult({ solved: 1, attempted: 1, streak: 1, bestStreak: 1 })
+    );
+
+    render(<PuzzlesPage account={ACCOUNT} />);
+    fireEvent.click(await screen.findByTestId('board'));
+
+    await waitFor(() => {
+      expect(statValue('Solved')).toBe('1');
+    });
+    expect(statValue('Attempted')).toBe('1');
+    expect(statValue('Streak')).toBe('1');
+    expect(statValue('Best')).toBe('1');
+    expect(storedStats()).toEqual({ solved: 1, attempted: 1, streak: 1, bestStreak: 1 });
+  });
+
+  it('clears the signed-in account counters on the server when reset', async () => {
+    mocks.api.getPuzzleStats.mockResolvedValue({
+      stats: { solved: 2, attempted: 3, streak: 1, bestStreak: 2 }
+    });
+
+    render(<PuzzlesPage account={ACCOUNT} />);
+    await waitFor(() => {
+      expect(statValue('Solved')).toBe('2');
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Reset stats' }));
+
+    await waitFor(() => {
+      expect(mocks.api.resetPuzzleStats).toHaveBeenCalledTimes(1);
+    });
+    await waitFor(() => {
+      expect(statValue('Solved')).toBe('0');
+    });
+    expect(storedStats()).toEqual({ solved: 0, attempted: 0, streak: 0, bestStreak: 0 });
+  });
+
+  it('keeps counting in the browser while signed out and never calls the server', async () => {
+    saveLocalStats({ solved: 1, attempted: 2, streak: 0, bestStreak: 1 });
+    mocks.api.attemptPuzzle.mockResolvedValue(attemptResult(null));
+
+    render(<PuzzlesPage account={null} />);
+    await waitFor(() => {
+      expect(statValue('Solved')).toBe('1');
+    });
+    expect(mocks.api.getPuzzleStats).not.toHaveBeenCalled();
+
+    fireEvent.click(await screen.findByTestId('board'));
+    await waitFor(() => {
+      expect(statValue('Solved')).toBe('2');
+    });
+    expect(statValue('Attempted')).toBe('3');
+    expect(statValue('Streak')).toBe('1');
+    expect(statValue('Best')).toBe('1');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reset stats' }));
+    await waitFor(() => {
+      expect(statValue('Solved')).toBe('0');
+    });
+    expect(storedStats()).toEqual({ solved: 0, attempted: 0, streak: 0, bestStreak: 0 });
+    expect(mocks.api.resetPuzzleStats).not.toHaveBeenCalled();
+  });
+});

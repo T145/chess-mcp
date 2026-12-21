@@ -907,14 +907,15 @@ client address when signed out) and refuses any step past that frontier, so the
 later positions of a solution cannot be read without solving the earlier ones.
 A wrong move settles the attempt: a signed-in solver's first miss ends the
 attempt and rates the puzzle, while a signed-out solver may simply retry. The
-page filters by rating (±200) and Lichess theme, keeps solved/attempted/streak
-counters in `localStorage`, and links each puzzle to its source game. Because the
-sample is stored in SQLite, solving works offline after the one-time import.
+page filters by rating (±200) and Lichess theme, tracks solved/attempted/streak
+counters (per account when signed in, `localStorage` when signed out), and links
+each puzzle to its source game. Because the sample is stored in SQLite, solving
+works offline after the one-time import.
 
 ### Puzzle ELO
 
 Signed-in accounts carry a per-account ELO puzzle rating; anonymous play is
-never rated and keeps only the `localStorage` counters. A puzzle is rated
+never rated and keeps its counters in `localStorage`. A puzzle is rated
 **at most once per account**, when the attempt settles: a clean solve scores 1,
 and the first wrong move ends the attempt with a score equal to the fraction of
 solution moves the server saw the solver complete (2 of 3 solved, then a slip,
@@ -935,11 +936,23 @@ yet and falling back to repeats once the pool is spent. The Puzzles page shows
 an `ELO` chip with the latest gain/loss and an `Auto (your rating)` filter for
 signed-in players.
 
-Ratings live in the `puzzle_ratings` table, the once-per-puzzle ledger in
-`puzzle_attempts`, and the verified frontiers in `puzzle_progress` (schema v6).
-All three cascade with the account and survive puzzle re-imports. The app assumes
-one server process per data directory: a second process would race the ledger,
-and the loser's rating update is logged and skipped rather than double-counted.
+### Puzzle counters
+
+The Solved / Attempted / Streak / Best counters belong to the signed-in account:
+`POST /api/puzzles/:id/attempt` folds each signed-in move into its `puzzle_stats`
+row and returns the new `stats`. `GET /api/puzzles/stats` reads them (`null` when
+signed out or when the account has none yet); on the first sign-in a browser with
+non-zero local counters seeds the account with `PUT /api/puzzles/stats`, and
+stored counters always win. `POST /api/puzzles/stats/reset` zeroes the row —
+keeping it, so stale local counters are not re-adopted — and the page clears its
+local mirror. Signed-out play keeps the `localStorage` counters.
+
+Ratings live in `puzzle_ratings`, the once-per-puzzle ledger in `puzzle_attempts`,
+the verified frontiers in `puzzle_progress`, and the counters in `puzzle_stats`
+(schema v9). All four cascade with the account and survive puzzle re-imports. The
+app assumes one server process per data directory: a second process would race
+the ledger, and the loser's rating update is logged and skipped rather than
+double-counted.
 
 ## Game review
 
@@ -1180,9 +1193,12 @@ Guest games still use the per-game seat token returned by create/join.
 | `POST /api/openings/install`                      | Retry the opening-book download                                                                                                                                                                                                                                                    |
 | `GET /api/puzzles`                                | Puzzle index status: phase, count, provenance, progress                                                                                                                                                                                                                            |
 | `GET /api/puzzles/rating`                         | The signed-in account's puzzle ELO (`{ rating: null }` when signed out)                                                                                                                                                                                                            |
+| `GET /api/puzzles/stats`                          | The signed-in account's Solved/Attempted/Streak/Best counters (`{ stats: null }` when signed out or none stored yet)                                                                                                                                                               |
+| `PUT /api/puzzles/stats`                          | Seed counters for a signed-in account that has none yet `{ solved, attempted, streak, bestStreak }`; stored counters always win                                                                                                                                                    |
+| `POST /api/puzzles/stats/reset`                   | Zero the signed-in account's counters                                                                                                                                                                                                                                              |
 | `POST /api/puzzles/install`                       | Retry the Lichess puzzle download/import                                                                                                                                                                                                                                           |
 | `GET /api/puzzles/next?rating=…&theme=…`          | Random puzzle near a rating and/or carrying a theme; signed-in callers default to their band and prefer unrated puzzles                                                                                                                                                            |
-| `POST /api/puzzles/:id/attempt`                   | Check a UCI solution move `{ move, step }` in order; rates the settled attempt for signed-in callers                                                                                                                                                                               |
+| `POST /api/puzzles/:id/attempt`                   | Check a UCI solution move `{ move, step }` in order; rates the settled attempt and updates the counters for signed-in callers                                                                                                                                                      |
 | `GET /api/games/:id/review`                       | Review state, loading a saved review if present                                                                                                                                                                                                                                    |
 | `POST /api/games/:id/review`                      | Start (or reuse) a review; `400` while the game is running                                                                                                                                                                                                                         |
 | `DELETE /api/games/:id`                           | Delete a game                                                                                                                                                                                                                                                                      |

@@ -7,7 +7,7 @@ export type SqliteDatabase = Database.Database;
 
 export const DATABASE_FILE = 'chess-mcp.db';
 
-const SCHEMA_VERSION = 8;
+const SCHEMA_VERSION = 9;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS accounts (
@@ -137,6 +137,18 @@ CREATE TABLE IF NOT EXISTS puzzle_progress (
   step       INTEGER NOT NULL,
   updated_at INTEGER NOT NULL,
   PRIMARY KEY (profile_id, puzzle_id)
+);
+
+-- Solved/attempted/streak counters for signed-in solvers. Anonymous play keeps
+-- the same counters in the browser's localStorage; a row here follows the
+-- account to any browser and cascades when the account is deleted.
+CREATE TABLE IF NOT EXISTS puzzle_stats (
+  profile_id  TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+  solved      INTEGER NOT NULL DEFAULT 0,
+  attempted   INTEGER NOT NULL DEFAULT 0,
+  streak      INTEGER NOT NULL DEFAULT 0,
+  best_streak INTEGER NOT NULL DEFAULT 0,
+  updated_at  INTEGER NOT NULL
 );
 `;
 

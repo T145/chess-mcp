@@ -2,11 +2,13 @@ import { UserError } from '../errors.js';
 import type { FetchLike } from '../shared/fetch.js';
 import type {
   PuzzleAttemptResult,
+  PuzzleOutcome,
   PuzzleProgress,
   PuzzleQuery,
   PuzzleRating,
   PuzzleRatingUpdate,
   PuzzleSource,
+  PuzzleStats,
   PuzzleStatus,
   PuzzleView
 } from '../shared/puzzles.js';
@@ -20,6 +22,7 @@ import {
 } from './progress.js';
 import type { PuzzleRelease } from './release.js';
 import { PuzzleRatingStore, type PuzzleRatingStoreLike } from './ratingStore.js';
+import { PuzzleStatsStore, type PuzzleStatsStoreLike } from './stats.js';
 import { PuzzleStorage } from './storage.js';
 
 /** Minimal installer surface the service needs (easy to fake in tests). */
@@ -58,6 +61,12 @@ interface PuzzleServiceOptions {
    * omit to use SQLite under `dataDir`.
    */
   readonly progress?: PuzzleProgressStoreLike | null;
+  /**
+   * Signed-in accounts keep their training counters (solved/attempted/streak)
+   * here. Pass a store to inject one (tests), null to disable them, or omit to
+   * use SQLite under `dataDir`.
+   */
+  readonly stats?: PuzzleStatsStoreLike | null;
   readonly log?: (message: string) => void;
 }
 
@@ -71,6 +80,7 @@ export class PuzzleService {
   private readonly storage: PuzzleStorageLike;
   private readonly ratingStore: PuzzleRatingStoreLike | null;
   private readonly progressStore: PuzzleProgressStoreLike | null;
+  private readonly statsStore: PuzzleStatsStoreLike | null;
   private readonly enabled: boolean;
   private readonly log: (message: string) => void;
   private readonly source: PuzzleSource;
@@ -104,6 +114,8 @@ export class PuzzleService {
       options.rating === undefined ? new PuzzleRatingStore(options.dataDir) : options.rating;
     this.progressStore =
       options.progress === undefined ? new PuzzleProgressStore(options.dataDir) : options.progress;
+    this.statsStore =
+      options.stats === undefined ? new PuzzleStatsStore(options.dataDir) : options.stats;
 
     const release = this.installer.release;
     this.source = {
@@ -185,6 +197,21 @@ export class PuzzleService {
     return this.ratingStore?.rating(profileId) ?? null;
   }
 
+  /** The account's counters, or null before its first attempt or when stats are off. */
+  stats(profileId: string): PuzzleStats | null {
+    return this.statsStore?.stats(profileId) ?? null;
+  }
+
+  /** Seed counters into an account that has none yet; stored counters win. */
+  adoptStats(profileId: string, stats: Readonly<PuzzleStats>): PuzzleStats | null {
+    return this.statsStore?.adopt(profileId, stats) ?? null;
+  }
+
+  /** Zero the account's counters. */
+  resetStats(profileId: string): PuzzleStats | null {
+    return this.statsStore?.reset(profileId) ?? null;
+  }
+
   /**
    * Validate a solver move against the stored solution. Steps must be played in
    * order: the frontier the server has seen for this solver and puzzle is the
@@ -229,8 +256,16 @@ export class PuzzleService {
       if (result.correct) this.progressStore.advance(solver, puzzle.id, result.step);
     }
 
-    if (!solver.profileId) return { ...result, rating: null };
-    return { ...result, rating: this.applyRating(solver.profileId, puzzle, result) };
+    if (!solver.profileId) return { ...result, rating: null, stats: null };
+    return {
+      ...result,
+      rating: this.applyRating(solver.profileId, puzzle, result),
+      stats: this.applyStats(solver.profileId, {
+        step,
+        correct: result.correct,
+        solved: result.solved
+      })
+    };
   }
 
   dispose(): void {
@@ -248,6 +283,7 @@ export class PuzzleService {
     this.storage.close();
     this.ratingStore?.close();
     this.progressStore?.close();
+    this.statsStore?.close();
   }
 
   /**
@@ -282,6 +318,23 @@ export class PuzzleService {
     } catch (error) {
       this.log(
         `Puzzles: rating update for ${profileId} failed: ${error instanceof Error ? error.message : String(error)}`
+      );
+      return null;
+    }
+  }
+
+  /**
+   * Fold the move into the account's counters. Failures are logged and
+   * swallowed, exactly like a rating hiccup: counters must never break move
+   * checking. Anonymous callers keep their counters in the browser.
+   */
+  private applyStats(profileId: string, outcome: Readonly<PuzzleOutcome>): PuzzleStats | null {
+    if (!this.statsStore) return null;
+    try {
+      return this.statsStore.record(profileId, outcome);
+    } catch (error) {
+      this.log(
+        `Puzzles: stats update for ${profileId} failed: ${error instanceof Error ? error.message : String(error)}`
       );
       return null;
     }

@@ -3,23 +3,19 @@ import { useCallback, useEffect, useState } from 'react';
 import type { MoveInput, MoveRecord } from '../../../src/shared/protocol';
 import type {
   PuzzleMove,
+  PuzzleOutcome,
   PuzzleRating,
+  PuzzleStats,
   PuzzleStatus,
   PuzzleView
 } from '../../../src/shared/puzzles';
+import { applyPuzzleOutcome, EMPTY_PUZZLE_STATS } from '../../../src/shared/puzzles';
 import { isRecord } from '../../../src/shared/guards';
 import { api } from '../lib/api';
 import type { StoredAccount } from '../lib/account';
 import { errorMessage } from '../lib/errors';
 import { useFitSquare } from '../lib/useFitSquare';
 import { Board } from './Board';
-
-interface PuzzleStats {
-  readonly solved: number;
-  readonly attempted: number;
-  readonly streak: number;
-  readonly bestStreak: number;
-}
 
 type FeedbackKind = 'correct' | 'wrong' | 'solved' | null;
 
@@ -29,7 +25,6 @@ interface Feedback {
 }
 
 const STATS_KEY = 'chess-mcp:puzzle-stats';
-const EMPTY_STATS: PuzzleStats = { solved: 0, attempted: 0, streak: 0, bestStreak: 0 };
 
 const RATINGS = [800, 1000, 1200, 1400, 1600, 1800, 2000, 2200] as const;
 
@@ -52,20 +47,25 @@ const THEMES = [
 function readStats(): PuzzleStats {
   try {
     const raw = window.localStorage.getItem(STATS_KEY);
-    if (!raw) return EMPTY_STATS;
+    if (!raw) return EMPTY_PUZZLE_STATS;
     const value: unknown = JSON.parse(raw);
-    if (!isRecord(value)) return EMPTY_STATS;
+    if (!isRecord(value)) return EMPTY_PUZZLE_STATS;
     const solved = Number(value.solved);
     const attempted = Number(value.attempted);
     const streak = Number(value.streak);
     const bestStreak = Number(value.bestStreak);
     if (![solved, attempted, streak, bestStreak].every((entry) => Number.isInteger(entry))) {
-      return EMPTY_STATS;
+      return EMPTY_PUZZLE_STATS;
     }
     return { solved, attempted, streak, bestStreak };
   } catch {
-    return EMPTY_STATS;
+    return EMPTY_PUZZLE_STATS;
   }
+}
+
+/** True when the browser's counters show activity worth seeding into an account. */
+function hasStats(stats: Readonly<PuzzleStats>): boolean {
+  return stats.solved > 0 || stats.attempted > 0 || stats.streak > 0 || stats.bestStreak > 0;
 }
 
 function writeStats(stats: Readonly<PuzzleStats>): void {
@@ -170,6 +170,40 @@ export function PuzzlesPage({ account }: Readonly<{ account: StoredAccount | nul
     };
   }, [accountId]);
 
+  // Signed-in counters live on the server and follow the account to any browser;
+  // a signed-out browser keeps its own. An account with none stored yet adopts
+  // this browser's counters, so a player who trained signed out keeps their tally.
+  useEffect(() => {
+    if (accountId === null) {
+      // oxlint-disable-next-line react/set-state-in-effect -- signing out shows the browser's own counters
+      setStats(readStats());
+      return () => {};
+    }
+    let active = true;
+    void (async () => {
+      try {
+        const { stats: remote } = await api.getPuzzleStats();
+        if (!active) return;
+        if (remote) {
+          writeStats(remote);
+          setStats(remote);
+          return;
+        }
+        const local = readStats();
+        if (!hasStats(local)) return;
+        const { stats: seeded } = await api.adoptPuzzleStats(local);
+        if (!active || !seeded) return;
+        writeStats(seeded);
+        setStats(seeded);
+      } catch {
+        // The browser's own counters keep working while the server is unavailable.
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [accountId]);
+
   const loadNext = useCallback(async (): Promise<void> => {
     setBusy(true);
     setError(null);
@@ -201,6 +235,15 @@ export function PuzzlesPage({ account }: Readonly<{ account: StoredAccount | nul
     return () => {};
   }, [status?.phase, puzzle, loaded, busy, error, loadNext]);
 
+  /** Server counters win when present; anonymous play folds the move locally. */
+  const settleStats = (outcome: Readonly<PuzzleOutcome>, remote: PuzzleStats | null): void => {
+    setStats((current) => {
+      const next = remote ?? applyPuzzleOutcome(current, outcome);
+      writeStats(next);
+      return next;
+    });
+  };
+
   const handleMove = async (move: Readonly<MoveInput>): Promise<void> => {
     if (!puzzle || !fen || busy || attemptOver) return;
     setBusy(true);
@@ -216,6 +259,9 @@ export function PuzzlesPage({ account }: Readonly<{ account: StoredAccount | nul
         setPuzzleRating({ rating: result.rating.rating, games: result.rating.games });
         setLastDelta(result.rating.delta);
       }
+      // Signed-in counters come back with the result; anonymous play folds the
+      // move into the browser's own counters.
+      settleStats({ step, correct: result.correct, solved: result.solved }, result.stats);
 
       if (!result.correct) {
         // A wrong move settles the attempt, so a rated miss ends the puzzle. The
@@ -228,15 +274,6 @@ export function PuzzlesPage({ account }: Readonly<{ account: StoredAccount | nul
             ? `${result.message ?? 'That is not the move.'} This attempt was rated — start a new puzzle.`
             : (result.message ?? 'Not the move. Try again.')
         });
-        setStats((current) => {
-          const next = {
-            ...current,
-            attempted: current.attempted + (step === 0 ? 1 : 0),
-            streak: 0
-          };
-          writeStats(next);
-          return next;
-        });
         return;
       }
 
@@ -245,18 +282,6 @@ export function PuzzlesPage({ account }: Readonly<{ account: StoredAccount | nul
       setFeedback({
         kind: result.solved ? 'solved' : 'correct',
         text: result.message ?? (result.solved ? 'Solved!' : 'Correct — keep going.')
-      });
-      setStats((current) => {
-        const solved = result.solved ? current.solved + 1 : current.solved;
-        const streak = result.solved ? current.streak + 1 : current.streak;
-        const next = {
-          attempted: current.attempted + (step === 0 ? 1 : 0),
-          solved,
-          streak,
-          bestStreak: Math.max(current.bestStreak, streak)
-        };
-        writeStats(next);
-        return next;
       });
     } catch (failure) {
       setFeedback({ kind: 'wrong', text: errorMessage(failure) });
@@ -275,9 +300,21 @@ export function PuzzlesPage({ account }: Readonly<{ account: StoredAccount | nul
     }
   };
 
-  const resetStats = (): void => {
-    writeStats(EMPTY_STATS);
-    setStats(EMPTY_STATS);
+  const resetStats = async (): Promise<void> => {
+    setError(null);
+    if (accountId === null) {
+      writeStats(EMPTY_PUZZLE_STATS);
+      setStats(EMPTY_PUZZLE_STATS);
+      return;
+    }
+    try {
+      const { stats: cleared } = await api.resetPuzzleStats();
+      const next = cleared ?? EMPTY_PUZZLE_STATS;
+      writeStats(next);
+      setStats(next);
+    } catch (failure) {
+      setError(errorMessage(failure));
+    }
   };
 
   return (
@@ -412,7 +449,13 @@ export function PuzzlesPage({ account }: Readonly<{ account: StoredAccount | nul
                     Source game
                   </a>
                 )}
-                <button type="button" className="btn btn-ghost" onClick={resetStats}>
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={() => {
+                    void resetStats();
+                  }}
+                >
                   Reset stats
                 </button>
               </div>
@@ -428,7 +471,7 @@ export function PuzzlesPage({ account }: Readonly<{ account: StoredAccount | nul
             <p className="text-[11px] leading-5 text-muted">
               {account
                 ? 'Signed in: each puzzle moves your ELO at most once — a clean solve gains, and the first miss ends the attempt, costing less the further you got.'
-                : 'Sign in to earn a puzzle rating that carries across visits.'}
+                : 'Sign in to keep your puzzle rating and counters across visits and browsers.'}
             </p>
 
             <p className="text-[11px] leading-5 text-muted">

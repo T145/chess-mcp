@@ -11,6 +11,7 @@ import type {
   PuzzleAttemptResult,
   PuzzleQuery,
   PuzzleRating,
+  PuzzleStats,
   PuzzleStatus,
   PuzzleView
 } from '../shared/puzzles.js';
@@ -61,6 +62,15 @@ export interface PuzzleRoutes {
    * answer `{ rating: null }` when it is absent or the rating is disabled.
    */
   rating?(profileId: string): PuzzleRating | null;
+  /**
+   * The account's training counters, or null when none are stored yet. Optional
+   * for the same reason as `rating`: routes answer `{ stats: null }`.
+   */
+  stats?(profileId: string): PuzzleStats | null;
+  /** Seed counters for an account that has none yet; stored counters win. */
+  adoptStats?(profileId: string, stats: Readonly<PuzzleStats>): PuzzleStats | null;
+  /** Zero the account's training counters. */
+  resetStats?(profileId: string): PuzzleStats | null;
 }
 
 /** Optional collaborators the app wires in; each is disabled when absent. */

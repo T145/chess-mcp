@@ -1,8 +1,8 @@
 import type { Express } from 'express';
 
-import type { PuzzleRatingResponse } from '../../shared/puzzles.js';
-import { parseBody, puzzleAttemptSchema } from '../schemas.js';
-import { sessionProfile } from '../session.js';
+import type { PuzzleRatingResponse, PuzzleStatsResponse } from '../../shared/puzzles.js';
+import { parseBody, puzzleAttemptSchema, puzzleStatsSchema } from '../schemas.js';
+import { requireSession, sessionProfile } from '../session.js';
 import { unavailablePuzzlesStatus, type ServerContext } from '../types.js';
 
 const THEME_PATTERN = /^[A-Za-z0-9]{1,40}$/u;
@@ -22,6 +22,35 @@ export function registerPuzzleRoutes(app: Express, ctx: Readonly<ServerContext>)
       rating: profile && puzzles?.rating ? puzzles.rating(profile.id) : null
     };
     res.json(body);
+  });
+
+  app.get('/api/puzzles/stats', (req, res) => {
+    // Signed-in counters live on the server; signed-out browsers read their own.
+    const profile = sessionProfile(ctx.profiles, req);
+    const body: PuzzleStatsResponse = {
+      stats: profile && puzzles?.stats ? puzzles.stats(profile.id) : null
+    };
+    res.json(body);
+  });
+
+  app.put('/api/puzzles/stats', (req, res) => {
+    if (!puzzles) {
+      res.status(503).json({ error: 'Puzzle training is not enabled on this server.' });
+      return;
+    }
+    const profile = requireSession(ctx.profiles, req);
+    const body = parseBody(puzzleStatsSchema, req.body);
+    // Only a fresh account adopts the browser's counters; stored ones always win.
+    res.json({ stats: puzzles.adoptStats ? puzzles.adoptStats(profile.id, body) : null });
+  });
+
+  app.post('/api/puzzles/stats/reset', (req, res) => {
+    if (!puzzles) {
+      res.status(503).json({ error: 'Puzzle training is not enabled on this server.' });
+      return;
+    }
+    const profile = requireSession(ctx.profiles, req);
+    res.json({ stats: puzzles.resetStats ? puzzles.resetStats(profile.id) : null });
   });
 
   app.post('/api/puzzles/install', (_req, res) => {

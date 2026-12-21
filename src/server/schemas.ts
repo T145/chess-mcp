@@ -26,7 +26,7 @@ import {
   type UpdatePreferencesRequest,
   type UpdateProfileRequest
 } from '../shared/protocol.js';
-import type { PuzzleAttemptRequest } from '../shared/puzzles.js';
+import type { PuzzleAttemptRequest, PuzzleStats } from '../shared/puzzles.js';
 
 const botSeatSchema = z.object({
   presetId: z.string().min(1).max(40),
@@ -171,6 +171,16 @@ export const puzzleAttemptSchema = z.object({
   move: z.string().regex(/^[a-h][1-8][a-h][1-8][qrbn]?$/u, 'Expected a UCI move'),
   step: z.number().int().min(0).max(40)
 }) satisfies z.ZodType<PuzzleAttemptRequest>;
+
+const puzzleCounter = z.number().int().min(0).max(1_000_000);
+
+/** Counters a browser seeds into a signed-in account that has none yet. */
+export const puzzleStatsSchema = z.object({
+  solved: puzzleCounter,
+  attempted: puzzleCounter,
+  streak: puzzleCounter,
+  bestStreak: puzzleCounter
+}) satisfies z.ZodType<PuzzleStats>;
 
 /** Parse a request body, turning a schema failure into a 400 `UserError`. */
 export function parseBody<T>(schema: z.ZodType<T>, body: unknown): T {

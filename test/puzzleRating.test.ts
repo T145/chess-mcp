@@ -1,14 +1,12 @@
-import { createServer } from 'node:http';
 import { mkdtempSync, rmSync } from 'node:fs';
-import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { createApp, type AppOptions, type PuzzleRoutes } from '../src/server/app.js';
+import type { PuzzleRoutes } from '../src/server/app.js';
 import { openDatabase } from '../src/database.js';
-import { parseLichessCsvLine, toStoredPuzzle, type StoredPuzzle } from '../src/puzzles/core.js';
+import type { StoredPuzzle } from '../src/puzzles/core.js';
 import {
   expectedScore,
   kFactor,
@@ -20,29 +18,14 @@ import { PuzzleRatingStore, type PuzzleRatingStoreLike } from '../src/puzzles/ra
 import { PuzzleService } from '../src/puzzles/service.js';
 import { PuzzleStorage } from '../src/puzzles/storage.js';
 import { ProfileStore } from '../src/profiles/store.js';
-import type {
-  PuzzleAttemptResult,
-  PuzzleQuery,
-  PuzzleRating,
-  PuzzleStatus,
-  PuzzleView
-} from '../src/shared/puzzles.js';
-import { GameStore } from '../src/store.js';
-
-const SAMPLE =
-  '00sHx,q3k1nr/1pp1nQpp/3p4/1P2p3/4P3/B1PP1b2/B5PP/5K2 b k - 0 17,e8d7 a2e6 d7d8 f7f8,1760,80,83,72,mate mateIn2 middlegame short,https://lichess.org/yyznGmXs/black#34,Italian_Game Italian_Game_Classical_Variation,';
+import type { PuzzleAttemptResult, PuzzleQuery, PuzzleRating } from '../src/shared/puzzles.js';
+import { sessionCookie, startServer } from './appServer.js';
+import { PUZZLE, READY, samplePuzzle } from './puzzleFixtures.js';
 
 function tempDir(): string {
   return mkdtempSync(path.join(os.tmpdir(), 'chess-mcp-rating-'));
 }
 
-function samplePuzzle(): StoredPuzzle {
-  const row = parseLichessCsvLine(SAMPLE);
-  if (!row) throw new Error('sample row did not parse');
-  const puzzle = toStoredPuzzle(row);
-  if (!puzzle) throw new Error('sample row did not convert');
-  return puzzle;
-}
 describe('ELO exchange', { tags: ['integration'] }, () => {
   it('scores equal ratings as a coin flip', () => {
     expect(expectedScore(1200, 1200)).toBeCloseTo(0.5, 10);
@@ -162,71 +145,6 @@ describe('PuzzleRatingStore', { tags: ['integration'] }, () => {
     }
   });
 });
-interface TestServer {
-  base: string;
-  close: () => Promise<void>;
-}
-
-async function startServer(options: AppOptions = {}): Promise<TestServer> {
-  const store = new GameStore({});
-  const { app, mcpHandler } = createApp(store, options);
-  const server = createServer((req, res) => {
-    app(req, res);
-  });
-
-  await new Promise<void>((resolve) => {
-    server.listen(0, '127.0.0.1', resolve);
-  });
-  const port = (server.address() as AddressInfo).port;
-
-  return {
-    base: `http://127.0.0.1:${port}`,
-    close: async () => {
-      await mcpHandler.close();
-      server.closeAllConnections();
-      await new Promise<void>((resolve) => {
-        server.close(() => {
-          resolve();
-        });
-      });
-    }
-  };
-}
-
-/** Extract the `name=value` pair from a single Set-Cookie response header. */
-function sessionCookie(response: Response): string {
-  const header = response.headers.get('set-cookie');
-  if (!header) throw new Error('Expected a session cookie');
-  const pair = header.split(';')[0];
-  if (!pair?.startsWith('chess_mcp_session=')) throw new Error('Unexpected cookie');
-  return pair;
-}
-
-const PUZZLE: PuzzleView = {
-  id: 'p1',
-  fen: '6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1',
-  solverColor: 'white',
-  rating: 800,
-  themes: ['mateIn1', 'backRankMate'],
-  openingTags: [],
-  gameUrl: null,
-  lastMove: { from: 'e8', to: 'd7' },
-  source: 'lichess'
-};
-
-const READY: PuzzleStatus = {
-  phase: 'ready',
-  count: 1,
-  source: {
-    name: 'Test puzzles',
-    license: 'CC0-1.0',
-    licenseUrl: 'https://creativecommons.org/publicdomain/zero/1.0/',
-    sourceUrl: 'https://example.com'
-  },
-  error: null,
-  progress: null
-};
-
 function fakePuzzles(accountRating: PuzzleRating | null): {
   routes: PuzzleRoutes;
   seen: PuzzleQuery[];
@@ -254,7 +172,8 @@ function fakePuzzles(accountRating: PuzzleRating | null): {
         rating:
           won && profileId
             ? { rating: 1468, games: 13, before: 1456, delta: 12, puzzleRating: 800, score: 1 }
-            : null
+            : null,
+        stats: null
       };
     },
     rating: () => accountRating

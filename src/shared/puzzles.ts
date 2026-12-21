@@ -64,6 +64,60 @@ export interface PuzzleQuery {
   readonly theme?: string;
 }
 
+/**
+ * Puzzle training counters. Signed-in accounts keep them on the server so they
+ * follow the account; a signed-out browser keeps them in `localStorage`.
+ */
+export interface PuzzleStats {
+  readonly solved: number;
+  readonly attempted: number;
+  /** Consecutive clean solves; any miss resets it. */
+  readonly streak: number;
+  readonly bestStreak: number;
+}
+
+export const EMPTY_PUZZLE_STATS: PuzzleStats = {
+  solved: 0,
+  attempted: 0,
+  streak: 0,
+  bestStreak: 0
+};
+
+/** One checked move, as the counters see it. */
+export interface PuzzleOutcome {
+  /** The step the move was played at; 0 counts as a fresh attempt. */
+  readonly step: number;
+  readonly correct: boolean;
+  readonly solved: boolean;
+}
+
+/**
+ * Fold one checked move into the counters: the first move of an attempt counts
+ * as an attempt, a wrong move breaks the streak, and a clean solve grows it.
+ * Shared so the server counts a signed-in account the way a browser counts its
+ * own.
+ */
+export function applyPuzzleOutcome(
+  stats: Readonly<PuzzleStats>,
+  outcome: Readonly<PuzzleOutcome>
+): PuzzleStats {
+  const attempted = stats.attempted + (outcome.step === 0 ? 1 : 0);
+  if (!outcome.correct) {
+    return { ...stats, attempted, streak: 0 };
+  }
+  if (!outcome.solved) {
+    return { ...stats, attempted };
+  }
+  const streak = stats.streak + 1;
+  return {
+    ...stats,
+    solved: stats.solved + 1,
+    attempted,
+    streak,
+    bestStreak: Math.max(stats.bestStreak, streak)
+  };
+}
+
 /** A signed-in account's puzzle rating. */
 export interface PuzzleRating {
   readonly rating: number;
@@ -109,9 +163,23 @@ export interface PuzzleAttemptResult {
    * or the account already rated this puzzle.
    */
   readonly rating: PuzzleRatingUpdate | null;
+  /**
+   * The account's counters after this move, or null for anonymous play (the
+   * browser then folds the move into its own `localStorage` counters).
+   */
+  readonly stats: PuzzleStats | null;
 }
 
 /** Response for `GET /api/puzzles/rating`: null when signed out. */
 export interface PuzzleRatingResponse {
   readonly rating: PuzzleRating | null;
+}
+
+/**
+ * Response for the puzzle stats endpoints: null when signed out, or when a
+ * signed-in account has no stored counters yet (the page then seeds them from
+ * this browser's local ones).
+ */
+export interface PuzzleStatsResponse {
+  readonly stats: PuzzleStats | null;
 }

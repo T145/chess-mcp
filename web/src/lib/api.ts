@@ -44,6 +44,8 @@ import type {
   PuzzleAttemptResult,
   PuzzleQuery,
   PuzzleRatingResponse,
+  PuzzleStats,
+  PuzzleStatsResponse,
   PuzzleStatus,
   PuzzleView
 } from '../../../src/shared/puzzles';
@@ -291,6 +293,21 @@ export const api = {
   /** The signed-in account's puzzle rating; null when signed out or unavailable. */
   getPuzzleRating(): Promise<PuzzleRatingResponse> {
     return request('/api/puzzles/rating', { cache: 'no-store' });
+  },
+
+  /** The signed-in account's puzzle counters; null when signed out or none stored yet. */
+  getPuzzleStats(): Promise<PuzzleStatsResponse> {
+    return request('/api/puzzles/stats', { cache: 'no-store' });
+  },
+
+  /** Seed the signed-in account's counters from this browser's local ones. */
+  adoptPuzzleStats(body: Readonly<PuzzleStats>): Promise<PuzzleStatsResponse> {
+    return request('/api/puzzles/stats', { method: 'PUT', body: JSON.stringify(body) });
+  },
+
+  /** Zero the signed-in account's puzzle counters. */
+  resetPuzzleStats(): Promise<PuzzleStatsResponse> {
+    return request('/api/puzzles/stats/reset', { method: 'POST' });
   },
 
   installPuzzles(): Promise<{ puzzles: PuzzleStatus }> {

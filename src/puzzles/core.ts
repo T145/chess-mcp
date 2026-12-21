@@ -3,8 +3,8 @@ import { Chess } from 'chess.js';
 import type { Color } from '../shared/protocol.js';
 import type { PuzzleAttemptResult, PuzzleMove, PuzzleView } from '../shared/puzzles.js';
 
-/** The outcome of a move check, before the caller attaches any rating update. */
-export type PuzzleAttemptOutcome = Omit<PuzzleAttemptResult, 'rating'>;
+/** The outcome of a move check, before the caller attaches rating and counters. */
+export type PuzzleAttemptOutcome = Omit<PuzzleAttemptResult, 'rating' | 'stats'>;
 
 const UCI_MOVE = /^([a-h][1-8])([a-h][1-8])([qrbn])?$/u;
 

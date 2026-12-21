@@ -312,6 +312,13 @@ function CourseSession({
     setHint(false);
   }, []);
 
+  /** Leave quiz mode: the board and footer go back to the lesson. */
+  const closeQuiz = useCallback((): void => {
+    setActiveQuizId(null);
+    setQuizPlay(null);
+    setFeedback(null);
+  }, []);
+
   const token = useMemo(() => getCourseToken(course.id), [course.id]);
   const authorPrompt = useMemo(
     () =>
@@ -425,8 +432,11 @@ function CourseSession({
           ...(result.feedback ? { feedback: result.feedback } : {})
         }
       }));
+      // A correct answer ends the quiz by itself, so the board is the learner's
+      // again without a click on Close quiz; a wrong one stays open to retry.
+      if (result.correct) closeQuiz();
     },
-    [clearPrompt, course.id, learnerId, run]
+    [clearPrompt, closeQuiz, course.id, learnerId, run]
   );
 
   /** Mark the open reading or video as read/watched, which completes it. */
@@ -719,11 +729,7 @@ function CourseSession({
     <CourseFooter
       activeQuiz={activeQuiz}
       playedSan={activeQuizPlay?.lastMove.san ?? null}
-      onCloseQuiz={() => {
-        setActiveQuizId(null);
-        setQuizPlay(null);
-        setFeedback(null);
-      }}
+      onCloseQuiz={closeQuiz}
       onShowContents={toggleOverview}
       lesson={lesson}
       canGoBack={lessonIndex > 0}

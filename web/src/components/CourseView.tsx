@@ -589,6 +589,7 @@ function CourseSession({
     return (
       <QuizCard
         key={quiz.id}
+        courseId={course.id}
         quiz={quiz}
         summary={summary}
         result={result}

@@ -846,14 +846,17 @@ On the course page:
   unlocked once the chapter's lessons are complete. Quizzes outside every test
   form the **course review** on the final lesson, unlocked once the course is
   done. Move quizzes are answered on the board, multiple-choice answers are
-  graded in the panel, and the result (the correct explanation, or the author's
-  feedback for a wrong option) appears inside the answered question. A
-  multiple-choice question shuffles its options on every viewing until it has
-  been answered correctly, so their order never gives the answer away; a solved
-  question shows the authored order, and the order holds still while a viewing is
-  answered. The correct option/answer is highlighted, and a move answer stays on
-  the board with its from/to squares lit so you can see exactly which move was
-  graded. **Try another move** returns the board to the question position.
+  graded in the panel, and feedback appears inside the answered question: the
+  explanation after a correct answer, the author's feedback after a wrong one. A
+  wrong answer never highlights the correct option and never prints the answer —
+  the learner retries until they find it. A multiple-choice question shuffles its
+  options on every viewing while it has never been attempted, so their order
+  never gives the answer away; a wrong answer freezes that order for every later
+  retry, and a solved question shows the authored order. After a correct answer
+  the correct option is highlighted and the explanation shown, and a move answer
+  stays on the board with its from/to squares lit so you can see exactly which
+  move was graded. **Try another move** returns the board to the question
+  position.
 - **Unlocking** follows one rule set shared by the server and the web app
   (`src/shared/courseAccess.ts`): a lesson is complete when its steps are done
   (interactive), it is read or watched (informational, video), or — for a

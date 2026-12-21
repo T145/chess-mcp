@@ -165,5 +165,7 @@ describe('answering a quiz question', { tags: ['component'] }, () => {
     expect(screen.getByRole('button', { name: 'Close quiz' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Try another move' })).toBeTruthy();
     expect(screen.getByText('d4 lets Black take the centre.')).toBeTruthy();
+    // The correct move is not given away, so the learner can try again.
+    expect(screen.queryByText(/The answer is/u)).toBeNull();
   });
 });

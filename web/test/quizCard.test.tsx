@@ -1,13 +1,17 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type {
   ChoiceQuiz,
   CourseMoveInput,
+  MoveQuiz,
   QuizAttemptSummary,
   QuizItem
 } from '../../src/shared/course';
 import { QuizCard, type QuizResult } from '../src/components/course/QuizCard';
+
+const COURSE_ID = 'course-1';
+const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
 /** The correct option is authored first, as an LLM usually writes it. */
 const QUIZ: ChoiceQuiz = {
@@ -23,6 +27,15 @@ const QUIZ: ChoiceQuiz = {
   explanation: 'The Caro-Kann answers 1. e4 with 1... c6.'
 };
 
+const MOVE_QUIZ: MoveQuiz = {
+  kind: 'move',
+  id: 'caro-e4',
+  prompt: 'White opens. Find the move.',
+  fen: START_FEN,
+  accepted: ['e4'],
+  explanation: 'e4 takes the centre.'
+};
+
 const CORRECT: QuizResult = {
   id: QUIZ.id,
   correct: true,
@@ -31,7 +44,16 @@ const CORRECT: QuizResult = {
   explanation: QUIZ.explanation ?? ''
 };
 
+const WRONG: QuizResult = {
+  id: QUIZ.id,
+  correct: false,
+  correctAnswer: 'c6',
+  chosen: 'e5',
+  feedback: 'Symmetrical, but not the Caro-Kann.'
+};
+
 interface CardOptions {
+  readonly quiz?: QuizItem;
   readonly summary?: QuizAttemptSummary;
   readonly result?: QuizResult | null;
   readonly onAnswer?: (
@@ -41,10 +63,16 @@ interface CardOptions {
   ) => void;
 }
 
-function card({ summary, result = null, onAnswer = () => {} }: Readonly<CardOptions> = {}) {
+function card({
+  quiz = QUIZ,
+  summary,
+  result = null,
+  onAnswer = () => {}
+}: Readonly<CardOptions> = {}) {
   return (
     <QuizCard
-      quiz={QUIZ}
+      courseId={COURSE_ID}
+      quiz={quiz}
       summary={summary}
       result={result}
       busy={false}
@@ -61,7 +89,11 @@ function optionTexts(): (string | null)[] {
   return screen.getAllByRole('button').map((button) => button.textContent);
 }
 
-describe('the option order of a multiple-choice quiz', { tags: ['component'] }, () => {
+describe('a multiple-choice quiz card', { tags: ['component'] }, () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
   afterEach(() => {
     vi.restoreAllMocks();
   });
@@ -99,26 +131,48 @@ describe('the option order of a multiple-choice quiz', { tags: ['component'] }, 
     rerender(card({ result: CORRECT }));
     expect(optionTexts()).toEqual(['1... d5', '1... c6', '1... e5']);
 
-    rerender(card({ result: { ...CORRECT, correct: false, chosen: 'e5' } }));
+    rerender(card({ result: WRONG }));
     expect(optionTexts()).toEqual(['1... d5', '1... c6', '1... e5']);
   });
 
-  it('draws a new order on each viewing until the question is solved', () => {
-    const random = vi.spyOn(Math, 'random');
-    random.mockReturnValue(0.99);
+  it('draws a new order on each viewing before the question is attempted', () => {
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0.99);
     const first = render(card());
     expect(optionTexts()).toEqual(['1... d5', '1... c6', '1... e5']);
     first.unmount();
 
     // Reopening the lesson draws again; 0.34 starts from the middle option.
     random.mockReturnValue(0.34);
-    const second = render(card());
+    render(card());
     expect(optionTexts()).toEqual(['1... c6', '1... e5', '1... d5']);
-    second.unmount();
+  });
 
-    random.mockReturnValue(0.99);
-    render(card({ summary: { attempts: 1, correct: 1 } }));
+  it('keeps the order a wrong answer froze on later viewings', () => {
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0.99);
+    const first = render(card());
+    first.rerender(card({ result: WRONG }));
+    first.unmount();
+
+    // A fresh draw from 0.34 would be c6, e5, d5; the frozen order wins.
+    random.mockReturnValue(0.34);
+    render(card({ summary: { attempts: 1, correct: 0 } }));
+    expect(optionTexts()).toEqual(['1... d5', '1... c6', '1... e5']);
+  });
+
+  it('clears the frozen order once the question is answered correctly', () => {
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0.99);
+    const first = render(card());
+    first.rerender(card({ result: WRONG }));
+    first.unmount();
+
+    // Solving shows the authored order and forgets the frozen draw.
+    const solved = render(card({ summary: { attempts: 2, correct: 1 } }));
     expect(optionTexts()).toEqual(['1... e5', '1... c6', '1... d5']);
+    solved.unmount();
+
+    random.mockReturnValue(0.34);
+    render(card());
+    expect(optionTexts()).toEqual(['1... c6', '1... e5', '1... d5']);
   });
 
   it('shows the authored order once loaded progress says the question was solved', () => {
@@ -129,5 +183,54 @@ describe('the option order of a multiple-choice quiz', { tags: ['component'] }, 
     // The progress request resolved after the card drew its shuffle.
     rerender(card({ summary: { attempts: 1, correct: 1 } }));
     expect(optionTexts()).toEqual(['1... e5', '1... c6', '1... d5']);
+  });
+
+  it('marks the option the learner picked and nothing else after a wrong answer', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.99);
+    render(card({ result: WRONG }));
+
+    const chosen = screen.getByRole('button', { name: '1... e5' });
+    const correct = screen.getByRole('button', { name: '1... c6' });
+    expect(chosen.className).toContain('bg-rose-500/10');
+    expect(correct.className).not.toContain('bg-emerald-500/10');
+    expect(correct.className).not.toContain('bg-rose-500/10');
+
+    // Feedback, but never the answer or its explanation.
+    expect(screen.getByText('Not quite.')).toBeTruthy();
+    expect(screen.getByText(WRONG.feedback ?? '')).toBeTruthy();
+    expect(screen.queryByText(/The answer is/u)).toBeNull();
+    expect(screen.queryByText(QUIZ.explanation ?? '')).toBeNull();
+  });
+
+  it('marks and explains the correct option only after a correct answer', () => {
+    render(card({ result: CORRECT }));
+
+    const chosen = screen.getByRole('button', { name: '1... c6' });
+    const other = screen.getByRole('button', { name: '1... e5' });
+    expect(chosen.className).toContain('bg-emerald-500/10');
+    expect(other.className).not.toContain('bg-emerald-500/10');
+    expect(screen.getByText(QUIZ.explanation ?? '')).toBeTruthy();
+    expect(screen.queryByText(/The answer is/u)).toBeNull();
+  });
+
+  it('does not reveal the move after a wrong move answer', () => {
+    render(
+      card({
+        quiz: MOVE_QUIZ,
+        result: {
+          id: MOVE_QUIZ.id,
+          correct: false,
+          correctAnswer: 'e4',
+          chosen: null,
+          playedSan: 'd4',
+          feedback: 'd4 lets Black take the centre.'
+        }
+      })
+    );
+
+    expect(screen.getByText('Not quite.')).toBeTruthy();
+    expect(screen.getByText('d4 lets Black take the centre.')).toBeTruthy();
+    expect(screen.queryByText(/The answer is/u)).toBeNull();
+    expect(screen.queryByText('e4 takes the centre.')).toBeNull();
   });
 });

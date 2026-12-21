@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import type {
   ChoiceQuizOption,
@@ -6,7 +6,13 @@ import type {
   QuizAttemptSummary,
   QuizItem
 } from '../../../../src/shared/course';
-import { shuffledOptions } from '../../lib/quizOrder';
+import {
+  clearSavedOrder,
+  orderedOptions,
+  saveOrder,
+  savedOrder,
+  shuffledOptions
+} from '../../lib/quizOrder';
 
 /** A graded quiz result kept in component state while the course page is open. */
 export interface QuizResult {
@@ -21,6 +27,7 @@ export interface QuizResult {
 }
 
 interface QuizCardProps {
+  readonly courseId: string;
   readonly quiz: QuizItem;
   readonly summary: QuizAttemptSummary | undefined;
   readonly result: QuizResult | null;
@@ -42,15 +49,22 @@ interface DrawnOrder {
   readonly order: readonly ChoiceQuizOption[];
 }
 
-/** A fresh draw for an unsolved question; a solved one keeps the authored order. */
-function drawOrder(quiz: Readonly<QuizItem>, solved: boolean): DrawnOrder | null {
-  return quiz.kind === 'choice' && !solved
-    ? { source: quiz.options, order: shuffledOptions(quiz.options) }
-    : null;
+/**
+ * The order an unsolved question shows: the order a wrong answer froze, or a
+ * fresh shuffle. A solved question keeps the authored order.
+ */
+function drawOrder(courseId: string, quiz: Readonly<QuizItem>, solved: boolean): DrawnOrder | null {
+  if (quiz.kind !== 'choice' || solved) return null;
+  const remembered = savedOrder(courseId, quiz.id);
+  const order =
+    (remembered === null ? null : orderedOptions(quiz.options, remembered)) ??
+    shuffledOptions(quiz.options);
+  return { source: quiz.options, order };
 }
 
 /** One quiz question: a move answered on the board or a multiple-choice card. */
 export function QuizCard({
+  courseId,
   quiz,
   summary,
   result,
@@ -63,27 +77,35 @@ export function QuizCard({
   const solved = result?.correct === true || (summary?.correct ?? 0) > 0;
   /** Answered correctly in this viewing, so its options stay where they were. */
   const solvedHere = result?.correct === true && result.chosen !== null;
-  // Options are shuffled once per viewing while the question is unsolved, so the
-  // authored position never gives the answer away. The order is drawn at mount
-  // (a new lesson, test, or page load) and held for the whole viewing: answering
-  // here must not move the option the learner just clicked, and a solved question
-  // shows the authored order the next time it is opened.
-  const [drawn, setDrawn] = useState<DrawnOrder | null>(() => drawOrder(quiz, solved));
+  const attempted = result?.correct === false || (summary?.attempts ?? 0) > 0;
+  // An unattempted question shuffles on every viewing, so the authored position
+  // never gives the answer away. A wrong answer freezes the order it had (for
+  // this viewing and every retry after it), and a solved question clears the
+  // memory and shows the authored order again.
+  const [drawn, setDrawn] = useState<DrawnOrder | null>(() => drawOrder(courseId, quiz, solved));
+  useEffect(() => {
+    if (quiz.kind !== 'choice') return;
+    if (solved) {
+      clearSavedOrder(courseId, quiz.id);
+    } else if (attempted && drawn !== null) {
+      saveOrder(
+        courseId,
+        quiz.id,
+        drawn.order.map((option) => option.id)
+      );
+    }
+  }, [attempted, courseId, drawn, quiz, solved]);
+
   const choiceOptions = quiz.kind === 'choice' ? quiz.options : null;
   if (drawn !== null && choiceOptions !== null && drawn.source !== choiceOptions) {
     // A live course edit replaced the options under the card: a new question.
-    setDrawn(drawOrder(quiz, solved));
+    setDrawn(drawOrder(courseId, quiz, solved));
   }
   let options: readonly ChoiceQuizOption[] = [];
   if (quiz.kind === 'choice') {
     options = drawn !== null && (!solved || solvedHere) ? drawn.order : quiz.options;
   }
 
-  const correctOption =
-    quiz.kind === 'choice' && result
-      ? quiz.options.find((option) => option.id === result.correctAnswer)
-      : null;
-  const answerText = correctOption?.text ?? result?.correctAnswer ?? '';
   const playedSan = quiz.kind === 'move' ? (result?.playedSan ?? null) : null;
 
   return (
@@ -127,10 +149,12 @@ export function QuizCard({
       ) : (
         <div className="mt-3 grid gap-2">
           {options.map((option) => {
+            // Only a correct answer marks the right option; a wrong one marks the
+            // option the learner picked and says nothing about the answer.
             const state =
-              result && option.id === result.correctAnswer
+              result?.correct === true && option.id === result.correctAnswer
                 ? 'correct'
-                : result && option.id === result.chosen
+                : result?.correct === false && option.id === result.chosen
                   ? 'wrong'
                   : 'idle';
             const tone =
@@ -170,19 +194,9 @@ export function QuizCard({
               You played <span className="font-semibold">{playedSan}</span>.
             </p>
           )}
-          {result.correct ? (
-            result.explanation && <p className="mt-0.5">{result.explanation}</p>
-          ) : (
-            <>
-              {result.feedback && <p className="mt-0.5">{result.feedback}</p>}
-              <p className={result.feedback ? 'mt-0.5 text-rose-200/80' : 'mt-0.5'}>
-                The answer is <span className="font-semibold">{answerText}</span>.
-              </p>
-              {!result.feedback && result.explanation && (
-                <p className="mt-1 text-rose-200/80">{result.explanation}</p>
-              )}
-            </>
-          )}
+          {result.correct
+            ? result.explanation && <p className="mt-0.5">{result.explanation}</p>
+            : result.feedback && <p className="mt-0.5">{result.feedback}</p>}
         </div>
       )}
     </div>

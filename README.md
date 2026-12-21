@@ -678,7 +678,7 @@ Courses are authored over the **separate** `/mcp/courses` endpoint:
 | `update_chapter`              | Replace a chapter (same id) in place, typically to attach its `testQuizzes` once those questions exist.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `add_lesson`                  | Append a lesson, optionally inside a `chapter`. `kind: "interactive"` lessons carry `startFen`, mainline `moves`, prompts per ply (`steps`), optional `variations` and `side`; `kind: "informational"` lessons carry a `body`, at least one http(s) `citations` entry, and an optional `anchor` line for their move mentions; `kind: "practice"` lessons are question sets filled with `add_quiz` + `lessonId`; `kind: "video"` lessons embed a YouTube video or Twitch/Kick channel or VOD from `provider`, `url`, and `channel` (the publisher shown with the platform, e.g. `YouTube · Chess School`); title them with the video's own name, never a `Video:` prefix. Every move is validated with chess.js. |
 | `update_lesson`               | Replace a lesson that already exists (same id) without moving it or detaching the quizzes that reference it. The whole lesson is re-validated, so send the complete lesson rather than a patch.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `add_quiz`                    | Append a `move` quiz (accepted SAN in a FEN) or `choice` quiz (2–8 options, one answer). Give `lessonId` to end a lesson with it; omit it to use the quiz in a chapter test. Use `wrongFeedback` and per-option `feedback` to explain incorrect answers; `feedbackByMove` explains the specific moves a learner may try.                                                                                                                                                                                                                                                                                                                                                                                        |
+| `add_quiz`                    | Append a `move` quiz (accepted SAN in a FEN) or `choice` quiz (2–8 options, one answer). Give `lessonId` to end a lesson with it (may test recall or understanding, Bloom taxonomy 1–2); omit it to use the quiz in a chapter test (should apply the idea, Bloom taxonomy 3). Choice options are shuffled when shown, so keep them a similar length and never rely on their position. Use `wrongFeedback` and per-option `feedback` to explain incorrect answers; `feedbackByMove` explains the specific moves a learner may try.                                                                                                                                                                               |
 | `update_quiz`                 | Replace a quiz that already exists (same id) — for example to add `feedbackByMove` after a learner reported a confusing question.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `publish_course`              | Mark the course ready; requires at least one lesson.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `get_course` / `list_courses` | Read the summary and full JSON.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
@@ -714,11 +714,13 @@ lesson may start from a FEN the line reaches; validate_course reports that as a
 custom position, which is expected. Add move and choice quizzes with add_quiz:
 accept every move you would mark correct, and explain plausible-but-inferior
 tries in `feedbackByMove` (SAN -> text) instead of a `wrongFeedback` that guesses
-the learner's move. Give each wrong choice option its own `feedback`. End each
-lesson with a quiz (`lessonId`) and each chapter with a test (quizzes without a
-`lessonId`, attached with update_chapter). Call validate_course, then
-publish_course with the author token. update_lesson and update_quiz repair
-published content in place.
+the learner's move. Choice options are shuffled on every viewing until answered
+correctly, so keep them about the same length and never rely on their position;
+give each wrong choice option its own `feedback`. A lesson quiz (`lessonId`) may
+test recall or understanding (Bloom taxonomy 1–2); a chapter test (quizzes
+without a `lessonId`, attached with update_chapter) should apply the idea (Bloom
+taxonomy 3). Call validate_course, then publish_course with the author token.
+update_lesson and update_quiz repair published content in place.
 ```
 
 A course created from a finished game stores the complete SAN move list in its
@@ -841,10 +843,13 @@ On the course page:
   form the **course review** on the final lesson, unlocked once the course is
   done. Move quizzes are answered on the board, multiple-choice answers are
   graded in the panel, and the result (the correct explanation, or the author's
-  feedback for a wrong option) appears inside the answered question. The correct
-  option/answer is highlighted, and a move answer stays on the board with its
-  from/to squares lit so you can see exactly which move was graded. **Try another
-  move** returns the board to the question position.
+  feedback for a wrong option) appears inside the answered question. A
+  multiple-choice question shuffles its options on every viewing until it has
+  been answered correctly, so their order never gives the answer away; a solved
+  question shows the authored order, and the order holds still while a viewing is
+  answered. The correct option/answer is highlighted, and a move answer stays on
+  the board with its from/to squares lit so you can see exactly which move was
+  graded. **Try another move** returns the board to the question position.
 - **Unlocking** follows one rule set shared by the server and the web app
   (`src/shared/courseAccess.ts`): a lesson is complete when its steps are done
   (interactive), it is read or watched (informational, video), or — for a

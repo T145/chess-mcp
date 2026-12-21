@@ -1,4 +1,12 @@
-import type { CourseMoveInput, QuizAttemptSummary, QuizItem } from '../../../../src/shared/course';
+import { useState } from 'react';
+
+import type {
+  ChoiceQuizOption,
+  CourseMoveInput,
+  QuizAttemptSummary,
+  QuizItem
+} from '../../../../src/shared/course';
+import { shuffledOptions } from '../../lib/quizOrder';
 
 /** A graded quiz result kept in component state while the course page is open. */
 export interface QuizResult {
@@ -27,6 +35,20 @@ interface QuizCardProps {
   ) => void;
 }
 
+/** A shuffled option order drawn for one viewing of an unsolved question. */
+interface DrawnOrder {
+  /** The authored options the draw was made from; a new array is a new question. */
+  readonly source: readonly ChoiceQuizOption[];
+  readonly order: readonly ChoiceQuizOption[];
+}
+
+/** A fresh draw for an unsolved question; a solved one keeps the authored order. */
+function drawOrder(quiz: Readonly<QuizItem>, solved: boolean): DrawnOrder | null {
+  return quiz.kind === 'choice' && !solved
+    ? { source: quiz.options, order: shuffledOptions(quiz.options) }
+    : null;
+}
+
 /** One quiz question: a move answered on the board or a multiple-choice card. */
 export function QuizCard({
   quiz,
@@ -38,6 +60,25 @@ export function QuizCard({
   onRetry,
   onAnswer
 }: QuizCardProps) {
+  const solved = result?.correct === true || (summary?.correct ?? 0) > 0;
+  /** Answered correctly in this viewing, so its options stay where they were. */
+  const solvedHere = result?.correct === true && result.chosen !== null;
+  // Options are shuffled once per viewing while the question is unsolved, so the
+  // authored position never gives the answer away. The order is drawn at mount
+  // (a new lesson, test, or page load) and held for the whole viewing: answering
+  // here must not move the option the learner just clicked, and a solved question
+  // shows the authored order the next time it is opened.
+  const [drawn, setDrawn] = useState<DrawnOrder | null>(() => drawOrder(quiz, solved));
+  const choiceOptions = quiz.kind === 'choice' ? quiz.options : null;
+  if (drawn !== null && choiceOptions !== null && drawn.source !== choiceOptions) {
+    // A live course edit replaced the options under the card: a new question.
+    setDrawn(drawOrder(quiz, solved));
+  }
+  let options: readonly ChoiceQuizOption[] = [];
+  if (quiz.kind === 'choice') {
+    options = drawn !== null && (!solved || solvedHere) ? drawn.order : quiz.options;
+  }
+
   const correctOption =
     quiz.kind === 'choice' && result
       ? quiz.options.find((option) => option.id === result.correctAnswer)
@@ -85,7 +126,7 @@ export function QuizCard({
         )
       ) : (
         <div className="mt-3 grid gap-2">
-          {quiz.options.map((option) => {
+          {options.map((option) => {
             const state =
               result && option.id === result.correctAnswer
                 ? 'correct'

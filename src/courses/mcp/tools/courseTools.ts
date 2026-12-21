@@ -268,9 +268,12 @@ export function registerCourseTools(server: McpServer, ctx: Readonly<CourseMcpCo
       title: 'Add a quiz question',
       description:
         'Course authoring only. Append a quiz item. `move` quizzes are graded against accepted ' +
-        'SAN moves in a FEN; `choice` quizzes have 2–8 options and one answerId. Give `lessonId` ' +
-        'to end a lesson with the quiz, or omit it to use the quiz in a chapter test via ' +
-        "update_chapter. Set `wrongFeedback` (and each wrong option's `feedback`) to explain " +
+        'SAN moves in a FEN; `choice` quizzes have 2–8 options and one answerId — the app ' +
+        'shuffles the options on every viewing and until the question is answered correctly, so ' +
+        'keep every option a similar length and shape and never rely on its position. Give ' +
+        '`lessonId` to end a lesson with a quiz that may test recall or understanding (Bloom ' +
+        'taxonomy 1–2), or omit it for a course-test question that applies the idea (Bloom ' +
+        'taxonomy 3). Set `wrongFeedback` (and each wrong option’s `feedback`) to explain ' +
         'incorrect answers. Requires the author token.',
       inputSchema: z.object({
         course_id: COURSE_ID,
@@ -299,7 +302,10 @@ export function registerCourseTools(server: McpServer, ctx: Readonly<CourseMcpCo
       description:
         'Course authoring only. Replace an existing quiz item that has the same id, so a ' +
         'published question can be repaired (for example by adding `feedbackByMove` for a ' +
-        'move a learner actually tried). Requires the author token.',
+        'move a learner actually tried). Choice options are shuffled when shown, so keep them ' +
+        'a similar length and never rely on their position; a lesson quiz (`lessonId`) may ' +
+        'test recall or understanding (Bloom 1–2), a course-test question should apply the ' +
+        'idea (Bloom 3). Requires the author token.',
       inputSchema: z.object({
         course_id: COURSE_ID,
         author_token: AUTHOR_TOKEN,

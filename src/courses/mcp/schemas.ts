@@ -135,6 +135,14 @@ export const chapterSchema = z.object({
     )
 });
 
+const QUIZ_LESSON_ID = z
+  .string()
+  .optional()
+  .describe(
+    'Lesson the quiz ends. Omit it for a course-test question: a lesson quiz may test recall ' +
+      'or understanding (Bloom taxonomy 1–2), while a course test should apply the idea (Bloom 3).'
+  );
+
 export const quizSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('move'),
@@ -154,7 +162,7 @@ export const quizSchema = z.discriminatedUnion('kind', [
         'Feedback keyed by the SAN move the learner tried. Preferred over wrongFeedback: ' +
           'any legal move can be played, so explain the likely tries by name.'
       ),
-    lessonId: z.string().optional()
+    lessonId: QUIZ_LESSON_ID
   }),
   z.object({
     kind: z.literal('choice'),
@@ -164,7 +172,13 @@ export const quizSchema = z.discriminatedUnion('kind', [
       .array(
         z.object({
           id: z.string().min(1),
-          text: z.string().min(1),
+          text: z
+            .string()
+            .min(1)
+            .describe(
+              'Option text. Keep every option about the same length and shape so wording ' +
+                'does not hint at the answer.'
+            ),
           feedback: z
             .string()
             .optional()
@@ -172,13 +186,20 @@ export const quizSchema = z.discriminatedUnion('kind', [
         })
       )
       .min(2)
-      .max(8),
-    answerId: z.string().min(1),
+      .max(8)
+      .describe('2–8 options, shown shuffled; their position never gives the answer away.'),
+    answerId: z
+      .string()
+      .min(1)
+      .describe(
+        'Id of the correct option. The app shuffles the options on each viewing until the ' +
+          'question is answered correctly, so its place in the list is not a cue.'
+      ),
     explanation: z.string().optional().describe('Shown after a correct answer.'),
     wrongFeedback: z
       .string()
       .optional()
       .describe('Fallback feedback for a wrong option that has no feedback of its own.'),
-    lessonId: z.string().optional()
+    lessonId: QUIZ_LESSON_ID
   })
 ]);

@@ -204,7 +204,10 @@ export function registerCourseTools(server: McpServer, ctx: Readonly<CourseMcpCo
         'chapter (`chapter`). An `interactive` lesson is practised on the board: `moves` is the ' +
         'mainline SAN line, `startFen` its start position, `steps` attach prompts to plies, and ' +
         '`variations` are optional branches. An `informational` lesson is reading material: ' +
-        '`body` plus at least one external `citations` entry, and an optional `anchor` line its ' +
+        '`body` plus at least one external `citations` entry — academic references (author, ' +
+        'year, full reference in the title) whose `url` opens the source itself (DOI, Open ' +
+        'Library, Google Books, chessgames.com), with an Internet Archive copy for a paywalled ' +
+        'or blocked page — and an optional `anchor` line its ' +
         'move mentions replay against. A `practice` lesson is a set of questions: attach them ' +
         'with add_quiz and `lessonId`, and it completes when every one is answered correctly. A ' +
         '`video` lesson embeds a YouTube video or a Twitch/Kick channel or VOD from `provider`, ' +

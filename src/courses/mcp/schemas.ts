@@ -31,9 +31,28 @@ const variationSchema = z.object({
 });
 
 const citationSchema = z.object({
-  title: z.string().min(1).describe('Title of the source.'),
-  url: z.string().min(1).describe('External http(s) URL that supports the claim.'),
-  author: z.string().optional(),
+  title: z
+    .string()
+    .min(1)
+    .describe(
+      'Full academic reference: work title, then journal, volume(issue) and pages or ' +
+        'publisher and edition — e.g. "An investigation into the openings used by top 100 ' +
+        'chess players. International Journal of Performance Analysis in Sport, 6(1), 149–160".'
+    ),
+  url: z
+    .string()
+    .min(1)
+    .describe(
+      'Stable http(s) link that opens the source itself: the DOI for an article, an Open ' +
+        'Library or Google Books page for a book, chessgames.com for a game score. For a ' +
+        'paywalled or blocked page, add an Internet Archive copy and name it in the title.'
+    ),
+  author: z
+    .string()
+    .optional()
+    .describe(
+      'Author as "Surname, Initial." (organisations and "Wikipedia contributors" as named).'
+    ),
   year: z.string().optional().describe('Publication year, e.g. "1996".')
 });
 

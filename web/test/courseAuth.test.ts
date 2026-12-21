@@ -31,6 +31,15 @@ describe('the course author prompt', { tags: ['unit'] }, () => {
     }
   });
 
+  it('documents the academic citation criteria for readings', () => {
+    for (const text of [prompt(), prompt('1. e4 c6 2. d4 d5')]) {
+      expect(text).toContain('Citations:');
+      expect(text).toContain('Surname, Initial.');
+      expect(text).toContain('DOI');
+      expect(text).toContain('Internet Archive');
+    }
+  });
+
   it('asks for the played line when seeded and catalog theory otherwise', () => {
     const seeded = prompt('1. e4 c6');
     expect(seeded).toContain('1. e4 c6');

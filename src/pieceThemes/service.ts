@@ -8,6 +8,7 @@ import {
   RUNTIME_PIECE_THEMES,
   pieceThemeEntry,
   type PieceCode,
+  type PieceFileNaming,
   type RuntimePieceThemeDefinition,
   type PieceThemeAssetStatus,
   type PieceThemeCatalogEntry,
@@ -23,12 +24,78 @@ const CHESSCOM_THEME_BASE = 'https://assets-themes.chess.com/image/pieces';
 /**
  * Chess.com renders each piece at a size given by the URL path segment. 300 px is
  * the biggest most sets publish, but the board CDN answers 403 for anything larger
- * and `chesskid` and `dark` stop at 150. The cosmetic host publishes exactly 150
- * and 300 and answers 404 elsewhere. Either way, walk the sizes from largest down
- * and keep the first that responds.
+ * and `dark` stops at 150. The cosmetic host publishes exactly 150 and 300 and
+ * answers 404 elsewhere. Either way, walk the sizes from largest down and keep the
+ * first that responds.
  */
 const CHESSCOM_SIZES = [300, 150] as const;
-const LICHESS_BASE = 'https://raw.githubusercontent.com/lichess-org/lila/master/public/piece';
+
+/**
+ * Each host names its twelve files differently: Lichess writes `wK.svg`,
+ * ShareChess `kw.svg` (piece, then colour), PyChess `wk.svg` and ansuz
+ * `WhiteKing.svg`. Spelling the names out beats deriving them — ShareChess's
+ * `bb.svg` is the black bishop, which reads like the code `bB` but is not the
+ * same rule as Lichess's.
+ */
+const PIECE_FILE_NAMES: Readonly<Record<PieceFileNaming, Readonly<Record<PieceCode, string>>>> = {
+  wK: {
+    wK: 'wK',
+    wQ: 'wQ',
+    wR: 'wR',
+    wB: 'wB',
+    wN: 'wN',
+    wP: 'wP',
+    bK: 'bK',
+    bQ: 'bQ',
+    bR: 'bR',
+    bB: 'bB',
+    bN: 'bN',
+    bP: 'bP'
+  },
+  wk: {
+    wK: 'wk',
+    wQ: 'wq',
+    wR: 'wr',
+    wB: 'wb',
+    wN: 'wn',
+    wP: 'wp',
+    bK: 'bk',
+    bQ: 'bq',
+    bR: 'br',
+    bB: 'bb',
+    bN: 'bn',
+    bP: 'bp'
+  },
+  kw: {
+    wK: 'kw',
+    wQ: 'qw',
+    wR: 'rw',
+    wB: 'bw',
+    wN: 'nw',
+    wP: 'pw',
+    bK: 'kb',
+    bQ: 'qb',
+    bR: 'rb',
+    bB: 'bb',
+    bN: 'nb',
+    bP: 'pb'
+  },
+  WhiteKing: {
+    wK: 'WhiteKing',
+    wQ: 'WhiteQueen',
+    wR: 'WhiteRook',
+    wB: 'WhiteBishop',
+    wN: 'WhiteKnight',
+    wP: 'WhitePawn',
+    bK: 'BlackKing',
+    bQ: 'BlackQueen',
+    bR: 'BlackRook',
+    bB: 'BlackBishop',
+    bN: 'BlackKnight',
+    bP: 'BlackPawn'
+  }
+};
+
 const USER_AGENT = 'Mozilla/5.0 (compatible; chess-mcp/0.1; theme-assets)';
 const ATTEMPTS = 3;
 const TIMEOUT_MS = 30_000;
@@ -36,6 +103,8 @@ const PIECE_CODE_SET: ReadonlySet<string> = new Set(PIECE_CODES);
 
 interface PieceThemeAssetServiceOptions {
   dataDir: string;
+  /** The sets to manage; the shipped catalog unless a test narrows it. */
+  themes?: readonly RuntimePieceThemeDefinition[];
   /** False when the user disabled automatic downloads. */
   enabled?: boolean;
   readonly fetchImpl?: FetchLike;
@@ -63,12 +132,13 @@ function sleep(ms: number): Promise<void> {
 }
 
 /**
- * Owns the runtime piece sets (permissive Lichess SVGs and local Chess.com /
- * Neo Angle PNGs). Files live in `<data-dir>/piece-themes/<theme-id>/<piece>.<ext>`
- * and are served by the HTTP app at `/piece-theme-assets/<theme-id>/<file>`.
+ * Owns the downloadable piece sets: every set but the built-in one. Files live in
+ * `<data-dir>/piece-themes/<theme-id>/<piece>.<ext>` and are served by the HTTP
+ * app at `/piece-theme-assets/<theme-id>/<file>`.
  */
 export class PieceThemeAssetService {
   readonly root: string;
+  private readonly themes: readonly RuntimePieceThemeDefinition[];
   private readonly enabled: boolean;
   private readonly fetchImpl: FetchLike;
   private readonly log: (message: string) => void;
@@ -89,13 +159,14 @@ export class PieceThemeAssetService {
         // A locked folder only costs a re-download; the new path wins either way.
       }
     }
+    this.themes = options.themes ?? RUNTIME_PIECE_THEMES;
     this.enabled = options.enabled ?? true;
     this.fetchImpl = options.fetchImpl ?? fetch;
     this.log = options.log ?? (() => {});
     this.status = {
       phase: this.enabled ? 'idle' : 'disabled',
       ready: 0,
-      total: RUNTIME_PIECE_THEMES.length,
+      total: this.themes.length,
       error: null
     };
   }
@@ -118,9 +189,9 @@ export class PieceThemeAssetService {
   catalog(): PieceThemeCatalogResponse {
     const themes: PieceThemeCatalogEntry[] = [
       pieceThemeEntry(BUILTIN_PIECE_THEME),
-      ...RUNTIME_PIECE_THEMES.filter((theme) => this.isComplete(theme)).map((theme) =>
-        pieceThemeEntry(theme, `/piece-theme-assets/${theme.id}`)
-      )
+      ...this.themes
+        .filter((theme) => this.isComplete(theme))
+        .map((theme) => pieceThemeEntry(theme, `/piece-theme-assets/${theme.id}`))
     ];
 
     return { themes, status: this.statusInfo() };
@@ -128,7 +199,7 @@ export class PieceThemeAssetService {
 
   /** Absolute path for a complete runtime theme asset, or null. */
   assetFile(pieceThemeId: string, file: string): string | null {
-    const theme = RUNTIME_PIECE_THEMES.find((candidate) => candidate.id === pieceThemeId);
+    const theme = this.themes.find((candidate) => candidate.id === pieceThemeId);
     if (!theme) return null;
     const suffix = `.${theme.extension}`;
     if (!file.endsWith(suffix)) return null;
@@ -150,21 +221,21 @@ export class PieceThemeAssetService {
 
   private async downloadAll(): Promise<void> {
     this.status = { ...this.status, phase: 'downloading', error: null };
-    this.log(`Piece themes: checking ${RUNTIME_PIECE_THEMES.length} runtime sets in ${this.root}`);
+    this.log(`Piece themes: checking ${this.themes.length} runtime sets in ${this.root}`);
     const failureCount = await this.processThemes(0);
 
-    const ready = RUNTIME_PIECE_THEMES.filter((theme) => this.isComplete(theme)).length;
+    const ready = this.themes.filter((theme) => this.isComplete(theme)).length;
     this.status = {
       phase: ready > 0 ? 'ready' : 'failed',
       ready,
-      total: RUNTIME_PIECE_THEMES.length,
+      total: this.themes.length,
       error: failureCount > 0 ? `${failureCount} theme(s) could not be downloaded` : null
     };
-    this.log(`Piece themes: ${ready}/${RUNTIME_PIECE_THEMES.length} runtime sets ready`);
+    this.log(`Piece themes: ${ready}/${this.themes.length} runtime sets ready`);
   }
 
   private async processThemes(index: number): Promise<number> {
-    const theme = RUNTIME_PIECE_THEMES[index];
+    const theme = this.themes[index];
     if (!theme) return 0;
     let failures = 0;
     if (!this.isComplete(theme)) {
@@ -208,11 +279,11 @@ export class PieceThemeAssetService {
     if (source.type === 'chesscomTheme') {
       return this.fetchSizedPiece(CHESSCOM_THEME_BASE, source.slug, code);
     }
-    const url =
-      source.type === 'lichess'
-        ? `${LICHESS_BASE}/${source.directory}/${code}.svg`
-        : source.files[code];
-    return this.fetchFile(url, theme.extension);
+    if (source.type === 'folder') {
+      const file = `${PIECE_FILE_NAMES[source.naming][code]}.${theme.extension}`;
+      return this.fetchFile(`${source.url}${file}`, theme.extension);
+    }
+    return this.fetchFile(source.files[code], theme.extension);
   }
 
   /**

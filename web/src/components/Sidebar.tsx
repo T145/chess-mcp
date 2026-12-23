@@ -231,7 +231,7 @@ export function Sidebar({
           </SidebarLink>
           <SidebarLink
             to="/themes"
-            label="Themes"
+            label="Customization"
             active={themesActive}
             compact={compact}
             onClick={closeAll}

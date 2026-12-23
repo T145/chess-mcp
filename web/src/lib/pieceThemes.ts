@@ -8,11 +8,15 @@ import {
   basePieceThemeCatalog,
   pieceCode,
   pieceThemeEntry,
+  pieceThemeFamilies,
   type BuiltinPieceThemeEntry,
   type PieceColor,
   type PieceKind,
-  type PieceThemeCatalogEntry
+  type PieceThemeCatalogEntry,
+  type PieceThemeFamily
 } from '../../../src/shared/pieceThemes';
+
+export { pieceThemeFamilies, type PieceThemeFamily };
 
 export type {
   PieceCode,
@@ -136,7 +140,16 @@ function parseTheme(value: unknown): PieceThemeCatalogEntry | null {
     return null;
   }
 
-  const metadata = { id, name, author, license, licenseUrl, source, sourceUrl };
+  const metadata = {
+    id,
+    name,
+    author,
+    license,
+    licenseUrl,
+    source,
+    sourceUrl,
+    ...(typeof value.variantOf === 'string' ? { variantOf: value.variantOf } : {})
+  };
   if (kind === 'builtin') return { ...metadata, kind };
   if (
     (kind === 'open' || kind === 'local') &&

@@ -3,8 +3,9 @@ import type { BoardBackgroundDefinition } from './boardTypes.js';
 
 /**
  * Backdrops from the monthly bot drops: each drop publishes its artwork as
- * `background.png` beside the pieces. Names follow the same drop calendar as
- * `CHESSCOM_COSMETIC_PIECE_THEMES`, so a backdrop and its pieces read alike.
+ * `background.png` beside the pieces. Names follow the same drop calendar as the
+ * cosmetic piece sets in `pieceThemeCatalog.ts`, so a backdrop and its pieces
+ * read alike.
  * The final entries carry explicit source URLs: the Beast Games stage and
  * Chess.com's library Classic backdrop.
  */

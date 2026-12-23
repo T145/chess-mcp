@@ -49,7 +49,7 @@ export function createApp(store: Readonly<GameStore>, options: AppOptions = {}):
   const profiles = options.profiles ?? new ProfileStore();
   const platforms = options.platforms ?? new PlatformService({ profiles, store });
   const mcpHandler = createMcpHandler(() =>
-    createMcpServer(store, options.review ?? null, profiles, platforms)
+    createMcpServer(store, options.review ?? null, profiles, platforms, options.bots ?? null)
   );
   const nodeHandler = toNodeHandler(mcpHandler);
 

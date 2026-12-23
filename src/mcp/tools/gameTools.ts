@@ -1,9 +1,11 @@
 import type { McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod/v4';
 
+import { newBotSeed } from '../../bots/random.js';
+import { resolveBotSeat, type ResolvedBotSeat } from '../../bots/seat.js';
 import { UserError } from '../../errors.js';
 import { formatGameLine, formatState, formatTokenNotice } from '../../format.js';
-import type { ClockConfig } from '../../shared/protocol.js';
+import type { ClockConfig, Color } from '../../shared/protocol.js';
 import { findTimeControlPreset, timeControlIds, toClockConfig } from '../../shared/timeControl.js';
 import type { McpContext } from '../context.js';
 import { notesFor, requireProfile, viewerSeat, waitForMove } from '../gameHelpers.js';
@@ -12,7 +14,7 @@ import { GAME_ID, HOTSEAT_SEAT, PROFILE_TOKEN, SEAT_TOKEN } from '../schemas.js'
 
 /** Game lifecycle and play tools: create/join/list/get/move/wait/draw/resign. */
 export function registerGameTools(server: McpServer, ctx: Readonly<McpContext>): void {
-  const { store, profiles } = ctx;
+  const { store, profiles, bots } = ctx;
 
   server.registerTool(
     'create_game',
@@ -20,7 +22,9 @@ export function registerGameTools(server: McpServer, ctx: Readonly<McpContext>):
       title: 'Create a chess game',
       description:
         'Create a standard chess game and claim the white seat, black seat, or no seat (hotseat). ' +
-        'Optionally set a clock preset. Returns a game id and a seat token. Keep the token and ' +
+        'Optionally set a clock preset, and seat a bot opposite you with bot (preset id) and bot_rating ' +
+        'for an LLM-vs-bot game: the server answers the bot moves, so your loop is only wait_for_move / make_move. ' +
+        'Returns a game id and a seat token. Keep the token and ' +
         'pass it to make_move, draw, and resign. Pass the session token from signin/signup as profile_token to attach the seat to the account.',
       inputSchema: z.object({
         as: z
@@ -40,11 +44,29 @@ export function registerGameTools(server: McpServer, ctx: Readonly<McpContext>):
             `Optional clock preset: ${timeControlIds()}. Omit for an untimed game. ` +
               'The side to move is flagged when its time runs out.'
           ),
+        bot: z
+          .string()
+          .min(1)
+          .max(40)
+          .optional()
+          .describe(
+            'Bot preset id to seat as your opponent: maia3 (human-like, uses bot_rating), 4ku, koivisto, ' +
+              'stockfish, lc0, reckless, plentychess, pawnocchio, or integral. Takes the side you did not claim.'
+          ),
+        bot_rating: z
+          .number()
+          .int()
+          .min(0)
+          .max(5000)
+          .optional()
+          .describe(
+            'Relative rating for a bot with a ladder (maia3: 600, 800, 1000, 1100, 1200 … 2600; default 1500).'
+          ),
         profile_token: PROFILE_TOKEN
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false }
     },
-    ({ as, name, time_control, profile_token }) => {
+    ({ as, name, time_control, profile_token, bot, bot_rating }) => {
       let timeControl: ClockConfig | null = null;
       if (time_control) {
         const preset = findTimeControlPreset(time_control);
@@ -56,6 +78,22 @@ export function registerGameTools(server: McpServer, ctx: Readonly<McpContext>):
         timeControl = toClockConfig(preset);
       }
 
+      // Validate the bot before anything is created: a rejected seat must not
+      // leave an empty game behind.
+      let botSeat: ResolvedBotSeat | null = null;
+      if (bot !== undefined) {
+        if (as === 'none') {
+          throw new UserError(
+            'A bot needs a side to play: pass as="white" or as="black" to face it yourself, ' +
+              'or create the game and let join_game claim the open seat.'
+          );
+        }
+        botSeat = resolveBotSeat(bots, {
+          presetId: bot,
+          ...(bot_rating === undefined ? {} : { rating: bot_rating })
+        });
+      }
+
       const profile = profile_token ? requireProfile(profiles, profile_token) : null;
       const displayName = profile?.name ?? name ?? 'LLM';
       const created = store.create({
@@ -65,6 +103,15 @@ export function registerGameTools(server: McpServer, ctx: Readonly<McpContext>):
         timeControl,
         profileId: profile?.id ?? null
       });
+      if (botSeat && created.seat) {
+        const seat: Color = created.seat === 'white' ? 'black' : 'white';
+        store.fillBotSeat(created.game.id, seat, {
+          presetId: botSeat.presetId,
+          rating: botSeat.rating,
+          seed: newBotSeed(),
+          name: botSeat.name
+        });
+      }
       const lines = [`Created game ${created.game.id}.`];
 
       if (created.seat && created.token) {
@@ -72,7 +119,9 @@ export function registerGameTools(server: McpServer, ctx: Readonly<McpContext>):
           '',
           formatTokenNotice(created.seat, displayName, created.token),
           '',
-          'Your opponent can join the open seat or watch at the local web app. Use get_game or wait_for_move next.'
+          botSeat
+            ? `${botSeat.name} (bot) holds the other seat and answers on its own. Use get_game or wait_for_move next.`
+            : 'Your opponent can join the open seat or watch at the local web app. Use get_game or wait_for_move next.'
         );
       } else {
         lines.push('', 'Both seats are open. Use join_game with the game id to claim a seat.');

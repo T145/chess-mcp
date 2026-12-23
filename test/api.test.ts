@@ -594,6 +594,67 @@ describe('HTTP API and WebSocket', { tags: ['integration'] }, () => {
     }
   });
 
+  it('records an agent creator seat and seats a bot opposite it', async () => {
+    const server = await startServer({ bots: { installed: () => true } });
+    try {
+      const created = await post<CreateGameResponse>(server.base, '/api/games', {
+        name: 'Cline',
+        color: 'white',
+        kind: 'llm',
+        bot: { presetId: 'maia3', rating: 1700 }
+      });
+
+      expect(created.status).toBe(201);
+      expect(created.body.seat).toBe('white');
+      expect(created.body.game.seats.white).toEqual({ kind: 'llm', name: 'Cline' });
+      expect(created.body.game.seats.black).toEqual({
+        kind: 'bot',
+        name: 'Maia-3 1700',
+        bot: { presetId: 'maia3', rating: 1700 }
+      });
+
+      // A creator seat is a person or an agent; "bot" is not a creator kind.
+      const badKind = await post<{ error: string }>(server.base, '/api/games', {
+        name: 'Cline',
+        color: 'white',
+        kind: 'bot'
+      });
+      expect(badKind.status).toBe(400);
+    } finally {
+      await server.close();
+    }
+  });
+
+  it('seats a bot opposite the seat an agent joins later', async () => {
+    const server = await startServer({ bots: { installed: () => true } });
+    try {
+      // The LLM-vs-bot preset: the creator spectates, one seat is an engine and
+      // the other stays open for the agent.
+      const created = await post<CreateGameResponse>(server.base, '/api/games', {
+        name: 'Spectator',
+        color: 'none',
+        bots: [{ presetId: 'maia3', rating: 1700, seat: 'black' }]
+      });
+
+      expect(created.status).toBe(201);
+      expect(created.body.seat).toBeNull();
+      expect(created.body.game.seats.white).toEqual({ kind: 'open', name: 'Open' });
+      expect(created.body.game.seats.black.kind).toBe('bot');
+
+      const joined = await post<JoinGameResponse>(
+        server.base,
+        `/api/games/${created.body.game.id}/join`,
+        { name: 'Cline', seat: 'white', kind: 'llm' }
+      );
+
+      expect(joined.status).toBe(200);
+      expect(joined.body.game.seats.white).toEqual({ kind: 'llm', name: 'Cline' });
+      expect(joined.body.game.turn).toBe('white');
+    } finally {
+      await server.close();
+    }
+  });
+
   it('rejects bot-vs-bot requests that claim a human side or repeat a seat', async () => {
     const server = await startServer({ bots: { installed: () => true } });
     try {

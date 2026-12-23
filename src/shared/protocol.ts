@@ -411,9 +411,17 @@ export type WsServerMessage =
   | { readonly type: 'course-deleted'; readonly id: string }
   | { readonly type: 'course-progress'; readonly progress: CourseProgress };
 
+/** Who claims a seat: a person, or an agent playing over HTTP. Never a bot. */
+export type CreatorKind = 'human' | 'llm';
+
 export interface CreateGameRequest {
   readonly name: string;
   readonly color: CreateGameColor;
+  /**
+   * Kind of the seat the creator claims. Defaults to "human"; an agent that
+   * creates a game over HTTP passes "llm" so its seat is labelled as one.
+   */
+  readonly kind?: CreatorKind;
   /** Preset id such as "10+5", or omit/null for an untimed game. */
   readonly timeControl?: string | null;
   /** Profile token; when valid, its name and id are attached to the seat. */
@@ -442,6 +450,8 @@ export interface BotSeatRequest {
 export interface JoinSeatRequest {
   readonly name: string;
   readonly seat: Color;
+  /** Kind of the seat being claimed; defaults to "human", agents pass "llm". */
+  readonly kind?: CreatorKind;
   /** Profile token; when valid, its name and id are attached to the seat. */
   readonly profileToken?: string | null;
 }

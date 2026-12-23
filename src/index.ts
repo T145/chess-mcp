@@ -258,6 +258,16 @@ async function main(): Promise<void> {
     });
   }
 
+  // One installer probe shared by the HTTP API and the MCP tools, so both seat
+  // bots under the same rules; null keeps bots off every surface with --no-bots.
+  const botStatus = bots
+    ? {
+        installed: (presetId: string) => {
+          const preset = findBotPreset(presetId);
+          return preset ? isPresetInstalled(preset, options.dataDir) : false;
+        }
+      }
+    : null;
   const { app, mcpHandler, courseMcpHandler } = createApp(store, {
     review,
     pieceThemes,
@@ -268,16 +278,7 @@ async function main(): Promise<void> {
     courseProgress,
     profiles,
     engine,
-    ...(bots
-      ? {
-          bots: {
-            installed: (presetId: string) => {
-              const preset = findBotPreset(presetId);
-              return preset ? isPresetInstalled(preset, options.dataDir) : false;
-            }
-          }
-        }
-      : {})
+    bots: botStatus
   });
   const server = createHttpServer((req, res) => {
     app(req, res);
@@ -296,6 +297,7 @@ async function main(): Promise<void> {
         store,
         review,
         profiles,
+        bots: botStatus,
         onError: (error) => {
           console.error('MCP stdio error:', error);
         }

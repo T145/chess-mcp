@@ -7,7 +7,7 @@ import {
   isPresetSupported,
   type BotPlatform
 } from '../../../src/shared/bots';
-import type { CreateGameColor, TimeControlCategory } from '../../../src/shared/protocol';
+import type { Color, CreateGameColor, TimeControlCategory } from '../../../src/shared/protocol';
 import { TIME_CONTROL_CATEGORIES, TIME_CONTROL_PRESETS } from '../../../src/shared/timeControl';
 import { api } from '../lib/api';
 import { errorMessage } from '../lib/errors';
@@ -46,12 +46,13 @@ const AVAILABLE_BOTS = BOT_PRESETS.filter((preset) =>
   isPresetSupported(preset, browserBotPlatform())
 );
 
-/** Who fills the game: no bot, one bot, or two bots to spectate. */
-type OpponentMode = 'human' | 'bot' | 'spectate';
+/** Who fills the game: no bot, one bot, an agent against a bot, or two bots to spectate. */
+type OpponentMode = 'human' | 'bot' | 'agent' | 'spectate';
 
 const OPPONENTS: ReadonlyArray<{ value: OpponentMode; label: string; hint: string }> = [
   { value: 'human', label: 'Human', hint: 'Invite a person or an MCP agent' },
   { value: 'bot', label: 'Bot', hint: 'Plays on this machine' },
+  { value: 'agent', label: 'LLM vs bot', hint: 'An MCP agent plays an engine — you watch' },
   { value: 'spectate', label: 'Bot vs bot', hint: 'Two engines — sit back and watch' }
 ];
 
@@ -129,6 +130,8 @@ export function NewGameDialog({
   const [opponent, setOpponent] = useState<OpponentMode>('human');
   const [botId, setBotId] = useState(DEFAULT_BOT_PRESET.id);
   const [rating, setRating] = useState(DEFAULT_BOT_PRESET.defaultRating);
+  // Side the bot takes in LLM vs bot; the other seat stays open for the agent.
+  const [botSeat, setBotSeat] = useState<Color>('black');
   // Two seats for the spectate mode: no human colour is claimed.
   const [whiteBotId, setWhiteBotId] = useState(DEFAULT_BOT_PRESET.id);
   const [whiteRating, setWhiteRating] = useState(DEFAULT_BOT_PRESET.defaultRating);
@@ -140,6 +143,8 @@ export function NewGameDialog({
   const botPreset = findBotPreset(botId) ?? DEFAULT_BOT_PRESET;
   const whiteBot = findBotPreset(whiteBotId) ?? DEFAULT_BOT_PRESET;
   const blackBot = findBotPreset(blackBotId) ?? DEFAULT_BOT_PRESET;
+  // The creator holds a seat only when playing a person or a bot themselves.
+  const seated = opponent === 'human' || opponent === 'bot';
   const playableColors =
     opponent === 'bot' ? COLORS.filter((option) => option.value !== 'none') : COLORS;
 
@@ -170,11 +175,11 @@ export function NewGameDialog({
     setError(null);
     try {
       const trimmed = name.trim() || 'Player';
-      if (opponent !== 'spectate') setPlayerName(trimmed);
+      if (seated) setPlayerName(trimmed);
 
       const created = await api.createGame({
         name: account?.name ?? trimmed,
-        color: opponent === 'spectate' ? 'none' : color,
+        color: seated ? color : 'none',
         timeControl,
         bot:
           opponent === 'bot'
@@ -197,7 +202,15 @@ export function NewGameDialog({
                   seat: 'black'
                 }
               ]
-            : null
+            : opponent === 'agent'
+              ? [
+                  {
+                    presetId: botPreset.id,
+                    rating: botPreset.ratings.length > 0 ? rating : undefined,
+                    seat: botSeat
+                  }
+                ]
+              : null
       });
       if (created.seat && created.token) {
         saveIdentity(created.game.id, { seat: created.seat, token: created.token });
@@ -215,7 +228,7 @@ export function NewGameDialog({
   return (
     <Dialog open={open} onClose={onClose} title="New game">
       <form onSubmit={(event) => void submit(event)} className="space-y-4">
-        {opponent !== 'spectate' &&
+        {seated &&
           (account ? (
             <div className="rounded-xl border border-accent/40 bg-accent/10 px-3 py-2.5">
               <p className="text-sm font-semibold">
@@ -277,7 +290,7 @@ export function NewGameDialog({
           </div>
         </fieldset>
 
-        {opponent === 'bot' && (
+        {(opponent === 'bot' || opponent === 'agent') && (
           <div className="space-y-2">
             <label className="block">
               <span className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted">
@@ -322,6 +335,38 @@ export function NewGameDialog({
             <p className="rounded-lg border border-line bg-panel-2 px-3 py-2 text-[11px] leading-4 text-muted">
               {botPreset.ratingNote} {botPreset.style}.
             </p>
+
+            {opponent === 'agent' && (
+              <fieldset>
+                <legend className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted">
+                  Bot plays
+                </legend>
+                <div className="grid grid-cols-2 gap-2">
+                  {(['white', 'black'] as const).map((side) => (
+                    <button
+                      key={side}
+                      type="button"
+                      onClick={() => {
+                        setBotSeat(side);
+                      }}
+                      aria-pressed={botSeat === side}
+                      className={`rounded-xl border px-3 py-2.5 text-left transition-colors ${
+                        botSeat === side
+                          ? 'border-accent/70 bg-accent/10'
+                          : 'border-line bg-panel-2 hover:border-slate-500/60'
+                      }`}
+                    >
+                      <span className="block text-sm font-semibold">
+                        {side === 'white' ? 'White' : 'Black'}
+                      </span>
+                      <span className="mt-0.5 block text-[11px] text-muted">
+                        {side === 'white' ? 'Agent takes Black' : 'Agent takes White'}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+            )}
           </div>
         )}
 
@@ -348,7 +393,7 @@ export function NewGameDialog({
           </div>
         )}
 
-        {opponent !== 'spectate' && (
+        {seated && (
           <fieldset>
             <legend className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted">
               Play as
@@ -426,7 +471,9 @@ export function NewGameDialog({
         <p className="rounded-lg border border-line bg-panel-2 px-3 py-2 text-xs leading-5 text-muted">
           {opponent === 'spectate'
             ? 'Both engines run on the server, so the game keeps moving even if you close the tab. When it ends it can be reviewed like any other game.'
-            : 'After creating, you can copy an agent prompt (MCP over Streamable HTTP) or share the game link with another human. Everything stays on this machine.'}
+            : opponent === 'agent'
+              ? 'One seat is an engine; the other stays open for an MCP agent. Copy the agent prompt from the game page and the game starts when it joins.'
+              : 'After creating, you can copy an agent prompt (MCP over Streamable HTTP) or share the game link with another human. Everything stays on this machine.'}
         </p>
 
         {error && (

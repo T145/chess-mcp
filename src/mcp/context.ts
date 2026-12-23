@@ -1,3 +1,4 @@
+import type { BotInstallStatus } from '../bots/seat.js';
 import type { PlatformRoutes } from '../profiles/platforms.js';
 import type { ProfileRoutes } from '../profiles/store.js';
 import type { ReviewRoutes } from '../review/service.js';
@@ -9,4 +10,6 @@ export interface McpContext {
   readonly review: ReviewRoutes | null;
   readonly profiles: Readonly<ProfileRoutes> | null;
   readonly platforms: Readonly<PlatformRoutes> | null;
+  /** Null when the server runs with --no-bots: no tool may seat a bot. */
+  readonly bots: Readonly<BotInstallStatus> | null;
 }

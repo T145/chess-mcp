@@ -4,14 +4,9 @@ import type { Express } from 'express';
 
 import { AuthError } from '../../authError.js';
 import { newBotSeed } from '../../bots/random.js';
+import { resolveBotSeat, type ResolvedBotSeat } from '../../bots/seat.js';
 import { UserError } from '../../errors.js';
-import {
-  BOT_PRESETS,
-  botDisplayName,
-  findBotPreset,
-  resolveBotRating,
-  type BotPreset
-} from '../../shared/bots.js';
+import { BOT_PRESETS } from '../../shared/bots.js';
 import type { BotSeatRequest, Color, ReviewState } from '../../shared/protocol.js';
 import { findTimeControlPreset, timeControlIds, toClockConfig } from '../../shared/timeControl.js';
 import {
@@ -91,38 +86,16 @@ export function registerGameRoutes(app: Express, ctx: Readonly<ServerContext>): 
 
     // Validate every bot before anything is created: a rejected seat must not
     // leave an empty game behind.
-    type PreparedBot = {
-      preset: BotPreset;
-      rating: number;
+    type PreparedBot = ResolvedBotSeat & {
       seat: Color;
       seed?: number;
     };
 
     const prepareBot = (request: Readonly<BotSeatRequest>, seat: Color): PreparedBot => {
-      if (!bots) {
-        throw new UserError('Bots are disabled on this server (--no-bots).');
-      }
+      const resolved = resolveBotSeat(bots, request);
       if (seat === color) throw new UserError('The bot cannot take your seat.');
-
-      const preset = findBotPreset(request.presetId);
-      if (!preset) {
-        throw new UserError(
-          `Unknown bot "${request.presetId}". Use one of: ${BOT_PRESETS.map((entry) => entry.id).join(', ')}.`
-        );
-      }
-      if (!bots.installed(preset.id)) {
-        throw new UserError(`${preset.name} is not installed. Run: pnpm bots install ${preset.id}`);
-      }
-
-      let rating: number;
-      try {
-        rating = resolveBotRating(preset, request.rating ?? null);
-      } catch (error) {
-        throw new UserError(error instanceof Error ? error.message : String(error));
-      }
       return {
-        preset,
-        rating,
+        ...resolved,
         seat,
         ...(request.seed === undefined ? {} : { seed: request.seed })
       };
@@ -157,7 +130,7 @@ export function registerGameRoutes(app: Express, ctx: Readonly<ServerContext>): 
     const created = store.create({
       as: color,
       name: profile?.name ?? body.name,
-      kind: 'human',
+      kind: body.kind ?? 'human',
       timeControl,
       profileId: profile?.id ?? null
     });
@@ -168,10 +141,10 @@ export function registerGameRoutes(app: Express, ctx: Readonly<ServerContext>): 
         const bot = botSeats.find((entry) => entry.seat === seat);
         if (!bot) continue;
         store.fillBotSeat(created.game.id, seat, {
-          presetId: bot.preset.id,
+          presetId: bot.presetId,
           rating: bot.rating,
           seed: bot.seed ?? newBotSeed(),
-          name: botDisplayName(bot.preset, bot.rating)
+          name: bot.name
         });
       }
       res.status(201).json({ ...created, game: store.getPublic(created.game.id) });
@@ -188,7 +161,7 @@ export function registerGameRoutes(app: Express, ctx: Readonly<ServerContext>): 
       req.params.id,
       body.seat,
       profile?.name ?? body.name,
-      'human',
+      body.kind ?? 'human',
       profile?.id ?? null
     );
     res.json(joined);

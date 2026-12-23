@@ -12,6 +12,7 @@ import { BotDriver } from '../src/bots/driver.js';
 import { boardHistory } from '../src/bots/history.js';
 import { samplePolicy } from '../src/bots/policy.js';
 import { seededRandom } from '../src/bots/random.js';
+import { resolveBotSeat } from '../src/bots/seat.js';
 import {
   pickBackend,
   botHashMb,
@@ -521,6 +522,34 @@ describe('bot seats', { tags: ['unit'] }, () => {
   });
 });
 
+describe('bot seat validation', { tags: ['unit'] }, () => {
+  const installed = { installed: () => true };
+
+  it('names a seatable bot from its preset and rating', () => {
+    expect(resolveBotSeat(installed, { presetId: 'maia3', rating: 1700 })).toEqual({
+      presetId: 'maia3',
+      rating: 1700,
+      name: 'Maia-3 1700'
+    });
+    expect(resolveBotSeat(installed, { presetId: '4ku' })).toEqual({
+      presetId: '4ku',
+      rating: 0,
+      name: '4ku 5.1'
+    });
+  });
+
+  it('rejects an unknown preset, a missing build, an off-ladder rating, and a disabled server', () => {
+    expect(() => resolveBotSeat(installed, { presetId: 'nope' })).toThrow(/unknown bot "nope"/iu);
+    expect(() => resolveBotSeat({ installed: () => false }, { presetId: 'maia3' })).toThrow(
+      /is not installed/iu
+    );
+    expect(() => resolveBotSeat(installed, { presetId: 'maia3', rating: 1701 })).toThrow(
+      /only supports these ratings/iu
+    );
+    expect(() => resolveBotSeat(null, { presetId: 'maia3' })).toThrow(/bots are disabled/iu);
+  });
+});
+
 describe('bot driver', { tags: ['unit'] }, () => {
   it('answers a human move and stops when the game ends', async () => {
     const store = new GameStore({ autoTick: false });
@@ -596,6 +625,39 @@ describe('bot driver', { tags: ['unit'] }, () => {
 
     expect(calls).toHaveLength(0);
     expect(store.get(created.game.id).moveCount).toBe(0);
+
+    await driver.dispose();
+    store.dispose();
+  });
+
+  it('waits for the open seat to be claimed before moving', async () => {
+    const store = new GameStore({ autoTick: false });
+    // The LLM-vs-bot shape: a bot seat opposite an open seat the agent joins.
+    const created = store.create({ as: 'none', name: 'Spectator', kind: 'human' });
+    store.fillBotSeat(created.game.id, 'white', {
+      presetId: 'maia3',
+      rating: 1700,
+      seed: 5,
+      name: 'Maia-3 1700'
+    });
+
+    const driver = new BotDriver({
+      store,
+      dataDir: 'unused',
+      log: () => {},
+      book: null,
+      thinkDelayMs: () => 0,
+      createSession: () => Promise.resolve(fakeSession('e4', () => {}))
+    });
+    driver.start();
+    await new Promise((resolve) => {
+      setTimeout(resolve, 50);
+    });
+    expect(store.get(created.game.id).moveCount).toBe(0);
+
+    store.join(created.game.id, 'black', 'Cline', 'llm');
+    await until(() => store.get(created.game.id).moveCount === 1);
+    expect(store.getPublic(created.game.id).moves.map((move) => move.san)).toEqual(['e4']);
 
     await driver.dispose();
     store.dispose();

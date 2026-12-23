@@ -1,6 +1,7 @@
 import type { PositionEngine } from '../courses/analysis.js';
 import type { ProgressRoutes } from '../courses/progress.js';
 import type { CourseRoutes } from '../courses/store.js';
+import type { BotInstallStatus } from '../bots/seat.js';
 import type { BoardRoutes } from '../boards/service.js';
 import type { PlatformRoutes } from '../profiles/platforms.js';
 import type { ProfileRoutes } from '../profiles/store.js';
@@ -18,10 +19,8 @@ import type {
 import type { PieceThemeRoutes } from '../pieceThemes/service.js';
 import type { GameStore } from '../store.js';
 
-/** The slice of the bot cache the HTTP API needs (easy to fake in tests). */
-export interface BotsRoutes {
-  installed(presetId: string): boolean;
-}
+/** The slice of the bot installer the HTTP API needs (easy to fake in tests). */
+export type BotsRoutes = BotInstallStatus;
 
 /** The subset of OpeningService the HTTP API needs (easy to fake in tests). */
 export interface OpeningsRoutes {

@@ -45,6 +45,7 @@ const platformSchema = z.enum(CHESS_PLATFORMS);
 export const createGameSchema = z.object({
   name: z.string().min(1).max(40),
   color: z.enum(['white', 'black', 'random', 'none']),
+  kind: z.enum(['human', 'llm']).optional(),
   timeControl: z.string().min(1).max(20).nullish(),
   profileToken: z.string().min(1).nullish(),
   bot: botSeatSchema.nullish(),
@@ -55,6 +56,7 @@ export const createGameSchema = z.object({
 export const joinSeatSchema = z.object({
   name: z.string().min(1).max(40),
   seat: z.enum(['white', 'black']),
+  kind: z.enum(['human', 'llm']).optional(),
   profileToken: z.string().min(1).nullish()
 }) satisfies z.ZodType<JoinSeatRequest>;
 

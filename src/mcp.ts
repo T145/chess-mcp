@@ -1,5 +1,6 @@
 import { McpServer } from '@modelcontextprotocol/server';
 
+import type { BotInstallStatus } from './bots/seat.js';
 import type { McpContext } from './mcp/context.js';
 import { registerGameTools } from './mcp/tools/gameTools.js';
 import { registerProfileTools } from './mcp/tools/profileTools.js';
@@ -13,19 +14,22 @@ import { VERSION } from './version.js';
 /**
  * Build the game-playing MCP server. Tools are grouped by domain; the account
  * tools register first so they appear ahead of the game tools in the list.
+ * `bots` is the installer probe used by create_game to seat a bot; null when
+ * the server runs with --no-bots.
  */
 export function createMcpServer(
   store: Readonly<GameStore>,
   review: ReviewRoutes | null = null,
   profiles: Readonly<ProfileRoutes> | null = null,
-  platforms: Readonly<PlatformRoutes> | null = null
+  platforms: Readonly<PlatformRoutes> | null = null,
+  bots: Readonly<BotInstallStatus> | null = null
 ): McpServer {
   const server = new McpServer({
     name: 'chess-mcp',
     version: VERSION
   });
 
-  const ctx: McpContext = { store, review, profiles, platforms };
+  const ctx: McpContext = { store, review, profiles, platforms, bots };
   registerProfileTools(server, ctx);
   registerGameTools(server, ctx);
   registerReviewTools(server, ctx);

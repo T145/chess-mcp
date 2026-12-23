@@ -2,6 +2,7 @@ import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/cli
 import { createMcpHandler } from '@modelcontextprotocol/server';
 import { describe, expect, it } from 'vitest';
 
+import type { BotInstallStatus } from '../src/bots/seat.js';
 import { createMcpServer } from '../src/mcp.js';
 import { ProfileStore } from '../src/profiles/store.js';
 import { GameStore } from '../src/store.js';
@@ -26,10 +27,10 @@ interface Harness {
   close: () => Promise<void>;
 }
 
-function setup(): Harness {
+function setup(bots: Readonly<BotInstallStatus> | null = null): Harness {
   const profiles = new ProfileStore();
   const store = new GameStore({ profiles });
-  const handler = createMcpHandler(() => createMcpServer(store, null, profiles));
+  const handler = createMcpHandler(() => createMcpServer(store, null, profiles, null, bots));
   const clients: Client[] = [];
 
   const connect = async (): Promise<Client> => {
@@ -436,6 +437,65 @@ describe('MCP tools', { tags: ['integration'] }, () => {
       });
       expect(bad.isError).toBe(true);
       expect(textOf(bad)).toMatch(/unknown time control/iu);
+    } finally {
+      await harness.close();
+    }
+  });
+
+  it('seats a bot opposite the agent, and rejects bot seats it cannot fill', async () => {
+    const harness = setup({ installed: () => true });
+    try {
+      const a = await harness.connect();
+
+      const created = await a.callTool({
+        name: 'create_game',
+        arguments: { as: 'white', name: 'Cline', bot: 'maia3', bot_rating: 1700 }
+      });
+      const text = textOf(created);
+      expect(created.isError).toBeFalsy();
+      expect(text).toContain('Maia-3 1700 (bot)');
+      const gameId = gameIdFrom(text);
+      const game = harness.store.getPublic(gameId);
+      expect(game.seats.white).toEqual({ kind: 'llm', name: 'Cline' });
+      expect(game.seats.black).toEqual({
+        kind: 'bot',
+        name: 'Maia-3 1700',
+        bot: { presetId: 'maia3', rating: 1700 }
+      });
+
+      // The agent plays its own seat with the token it was handed.
+      const moved = await a.callTool({
+        name: 'make_move',
+        arguments: { game_id: gameId, move: 'e4', seat_token: tokenFrom(text) }
+      });
+      expect(moved.isError).toBeFalsy();
+      expect(textOf(moved)).toContain('Played e4.');
+
+      // A hotseat game has no seat to put the bot on, and the rejected request
+      // leaves no game behind.
+      const hotseat = await a.callTool({
+        name: 'create_game',
+        arguments: { as: 'none', name: 'Hotseat', bot: 'maia3' }
+      });
+      expect(hotseat.isError).toBe(true);
+      expect(textOf(hotseat)).toMatch(/needs a side/iu);
+      expect(harness.store.list()).toHaveLength(1);
+    } finally {
+      await harness.close();
+    }
+  });
+
+  it('refuses to seat a bot when the server runs without bots', async () => {
+    const harness = setup();
+    try {
+      const a = await harness.connect();
+      const refused = await a.callTool({
+        name: 'create_game',
+        arguments: { as: 'white', name: 'Cline', bot: 'maia3' }
+      });
+      expect(refused.isError).toBe(true);
+      expect(textOf(refused)).toMatch(/bots are disabled/iu);
+      expect(harness.store.list()).toHaveLength(0);
     } finally {
       await harness.close();
     }

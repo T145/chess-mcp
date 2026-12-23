@@ -1,0 +1,54 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { CreateGameRequest, CreateGameResponse } from '../../src/shared/protocol';
+import { publicGame } from '../../test/web/fixtures.js';
+import { NewGameDialog } from '../src/components/NewGameDialog';
+
+const mocks = vi.hoisted(() => ({
+  createGame: vi.fn<(body: CreateGameRequest) => Promise<CreateGameResponse>>(),
+  mergeGame: vi.fn<(game: CreateGameResponse['game']) => void>()
+}));
+
+vi.mock('../src/lib/api', () => ({ api: { createGame: mocks.createGame } }));
+vi.mock('../src/lib/live', () => ({ mergeGame: mocks.mergeGame }));
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  localStorage.clear();
+  window.history.replaceState(null, '', '/');
+  mocks.createGame.mockResolvedValue({
+    game: publicGame({ id: 'llmvsbot' }),
+    seat: null,
+    token: null
+  });
+});
+
+describe('the new game dialog', { tags: ['component'] }, () => {
+  it('creates an LLM-vs-bot game with the bot on the chosen side', async () => {
+    const onClose = vi.fn<() => void>();
+    render(<NewGameDialog open account={null} onClose={onClose} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /LLM vs bot/u }));
+
+    // The creator holds no seat here, so no name or "Play as" choice is asked.
+    expect(screen.queryByRole('button', { name: /You move first/u })).toBeNull();
+
+    // Put the engine on White: the open seat is then Black, for the agent.
+    fireEvent.click(screen.getByRole('button', { name: /Agent takes Black/u }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create game' }));
+
+    await waitFor(() => {
+      expect(mocks.createGame).toHaveBeenCalledTimes(1);
+    });
+    expect(mocks.createGame).toHaveBeenCalledWith({
+      name: 'Player',
+      color: 'none',
+      timeControl: '10+0',
+      bot: null,
+      bots: [{ presetId: 'maia3', rating: 1500, seat: 'white' }]
+    });
+    expect(onClose).toHaveBeenCalled();
+    expect(window.location.pathname).toBe('/game/llmvsbot');
+  });
+});

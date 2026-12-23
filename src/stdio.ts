@@ -1,6 +1,7 @@
 import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import type { Transport } from '@modelcontextprotocol/server';
 
+import type { BotInstallStatus } from './bots/seat.js';
 import { createMcpServer } from './mcp.js';
 import type { ProfileRoutes } from './profiles/store.js';
 import type { ReviewRoutes } from './review/service.js';
@@ -10,6 +11,8 @@ interface StdioMcpOptions {
   readonly store: Readonly<GameStore>;
   readonly review?: ReviewRoutes | null;
   readonly profiles?: Readonly<ProfileRoutes> | null;
+  /** Bot installer probe for create_game's bot option; null with --no-bots. */
+  readonly bots?: Readonly<BotInstallStatus> | null;
   /** Out-of-band transport errors (reporting only; never written to the stream). */
   readonly onError?: (error: Readonly<Error>) => void;
   /** Override the transport; defaults to the process's stdin/stdout. Used by tests. */
@@ -30,7 +33,14 @@ interface StdioMcpHandle {
  */
 export function serveStdioMcp(options: Readonly<StdioMcpOptions>): StdioMcpHandle {
   return serveStdio(
-    () => createMcpServer(options.store, options.review ?? null, options.profiles ?? null),
+    () =>
+      createMcpServer(
+        options.store,
+        options.review ?? null,
+        options.profiles ?? null,
+        null,
+        options.bots ?? null
+      ),
     {
       ...(options.transport ? { transport: options.transport } : {}),
       onerror: (error) => {

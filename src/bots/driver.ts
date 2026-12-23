@@ -138,6 +138,10 @@ export class BotDriver {
       return;
     }
 
+    // A bot waits for the opposing seat: an LLM-vs-bot game must not start
+    // moving until the agent has taken the open seat.
+    if (!game.bothSeatsClaimed) return;
+
     const seat: Color = game.turn;
     const bot = game.seats[seat].bot;
     if (!bot) return;

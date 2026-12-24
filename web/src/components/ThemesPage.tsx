@@ -43,7 +43,7 @@ const PRESETS: readonly {
     id: 'classic',
     name: 'Classic',
     boardId: 'board-brown',
-    pieceId: 'default',
+    pieceId: 'lichess-cburnett',
     backgroundId: null
   },
   {
@@ -64,7 +64,7 @@ const PRESETS: readonly {
     id: 'alpha',
     name: 'Alpha',
     boardId: 'board-default',
-    pieceId: 'chesscom-alpha',
+    pieceId: 'lichess-alpha',
     backgroundId: null
   }
 ];

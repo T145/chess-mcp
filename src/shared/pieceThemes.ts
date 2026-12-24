@@ -1,7 +1,6 @@
 import { CATALOG_PIECE_THEMES } from './pieceThemeCatalog.js';
 import { PIECE_CODES } from './pieceThemeTypes.js';
 import type {
-  BuiltinPieceThemeDefinition,
   LocalPieceThemeDefinition,
   PieceCode,
   PieceColor,
@@ -14,7 +13,6 @@ import type {
 
 export { PIECE_CODES };
 export type {
-  BuiltinPieceThemeEntry,
   PieceCode,
   PieceColor,
   PieceFileNaming,
@@ -23,6 +21,7 @@ export type {
   PieceThemeCatalogEntry,
   PieceThemeCatalogResponse,
   PieceThemeFamily,
+  PieceThemeReference,
   RuntimePieceThemeDefinition
 } from './pieceThemeTypes.js';
 
@@ -35,16 +34,8 @@ export function pieceCode(color: PieceColor, kind: PieceKind): PieceCode {
   return PIECE_KEYS[color][kind];
 }
 
-export const BUILTIN_PIECE_THEME: BuiltinPieceThemeDefinition = {
-  id: 'default',
-  name: 'Default',
-  author: 'Colin M.L. Burnett (Cburnett)',
-  license: 'CC BY-SA 3.0',
-  licenseUrl: 'https://creativecommons.org/licenses/by-sa/3.0/',
-  source: 'Wikimedia Commons',
-  sourceUrl: 'https://commons.wikimedia.org/wiki/Category:SVG_chess_pieces',
-  kind: 'builtin'
-};
+/** The default theme for new and migrated profiles. */
+export const DEFAULT_PIECE_THEME_ID = 'chesscom-neo';
 
 const NEO_ANGLE_BASE = 'https://neuedeutsche.com/pieces/piece-stroke-angle';
 
@@ -107,18 +98,44 @@ export const RUNTIME_PIECE_THEMES: readonly RuntimePieceThemeDefinition[] = [
   BEAST_GAMES_PIECE_THEME
 ];
 
+/** Retired ids kept as aliases so saved preferences move to their surviving entry. */
+const PIECE_THEME_ALIASES: Readonly<Record<string, string>> = {
+  default: DEFAULT_PIECE_THEME_ID,
+  'chesscom-alpha': 'lichess-alpha',
+  'jbkunst-leipzig': 'lichess-leipzig',
+  'sharechess-caliente': 'lichess-caliente',
+  'sharechess-cardinal': 'lichess-cardinal',
+  'sharechess-companion': 'lichess-companion',
+  'sharechess-dubrovny': 'lichess-dubrovny',
+  'sharechess-fantasy': 'fantasy',
+  'sharechess-gioco': 'lichess-gioco',
+  'sharechess-horsey': 'lichess-horsey',
+  'sharechess-kosal': 'lichess-kosal',
+  'sharechess-shapes': 'shapes',
+  'sharechess-spatial': 'spatial',
+  'sharechess-tagged': 'sharechess-libra',
+  'pychess-alfonso': 'sharechess-alfonso-x',
+  'pychess-alila': 'sharechess-symmetric',
+  'pychess-libra': 'sharechess-libra',
+  'pychess-magnetic': 'sharechess-magnetic',
+  'pychess-pirat': 'sharechess-pirat'
+};
+
+/** The current id for a saved preference, including ids retired by deduplication. */
+export function canonicalPieceThemeId(id: string): string {
+  return PIECE_THEME_ALIASES[id] ?? id;
+}
+
 /** True for an id that names one of the piece sets this build knows about. */
 export function isPieceThemeId(value: string): boolean {
-  return (
-    value === BUILTIN_PIECE_THEME.id || RUNTIME_PIECE_THEMES.some((theme) => theme.id === value)
-  );
+  return RUNTIME_PIECE_THEMES.some((theme) => theme.id === value);
 }
 
 export function pieceThemeEntry(
-  theme: Readonly<BuiltinPieceThemeDefinition | RuntimePieceThemeDefinition>,
+  theme: Readonly<RuntimePieceThemeDefinition>,
   baseUrl?: string
 ): PieceThemeCatalogEntry {
-  const metadata = {
+  return {
     id: theme.id,
     name: theme.name,
     author: theme.author,
@@ -126,17 +143,11 @@ export function pieceThemeEntry(
     licenseUrl: theme.licenseUrl,
     source: theme.source,
     sourceUrl: theme.sourceUrl,
-    ...(theme.variantOf === undefined ? {} : { variantOf: theme.variantOf })
+    ...(theme.variantOf === undefined ? {} : { variantOf: theme.variantOf }),
+    kind: theme.kind,
+    baseUrl: baseUrl ?? `/piece-theme-assets/${theme.id}`,
+    extension: theme.extension
   };
-  if (theme.kind !== 'builtin') {
-    return {
-      ...metadata,
-      kind: theme.kind,
-      baseUrl: baseUrl ?? `/piece-theme-assets/${theme.id}`,
-      extension: theme.extension
-    };
-  }
-  return { ...metadata, kind: 'builtin' };
 }
 
 /**
@@ -177,10 +188,11 @@ export function pieceThemeFamilies(themes: readonly PieceThemeCatalogEntry[]): P
   return bases.map((base) => ({ base, variants: variants.get(base.id) ?? [] }));
 }
 
-/** Catalog with only the always-available built-in set. */
+/** Catalog with the default theme, used for the first paint before the API answers. */
 export function basePieceThemeCatalog(): PieceThemeCatalogResponse {
+  const defaultTheme = RUNTIME_PIECE_THEMES.find((theme) => theme.id === DEFAULT_PIECE_THEME_ID);
   return {
-    themes: [pieceThemeEntry(BUILTIN_PIECE_THEME)],
+    themes: defaultTheme === undefined ? [] : [pieceThemeEntry(defaultTheme)],
     status: {
       phase: 'disabled',
       ready: 0,

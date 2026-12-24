@@ -4,7 +4,7 @@ import { AuthError } from '../../authError.js';
 import { UserError } from '../../errors.js';
 import { isBackgroundId, isBoardThemeId } from '../../shared/boardCatalog.js';
 import { isChessPlatform } from '../../shared/platforms.js';
-import { isPieceThemeId } from '../../shared/pieceThemes.js';
+import { canonicalPieceThemeId, isPieceThemeId } from '../../shared/pieceThemes.js';
 import {
   importGamesSchema,
   linkProfileSchema,
@@ -79,8 +79,9 @@ export function registerAuthRoutes(app: Express, ctx: Readonly<ServerContext>): 
 
   app.get('/api/preferences', (req, res) => {
     const actor = requireSession(profiles, req);
+    const pieceTheme = profiles.pieceTheme(actor.id);
     res.json({
-      pieceThemeId: profiles.pieceTheme(actor.id),
+      pieceThemeId: pieceTheme === null ? null : canonicalPieceThemeId(pieceTheme),
       boardThemeId: profiles.boardTheme(actor.id),
       boardBackgroundId: profiles.background(actor.id)
     });
@@ -89,12 +90,12 @@ export function registerAuthRoutes(app: Express, ctx: Readonly<ServerContext>): 
   app.put('/api/preferences', (req, res) => {
     const actor = requireSession(profiles, req);
     const body = parseBody(preferencesSchema, req.body);
-    if (
-      body.pieceThemeId !== undefined &&
-      body.pieceThemeId !== null &&
-      !isPieceThemeId(body.pieceThemeId)
-    ) {
-      throw new UserError(`Unknown piece theme "${body.pieceThemeId}".`);
+    const pieceThemeId =
+      body.pieceThemeId === undefined || body.pieceThemeId === null
+        ? body.pieceThemeId
+        : canonicalPieceThemeId(body.pieceThemeId);
+    if (pieceThemeId !== undefined && pieceThemeId !== null && !isPieceThemeId(pieceThemeId)) {
+      throw new UserError(`Unknown piece theme "${pieceThemeId}".`);
     }
     if (
       body.boardThemeId !== undefined &&
@@ -111,14 +112,15 @@ export function registerAuthRoutes(app: Express, ctx: Readonly<ServerContext>): 
       throw new UserError(`Unknown board background "${body.boardBackgroundId}".`);
     }
 
-    if (body.pieceThemeId !== undefined) profiles.setPieceTheme(actor.id, body.pieceThemeId);
+    if (pieceThemeId !== undefined) profiles.setPieceTheme(actor.id, pieceThemeId);
     if (body.boardThemeId !== undefined) profiles.setBoardTheme(actor.id, body.boardThemeId);
     if (body.boardBackgroundId !== undefined) {
       profiles.setBackground(actor.id, body.boardBackgroundId);
     }
 
+    const savedPieceTheme = profiles.pieceTheme(actor.id);
     res.json({
-      pieceThemeId: profiles.pieceTheme(actor.id),
+      pieceThemeId: savedPieceTheme === null ? null : canonicalPieceThemeId(savedPieceTheme),
       boardThemeId: profiles.boardTheme(actor.id),
       boardBackgroundId: profiles.background(actor.id)
     });

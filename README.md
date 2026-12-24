@@ -171,8 +171,8 @@ expires or `signout` ends it.
 ### Piece themes
 
 The sidebar **Customization** page switches the look of every board and remembers the
-choice in `localStorage`. **Default** uses react-chessboard's built-in Cburnett pieces
-(CC BY-SA 3.0, via Wikimedia Commons).
+choice in `localStorage`. The default piece theme is **Neo** (`chesscom-neo`, Chess.com's
+standard set).
 
 The page is a tabbed picker — **Boards**, **Pieces**, **Background**, **Presets** — with
 a live preview of the chosen board and pieces beside it. A pick applies at once: there is
@@ -183,20 +183,26 @@ the pickers as the page scrolls, and beneath it an overview credits whatever the
 is choosing — the set's name, its author, its licence and its source, each linked, plus
 the set a colour variant recolours.
 
-Piece themes are centralized in `src/shared/pieceThemes.ts`, which defines the built-in
-theme, the two sets whose asset URLs fit no folder convention (Neo Angle, Beast Games),
-and the helpers the catalog is read through. The other **374 sets** are carried as rows in
-`src/shared/pieceThemeCatalog.ts`: 68 Chess.com sets, 41 Lichess sets, 243 ShareChess sets
-(41 base sets and 202 recolours), 13 PyChess sets, 5 chessboardjs themes, 3 kmar sets, and
-the ansuz and sahne sets from GitHub. A recolour names the set it redraws in `variantOf`,
-and `pieceThemeFamilies` folds the catalog into base themes plus those variants for the
-picker, walking a recolour of a recolour to the set the chain ends at. Where a recolour's
-base retired as a copy, the recolour hangs off the set that replaced it: ShareChess's
-`anarchy_candy` is an Anarcandy colour, `alfonso-x_brown` an Alfonso one. Every
-piece-theme identifier carries the name — the catalog types, `PieceThemeAssetService`,
-`/api/piece-themes`, `pieceThemeId` — so a `theme` on its own always means the board. The
-picker loads `/api/piece-themes` and polls while the page is open, so server-managed sets
-appear as they become available.
+Piece themes are centralized in `src/shared/pieceThemes.ts`, which defines the default
+id, the two sets whose asset URLs fit no folder convention (Neo Angle, Beast Games), and
+the helpers the catalog is read through. The other **359 sets** are carried as rows in
+`src/shared/pieceThemeCatalog.ts`: 66 Chess.com rows (38 library sets and 28 cosmetic
+sets), 41 Lichess sets, 235 ShareChess sets (34 base sets and 201 recolours), 8 PyChess
+sets, 4 chessboardjs themes, 3 kmar sets, and the ansuz and sahne sets from GitHub. A
+recolour names the set it redraws in `variantOf`, and `pieceThemeFamilies`
+folds the catalog into base themes plus those variants for the picker, walking a recolour
+of a recolour to the set the chain ends at. Where a recolour's base lives in another
+source, the variant hangs off that set: ShareChess's `anarchy_candy` is an Anarcandy
+colour, `alfonso-x_brown` an Alfonso X one. Duplicate rows are folded onto one entry:
+`mirrors` lists the other sources that carry the same art (Lichess's Caliente keeps
+ShareChess's copy, ShareChess's Libra keeps PyChess's and Tagged's), and the downloader
+tries same-format mirrors when the primary source fails. Retired ids still resolve through
+`canonicalPieceThemeId`, so a saved `default` preference moves to `chesscom-neo` and the
+removed duplicates move to their surviving entry. Every piece-theme identifier carries
+the name — the catalog types, `PieceThemeAssetService`, `/api/piece-themes`,
+`pieceThemeId` — so a `theme` on its own always means the board. The picker loads
+`/api/piece-themes` and polls while the page is open, so server-managed sets appear as
+they become available.
 
 Each host names its twelve files its own way, and `PIECE_FILE_NAMES` in the asset service
 spells all four conventions out rather than deriving them: Lichess writes `wK.svg`,
@@ -204,14 +210,13 @@ ShareChess `kw.svg` (piece, then colour), PyChess, kmar and sahne `wk.svg` (colo
 piece), and ansuz `WhiteKing.svg`.
 
 The catalog leaves out five sets it cannot ship, each for a reason: Chess.com's `classic`,
-whose art is the built-in set; `lichess-monarchy`, which publishes `.webp` renders;
+whose art is Cburnett; `lichess-monarchy`, which publishes `.webp` renders;
 `lichess-disguised`, whose piece files are five-byte `w.svg` pointers rather than art;
-and the two ChessBase sets, whose art exists only inside a userscript's data URIs. Two
-sets of the same name keep a telling suffix (`Alpha (Lichess)`, `Caliente (ShareChess)`),
-and `src/shared/pieceThemeCredits.ts` holds the 72 author-and-licence constants the
-catalog's rows share.
+and the two ChessBase sets, whose art exists only inside a userscript's data URIs.
+`src/shared/pieceThemeCredits.ts` holds the 72 author-and-licence constants the catalog's
+rows share.
 
-All non-default sets are downloaded at runtime into
+All sets are downloaded at runtime into
 `<data-dir>/piece-themes/<theme-id>/` and served from `/piece-theme-assets/...`. The
 download starts with the server when automatic downloads are enabled and runs
 alongside the Stockfish install hook. Passing `--no-engine-download` disables
@@ -268,13 +273,15 @@ Every set was scored against those two boards on seven pieces (`bR bN bQ bK wN w
 Sources checked:
 
 - the project catalog (`src/shared/pieceThemes.ts`, 80 themes at the time);
-- Chess.com CDN: `classic`, fetched and excluded because it duplicates Default;
+- Chess.com CDN: `classic`, fetched and excluded because it repeats Cburnett, the old
+  built-in set;
 - Lichess `lila` `public/piece`: 43 sets (35 on the first pass plus `alpha`,
   `chessboart`, `minimal-warmth`, `reillycraig`, `shahi-ivory-brown`, `xkcd`, and
   `disguised`/`monarchy`, fetched but their piece files 404) and 9 historical revisions
   of `staunty` (2019–2026), all scoring the same;
 - PyChess `pieces/`: 41 sets (18 unique; the rest mirror Lichess files, sprite-sheet
-  sets were not evaluated);
+  sets were not evaluated); the catalog keeps its 8 distinct sets and mirrors Alfonso,
+  Alila, Libra, Magnetic and Pirat on their ShareChess entries;
 - GitHub `jbkunst/chessboardjs-themes` `chesspieces/`: chess24, wikipedia, alpha, uscf,
   symbol, leipzig, metro, dilena;
 - UserStyles.world 18971 (Fritz/ChessBase), Greasy Fork 408564 (ChessBase), uso-archive
@@ -297,19 +304,25 @@ Sources checked:
 - `GaiusHalley/ansuz` (Ansuz) and `BarioIsCoding` Sahne (Sahne): one set each;
 - Shredder: 2D sets are Merida, already covered by the Lichess `merida` set.
 
-Thirty-five sets retired as copies of a better-ranked one:
+Thirty-one sets retired as copies of a better-ranked one:
 
 - **Chess.com**: `jbkunst-alpha` and `sharechess-alpha` (Alpha); `sharechess-maestro`,
   `sharechess-merida_cyan` and `sharechess-merida_traffic` (Bases); `sharechess-cases`;
   `sharechess-condal`; `pychess-maya` and `sharechess-maya` (Maya); `pychess-regular`
   and `sharechess-regular` (Modern); `jbkunst-uscf` (Book).
-- **Default**: `jbkunst-wikipedia` and `sharechess-cburnett`.
+- **Cburnett (the old Default)**: `jbkunst-wikipedia` and `sharechess-cburnett`.
 - **Lichess**: `sharechess-chessnut`, the ShareChess namesake of `anarcandy`
   (`sharechess-anarchy`, `sharechess-anarchy-plug`), `california`, `chess7`, `fresca`,
   `governor`, `icpieces`, `leipzig`, `pirouetti`, `pixel`, `reillycraig`, `riohacha`,
   `staunty` and `tatiana`, and `pychess-merida_new` with `sharechess-merida` (Merida).
-- **PyChess**: `sharechess-alfonso-x` (Alfonso), `sharechess-symmetric` (Alila),
-  `encroissant-libra` (Libra) and `sharechess-pirat` (Pirat).
+
+The dedupe pass also folds same-art rows onto one entry with `mirrors`: Lichess Alpha
+keeps Chess.com's copy; Lichess Caliente, Cardinal, Companion, Dubrovny, Fantasy, Gioco,
+Horsey, Kosal, Shapes and Spatial keep their ShareChess copies; Lichess Leipzig keeps
+chessboardjs's; ShareChess Libra keeps PyChess's and Tagged's; ShareChess Magnetic keeps
+PyChess's; and ShareChess Alfonso X, Symmetric and Pirat keep PyChess's. The PyChess rows
+for Alfonso, Alila, Libra, Magnetic and Pirat are therefore references, not separate
+options.
 
 The credits come from lila's `COPYING.md` for the Lichess sets and ShareChess's
 `PIECES_CREDITS.json` for that collection, which is how **Alpha** traces back to Eric
@@ -324,11 +337,14 @@ recolourable re-render, so it keeps an entry of its own. The chess24 art is also
 in the "Chess.com - Chess24 Pieces" userstyle (`userstyles.world/style/13531`, uso-archive
 254760).
 
-The catalog's `variantOf` links are the recolour record: 199 variants hang off 65 base
+The catalog's `variantOf` links are the recolour record: 224 variants hang off 69 base
 sets, and every link was checked against the art — a colour variant shares its base's
-silhouette and a recolour of another collection's set carries its link. One sits below
-the 0.95 copy line: ShareChess's `condal_halloween`, a Condal recolour with pumpkins
-painted on, scores 0.913.
+silhouette and a recolour of another collection's set carries its link. Neo Wood, Neon,
+the Month & Year sets, K-Pop, Holiday, Aliens I/II, Valentine's 2025 and Winter Athletes
+I/II hang off Neo; Halloween 2024 stands on its own with Halloween 2025 as its variant.
+Meridian Shaded hangs off Meridian, and ShareChess's Icpieces Blue, Brown and Maroon hang
+off Lichess's Icpieces. One sits below the 0.95 copy line: ShareChess's
+`condal_halloween`, a Condal recolour with pumpkins painted on, scores 0.913.
 
 Chess.com renders each piece at a size chosen by a URL path segment. The service
 requests the 300 px master render and falls back to 150 px for the one set that
@@ -423,8 +439,8 @@ per-account preferences (`boardThemeId`, `boardBackgroundId`) and fall back to
 The Lichess sets use Apache-2.0, CC0-1.0, CC BY 4.0, CC BY-SA 4.0, or MIT; the
 Chess.com and Neo Angle sets are local-only and labelled “All rights reserved”.
 Each catalog entry carries its author, license, and source URL, which the picker
-displays. The `Classic` piece set is excluded because it duplicates Default; `Icy
-Sea` is excluded because its CDN files are white silhouette/mask images; `Chesskid`
+displays. The Chess.com `Classic` piece set is excluded because it repeats Cburnett;
+`Icy Sea` is excluded because its CDN files are white silhouette/mask images; `Chesskid`
 is excluded because it is the same art as `Club` on all 12 pieces (and never
 published a 300 px render, unlike `Club`); the guest-default `ejgfv` set repeats
 `Neo` (0.993 silhouette similarity, same ink tone).

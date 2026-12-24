@@ -9,9 +9,12 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/server/app.js';
 import { resolveDataDir } from '../src/shared/paths.js';
 import {
-  BUILTIN_PIECE_THEME,
+  DEFAULT_PIECE_THEME_ID,
   PIECE_CODES,
   RUNTIME_PIECE_THEMES,
+  basePieceThemeCatalog,
+  canonicalPieceThemeId,
+  isPieceThemeId,
   pieceThemeEntry,
   pieceThemeFamilies,
   type PieceThemeCatalogEntry,
@@ -62,7 +65,7 @@ const DOWNLOADED: readonly RuntimePieceThemeDefinition[] = [
   'chesscom-neo_angle',
   'chessnut',
   'sharechess-alpha_ink',
-  'pychess-alfonso',
+  'pychess-atopdown',
   'kmar-livius',
   'jbkunst-chess24',
   'ansuz',
@@ -77,8 +80,8 @@ afterEach(() => {
 
 describe('theme catalog', { tags: ['integration'] }, () => {
   it('carries one entry per imported set, each with its own id and name', () => {
-    const themes = [BUILTIN_PIECE_THEME, ...RUNTIME_PIECE_THEMES];
-    expect(themes).toHaveLength(377);
+    const themes = RUNTIME_PIECE_THEMES;
+    expect(themes).toHaveLength(361);
 
     const ids = themes.map((theme) => theme.id);
     expect(new Set(ids).size).toBe(ids.length);
@@ -86,9 +89,16 @@ describe('theme catalog', { tags: ['integration'] }, () => {
     const names = themes.map((theme) => theme.name);
     expect(new Set(names).size).toBe(names.length);
 
-    // The sets the catalog leaves out: chesscom-classic repeats the built-in
-    // art, monarchy publishes .webp renders, disguised's files hold no art, and
-    // the two ChessBase sets exist only inside userscript data URIs.
+    expect(DEFAULT_PIECE_THEME_ID).toBe('chesscom-neo');
+    expect(ids).toContain(DEFAULT_PIECE_THEME_ID);
+    expect(isPieceThemeId(DEFAULT_PIECE_THEME_ID)).toBe(true);
+    expect(basePieceThemeCatalog().themes.map((theme) => theme.id)).toEqual([
+      DEFAULT_PIECE_THEME_ID
+    ]);
+
+    // The sets the catalog leaves out: chesscom-classic repeats Cburnett,
+    // monarchy publishes .webp renders, disguised's files hold no art, and the
+    // two ChessBase sets exist only inside userscript data URIs.
     for (const dropped of [
       'chesscom-classic',
       'lichess-monarchy',
@@ -101,52 +111,132 @@ describe('theme catalog', { tags: ['integration'] }, () => {
     // `chesskid` is the same art as `club`, so only one of the pair ships.
     expect(names).toContain('Club');
     expect(names).not.toContain('Chesskid');
-    // A set whose name another source already took keeps a telling suffix.
-    expect(names).toContain('Alpha (Lichess)');
-    expect(names).toContain('Caliente (ShareChess)');
+    // Duplicate rows are folded onto one entry with mirrors, not repeated.
+    for (const removed of [
+      'default',
+      'chesscom-alpha',
+      'jbkunst-leipzig',
+      'sharechess-caliente',
+      'sharechess-cardinal',
+      'sharechess-companion',
+      'sharechess-dubrovny',
+      'sharechess-fantasy',
+      'sharechess-gioco',
+      'sharechess-horsey',
+      'sharechess-kosal',
+      'sharechess-shapes',
+      'sharechess-spatial',
+      'sharechess-tagged',
+      'pychess-alfonso',
+      'pychess-alila',
+      'pychess-libra',
+      'pychess-magnetic',
+      'pychess-pirat'
+    ]) {
+      expect(ids).not.toContain(removed);
+    }
+    expect(names).toContain('Alpha');
+    expect(names).toContain('Leipzig');
+    expect(names).toContain('Libra');
+    expect(names).toContain('Magnetic');
+    expect(names).not.toContain('Alpha (Lichess)');
+    expect(names).not.toContain('Caliente (ShareChess)');
+  });
+
+  it('keeps mirrors as references for deduplicated themes', () => {
+    const byId = new Map(RUNTIME_PIECE_THEMES.map((theme) => [theme.id, theme]));
+    const mirrorIds = (id: string): string[] =>
+      byId.get(id)?.mirrors?.map((mirror) => mirror.id) ?? [];
+    expect(mirrorIds('lichess-alpha')).toEqual(['chesscom-alpha']);
+    expect(mirrorIds('lichess-caliente')).toEqual(['sharechess-caliente']);
+    expect(mirrorIds('lichess-leipzig')).toEqual(['jbkunst-leipzig']);
+    expect(mirrorIds('sharechess-libra')).toEqual(['pychess-libra', 'sharechess-tagged']);
+    expect(mirrorIds('sharechess-magnetic')).toEqual(['pychess-magnetic']);
+    expect(mirrorIds('sharechess-alfonso-x')).toEqual(['pychess-alfonso']);
+    expect(mirrorIds('sharechess-symmetric')).toEqual(['pychess-alila']);
+    expect(mirrorIds('sharechess-pirat')).toEqual(['pychess-pirat']);
+    const ids = new Set(RUNTIME_PIECE_THEMES.map((theme) => theme.id));
+    for (const theme of RUNTIME_PIECE_THEMES) {
+      for (const mirror of theme.mirrors ?? []) {
+        expect(ids.has(mirror.id)).toBe(false);
+      }
+    }
+    // Retired ids still resolve to the entry that carries their art.
+    expect(canonicalPieceThemeId('default')).toBe('chesscom-neo');
+    expect(canonicalPieceThemeId('pychess-libra')).toBe('sharechess-libra');
+    expect(canonicalPieceThemeId('jbkunst-leipzig')).toBe('lichess-leipzig');
   });
 
   it('hangs every colour variant off a theme the catalog carries', () => {
     const variants = RUNTIME_PIECE_THEMES.filter((theme) => theme.variantOf !== undefined);
-    expect(variants).toHaveLength(199);
+    expect(variants).toHaveLength(224);
     const ids = new Set(RUNTIME_PIECE_THEMES.map((theme) => theme.id));
     for (const variant of variants) {
       expect(ids.has(variant.variantOf ?? '')).toBe(true);
     }
-    // A recolour whose base retired as a copy hangs off the set that replaced it.
     const variantOf = new Map(variants.map((variant) => [variant.id, variant.variantOf]));
     expect(variantOf.get('sharechess-anarchy_candy')).toBe('lichess-anarcandy');
-    expect(variantOf.get('sharechess-alfonso-x_brown')).toBe('pychess-alfonso');
-    expect(variantOf.get('sharechess-symmetric_purple')).toBe('pychess-alila');
+    expect(variantOf.get('sharechess-alfonso-x_brown')).toBe('sharechess-alfonso-x');
+    expect(variantOf.get('sharechess-symmetric_purple')).toBe('sharechess-symmetric');
     expect(variantOf.get('sharechess-regular_ink')).toBe('chesscom-modern');
     expect(variantOf.get('sharechess-maestro_pink')).toBe('chesscom-bases');
     expect(variantOf.get('sharechess-condal_halloween')).toBe('chesscom-condal');
-    expect(variantOf.get('sharechess-kosal')).toBe('lichess-kosal');
     expect(variantOf.get('sharechess-utrecht_crimson')).toBe('sharechess-utrecht');
-    // A set whose silhouette does not match its namesake stays a set of its own:
-    // ShareChess calls its trio `icpieces_*`, but it is not Lichess's ICpieces.
-    for (const standalone of [
+    expect(variantOf.get('kmar-meridian_shaded')).toBe('kmar-meridian');
+    for (const variant of [
       'sharechess-icpieces_blue',
       'sharechess-icpieces_brown',
-      'sharechess-icpieces_maroon',
-      'sharechess-pirouetti_border'
+      'sharechess-icpieces_maroon'
     ]) {
-      expect(variantOf.has(standalone)).toBe(false);
+      expect(variantOf.get(variant)).toBe('lichess-icpieces');
     }
+    for (const variant of [
+      'chesscom-neo_wood',
+      'chesscom-neon',
+      'chesscom-2ftt9',
+      'chesscom-uf7ut',
+      'chesscom-qz4f8',
+      'chesscom-esonb',
+      'chesscom-nly9k',
+      'chesscom-ahyl1',
+      'chesscom-tlwah',
+      'chesscom-oss5o',
+      'chesscom-rl8te',
+      'chesscom-foml5',
+      'chesscom-oplnf',
+      'chesscom-uzhe8',
+      'chesscom-go4fk',
+      'chesscom-uc4sd',
+      'chesscom-s29db',
+      'chesscom-t9xbm',
+      'chesscom-nojqd',
+      'chesscom-rdm8q',
+      'chesscom-4b7r9'
+    ]) {
+      expect(variantOf.get(variant)).toBe('chesscom-neo');
+    }
+    expect(variantOf.has('chesscom-739bu')).toBe(false);
+    expect(variantOf.get('chesscom-c527p')).toBe('chesscom-739bu');
     // The picker groups on this, so a base must offer more than one colour.
     const bases = new Set(variants.map((theme) => theme.variantOf));
-    for (const base of ['chesscom-alpha', 'chesscom-cases', 'chesscom-condal', 'chesscom-maya']) {
+    for (const base of ['lichess-alpha', 'chesscom-cases', 'chesscom-condal', 'chesscom-maya']) {
       expect(bases.has(base)).toBe(true);
     }
     const families = pieceThemeFamilies(
-      [BUILTIN_PIECE_THEME, ...RUNTIME_PIECE_THEMES].map((theme) => pieceThemeEntry(theme))
+      RUNTIME_PIECE_THEMES.map((theme) => pieceThemeEntry(theme))
     );
-    const alpha = families.find((family) => family.base.id === 'chesscom-alpha');
+    const alpha = families.find((family) => family.base.id === 'lichess-alpha');
     expect(alpha?.variants.map((variant) => variant.name).toSorted()).toEqual([
       'Alpha Ink',
       'Alpha Mint',
       'Alpha Wood'
     ]);
+    const neo = families.find((family) => family.base.id === 'chesscom-neo');
+    expect(neo?.variants.map((variant) => variant.name)).toContain('Neo Wood');
+    expect(neo?.variants.map((variant) => variant.name)).toContain('K-Pop');
+    expect(neo?.variants.map((variant) => variant.name)).not.toContain('Halloween 2024');
+    const halloween = families.find((family) => family.base.id === 'chesscom-739bu');
+    expect(halloween?.variants.map((variant) => variant.name)).toEqual(['Halloween 2025']);
   });
 });
 
@@ -167,13 +257,13 @@ describe('PieceThemeAssetService', { tags: ['integration'] }, () => {
     });
 
     const before = service.catalog();
-    expect(before.themes).toHaveLength(1);
+    expect(before.themes).toHaveLength(0);
     expect(before.status.phase).toBe('idle');
 
     await service.ensureAll();
 
     const after = service.catalog();
-    expect(after.themes).toHaveLength(DOWNLOADED.length + 1);
+    expect(after.themes).toHaveLength(DOWNLOADED.length);
     expect(after.status.phase).toBe('ready');
     expect(after.status.ready).toBe(DOWNLOADED.length);
     expect(requests).toBe(DOWNLOADED.length * PIECE_CODES.length);
@@ -201,7 +291,7 @@ describe('PieceThemeAssetService', { tags: ['integration'] }, () => {
       'https://raw.githubusercontent.com/sharechess/sharechess/main/public/pieces/alpha_ink/bb.svg'
     );
     expect(urls).toContain(
-      'https://raw.githubusercontent.com/pychess/pychess/master/pieces/alfonso/wk.svg'
+      'https://raw.githubusercontent.com/pychess/pychess/master/pieces/atopdown/wk.svg'
     );
     expect(urls).toContain(
       'https://raw.githubusercontent.com/jbkunst/chessboardjs-themes/master/chesspieces/chess24/wK.png'
@@ -302,9 +392,34 @@ describe('PieceThemeAssetService', { tags: ['integration'] }, () => {
 
     await service.ensureAll();
     const catalog = service.catalog();
-    expect(catalog.themes).toHaveLength(1);
+    expect(catalog.themes).toHaveLength(0);
     expect(catalog.status.phase).toBe('disabled');
     expect(requests).toBe(0);
+  });
+
+  it('falls back to a mirror when the primary source fails', async () => {
+    const urls: string[] = [];
+    const service = new PieceThemeAssetService({
+      dataDir: tempDir(),
+      themes: [shipped('lichess-caliente')],
+      fetchImpl: (input) => {
+        const url = fetchUrl(input);
+        urls.push(url);
+        if (url.includes('lichess-org/lila')) {
+          return Promise.resolve(new Response('missing', { status: 500 }));
+        }
+        return fakeFetch(input);
+      },
+      log: () => {}
+    });
+
+    await service.ensureAll();
+
+    expect(urls).toContain(
+      'https://raw.githubusercontent.com/sharechess/sharechess/main/public/pieces/caliente/kw.svg'
+    );
+    expect(service.assetFile('lichess-caliente', 'wK.svg')).not.toBeNull();
+    expect(service.catalog().status.ready).toBe(1);
   });
 });
 
@@ -382,7 +497,7 @@ describe('theme asset route', { tags: ['integration'] }, () => {
         const catalog = (await (await fetch(`${base}/api/piece-themes`)).json()) as {
           themes: unknown[];
         };
-        expect(catalog.themes).toHaveLength(DOWNLOADED.length + 1);
+        expect(catalog.themes).toHaveLength(DOWNLOADED.length);
 
         const asset = await fetch(`${base}/piece-theme-assets/chesscom-neo/wK.png`);
         expect(asset.status).toBe(200);
@@ -402,7 +517,7 @@ describe('theme asset route', { tags: ['integration'] }, () => {
   }
 
   it('answers 404 for a theme that is not installed', async () => {
-    // Downloads disabled, so only the built-in theme exists on disk.
+    // Downloads disabled, so no theme files exist on disk.
     const service = new PieceThemeAssetService({
       dataDir: path.join(tempDir(), '.local', 'share', 'chess-mcp'),
       enabled: false
@@ -441,7 +556,9 @@ function catalogEntry(id: string, variantOf?: string): PieceThemeCatalogEntry {
     licenseUrl: 'licenseUrl',
     source: 'source',
     sourceUrl: 'sourceUrl',
-    kind: 'builtin',
+    kind: 'local',
+    baseUrl: `/piece-theme-assets/${id}`,
+    extension: 'svg',
     ...(variantOf === undefined ? {} : { variantOf })
   };
 }
@@ -469,26 +586,28 @@ describe('pieceThemeFamilies', { tags: ['integration'] }, () => {
   });
 
   it('folds the ShareChess recolours into the families they recolour', () => {
-    const catalog = [BUILTIN_PIECE_THEME, ...RUNTIME_PIECE_THEMES].map((theme) =>
-      pieceThemeEntry(theme)
-    );
+    const catalog = RUNTIME_PIECE_THEMES.map((theme) => pieceThemeEntry(theme));
     const families = pieceThemeFamilies(catalog);
     // Every variant lands in exactly one family, so the tile count is the base count.
     const variants = families.reduce((total, family) => total + family.variants.length, 0);
-    expect(variants).toBe(199);
+    expect(variants).toBe(224);
     expect(families).toHaveLength(catalog.length - variants);
     const counts = new Map(families.map((family) => [family.base.id, family.variants.length]));
-    expect(counts.get('chesscom-alpha')).toBe(3);
+    expect(counts.get('lichess-alpha')).toBe(3);
     expect(counts.get('chesscom-cases')).toBe(3);
     expect(counts.get('chesscom-maya')).toBe(3);
     // Condal Hallowe'en hangs off Condal beside the three ShareChess recolours.
     expect(counts.get('chesscom-condal')).toBe(4);
+    expect(counts.get('lichess-icpieces')).toBe(3);
+    expect(counts.get('kmar-meridian')).toBe(1);
+    expect(counts.get('chesscom-739bu')).toBe(1);
     // Pirouetti Border is a design of its own, with three colours under it, and
     // the rest of the ShareChess Pirouetti set hangs off Lichess's.
     const pirouetti = families.find((entry) => entry.base.id === 'lichess-pirouetti');
     expect(pirouetti?.variants.map((variant) => variant.name)).toContain('Pirouetti Dream');
     const border = families.find((entry) => entry.base.id === 'sharechess-pirouetti_border');
     expect(border?.variants.map((variant) => variant.name)).toContain('Pirouetti Border Coral');
-    expect(catalog).toHaveLength(377);
+    expect(families).toHaveLength(137);
+    expect(catalog).toHaveLength(361);
   });
 });

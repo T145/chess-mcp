@@ -4,19 +4,18 @@ import { api } from './api';
 
 import { isRecord } from '../../../src/shared/guards';
 import {
-  BUILTIN_PIECE_THEME as BUILTIN_PIECE_THEME_SOURCE,
+  DEFAULT_PIECE_THEME_ID,
   basePieceThemeCatalog,
+  canonicalPieceThemeId,
   pieceCode,
-  pieceThemeEntry,
   pieceThemeFamilies,
-  type BuiltinPieceThemeEntry,
   type PieceColor,
   type PieceKind,
   type PieceThemeCatalogEntry,
   type PieceThemeFamily
 } from '../../../src/shared/pieceThemes';
 
-export { pieceThemeFamilies, type PieceThemeFamily };
+export { DEFAULT_PIECE_THEME_ID, pieceThemeFamilies, type PieceThemeFamily };
 
 export type {
   PieceCode,
@@ -26,33 +25,36 @@ export type {
 } from '../../../src/shared/pieceThemes';
 
 export type PieceTheme = PieceThemeCatalogEntry;
-type AssetPieceTheme = Exclude<PieceThemeCatalogEntry, { kind: 'builtin' }>;
-export type ReadonlyPieceTheme = Readonly<BuiltinPieceThemeEntry> | Readonly<AssetPieceTheme>;
-
-const builtinEntry = pieceThemeEntry(BUILTIN_PIECE_THEME_SOURCE);
-if (builtinEntry.kind !== 'builtin') throw new Error('Built-in piece theme metadata is invalid');
-
-export const BUILTIN_PIECE_THEME: BuiltinPieceThemeEntry = builtinEntry;
+export type ReadonlyPieceTheme = Readonly<PieceThemeCatalogEntry>;
 export const pieceKey = pieceCode;
 
 const STORAGE_KEY = 'chess-mcp:piece-theme';
-const DEFAULT_PIECE_THEME_ID = BUILTIN_PIECE_THEME.id;
 
 function sortThemes(themes: readonly PieceThemeCatalogEntry[]): PieceThemeCatalogEntry[] {
-  const builtin =
-    themes.find((theme) => theme.id === DEFAULT_PIECE_THEME_ID) ?? BUILTIN_PIECE_THEME;
+  const preferred = themes.find((theme) => theme.id === DEFAULT_PIECE_THEME_ID);
   const rest = themes
     .filter((theme) => theme.id !== DEFAULT_PIECE_THEME_ID)
     .toSorted((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base', numeric: true }));
-  return [builtin, ...rest];
+  return preferred === undefined ? rest : [preferred, ...rest];
 }
 
 const FALLBACK_THEMES = sortThemes(basePieceThemeCatalog().themes);
 
+function fallbackTheme(): PieceThemeCatalogEntry {
+  const [theme] = FALLBACK_THEMES;
+  if (theme === undefined) throw new Error('The default piece theme is missing');
+  return theme;
+}
+
+const FALLBACK_THEME = fallbackTheme();
+
 function readStoredId(): string {
   if (typeof window === 'undefined') return DEFAULT_PIECE_THEME_ID;
   try {
-    return window.localStorage.getItem(STORAGE_KEY)?.trim() ?? DEFAULT_PIECE_THEME_ID;
+    const stored = window.localStorage.getItem(STORAGE_KEY)?.trim();
+    return stored === undefined || stored === ''
+      ? DEFAULT_PIECE_THEME_ID
+      : canonicalPieceThemeId(stored);
   } catch {
     return DEFAULT_PIECE_THEME_ID;
   }
@@ -88,8 +90,8 @@ function getPieceThemesSnapshot(): readonly PieceThemeCatalogEntry[] {
 function getSelectedSnapshot(): PieceThemeCatalogEntry {
   return (
     state.themes.find((theme) => theme.id === state.selectedId) ??
-    state.themes[0] ??
-    BUILTIN_PIECE_THEME
+    (state.selectedId === DEFAULT_PIECE_THEME_ID ? FALLBACK_THEME : state.themes[0]) ??
+    FALLBACK_THEME
   );
 }
 
@@ -98,7 +100,7 @@ function getFallbackSnapshot(): readonly PieceThemeCatalogEntry[] {
 }
 
 function getFallbackSelectedSnapshot(): PieceThemeCatalogEntry {
-  return BUILTIN_PIECE_THEME;
+  return FALLBACK_THEME;
 }
 
 export function usePieceThemes(): readonly PieceThemeCatalogEntry[] {
@@ -109,18 +111,8 @@ export function usePieceTheme(): PieceThemeCatalogEntry {
   return useSyncExternalStore(subscribe, getSelectedSnapshot, getFallbackSelectedSnapshot);
 }
 
-export function isBuiltinPieceTheme(
-  theme: ReadonlyPieceTheme
-): theme is Readonly<BuiltinPieceThemeEntry> {
-  return theme.kind === 'builtin';
-}
-
-/** Build the static URL for one piece in a runtime theme. */
-export function pieceUrl(
-  theme: Readonly<AssetPieceTheme>,
-  color: PieceColor,
-  kind: PieceKind
-): string {
+/** Build the static URL for one piece in a theme. */
+export function pieceUrl(theme: ReadonlyPieceTheme, color: PieceColor, kind: PieceKind): string {
   const code = pieceKey(color, kind);
   return `${theme.baseUrl}/${code}.${theme.extension}`;
 }
@@ -150,7 +142,6 @@ function parseTheme(value: unknown): PieceThemeCatalogEntry | null {
     sourceUrl,
     ...(typeof value.variantOf === 'string' ? { variantOf: value.variantOf } : {})
   };
-  if (kind === 'builtin') return { ...metadata, kind };
   if (
     (kind === 'open' || kind === 'local') &&
     typeof value.baseUrl === 'string' &&
@@ -163,19 +154,16 @@ function parseTheme(value: unknown): PieceThemeCatalogEntry | null {
 
 function parseCatalog(value: unknown): PieceThemeCatalogEntry[] {
   if (!isRecord(value) || !Array.isArray(value.themes)) return [];
-  const parsed = value.themes
+  return value.themes
     .map(parseTheme)
     .filter((theme): theme is PieceThemeCatalogEntry => theme !== null);
-  if (parsed.length === 0) return [];
-  const hasBuiltin = parsed.some((theme) => theme.id === DEFAULT_PIECE_THEME_ID);
-  return hasBuiltin ? parsed : [BUILTIN_PIECE_THEME, ...parsed];
 }
 
 let pendingLoad: Promise<void> | null = null;
 
 /**
- * Refresh the catalog from the server. The first paint uses only the built-in
- * theme; runtime sets appear as their files become available.
+ * Refresh the catalog from the server. The first paint uses the default theme;
+ * other sets appear as their files become available.
  */
 export function loadPieceThemeCatalog(): Promise<void> {
   if (typeof window === 'undefined') return Promise.resolve();
@@ -206,9 +194,12 @@ export function loadPieceThemeCatalog(): Promise<void> {
 }
 
 export function setPieceTheme(id: string): void {
-  if (id === state.selectedId || !state.themes.some((theme) => theme.id === id)) return;
-  applyThemeId(id);
-  void saveThemePreference(id);
+  const canonical = canonicalPieceThemeId(id);
+  if (canonical === state.selectedId || !state.themes.some((theme) => theme.id === canonical)) {
+    return;
+  }
+  applyThemeId(canonical);
+  void saveThemePreference(canonical);
 }
 
 function storeThemeId(id: string): void {
@@ -220,9 +211,10 @@ function storeThemeId(id: string): void {
 }
 
 function applyThemeId(id: string): void {
-  if (id === state.selectedId) return;
-  state = { ...state, selectedId: id };
-  storeThemeId(id);
+  const canonical = canonicalPieceThemeId(id);
+  if (canonical === state.selectedId) return;
+  state = { ...state, selectedId: canonical };
+  storeThemeId(canonical);
   emit();
 }
 
@@ -257,7 +249,11 @@ export async function syncPieceThemeWithAccount(): Promise<void> {
 if (typeof window !== 'undefined') {
   window.addEventListener('storage', (event) => {
     if (event.key !== STORAGE_KEY) return;
-    const selectedId = event.newValue?.trim() ?? DEFAULT_PIECE_THEME_ID;
+    const stored = event.newValue?.trim();
+    const selectedId =
+      stored === undefined || stored === ''
+        ? DEFAULT_PIECE_THEME_ID
+        : canonicalPieceThemeId(stored);
     if (selectedId === state.selectedId) return;
     state = { ...state, selectedId };
     emit();

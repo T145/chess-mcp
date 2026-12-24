@@ -13,7 +13,9 @@ function entry(id: string, name: string, variantOf?: string): PieceThemeCatalogE
     licenseUrl: 'licenseUrl',
     source: 'source',
     sourceUrl: 'sourceUrl',
-    kind: 'builtin',
+    kind: 'local',
+    baseUrl: `/piece-theme-assets/${id}`,
+    extension: 'svg',
     ...(variantOf === undefined ? {} : { variantOf })
   };
 }

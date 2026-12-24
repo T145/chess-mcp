@@ -19,14 +19,16 @@ vi.mock('../src/lib/api', () => ({ api: mocks }));
 const PIECE_THEMES = {
   themes: [
     {
-      id: 'default',
-      name: 'Default',
-      author: 'Colin M.L. Burnett (Cburnett)',
-      license: 'CC BY-SA 3.0',
-      licenseUrl: 'https://creativecommons.org/licenses/by-sa/3.0/',
-      source: 'Wikimedia Commons',
-      sourceUrl: 'https://commons.wikimedia.org/wiki/Category:SVG_chess_pieces',
-      kind: 'builtin'
+      id: 'chesscom-neo',
+      name: 'Neo',
+      author: 'Chess.com',
+      license: 'All rights reserved',
+      licenseUrl: 'https://www.chess.com/legal',
+      source: 'Chess.com',
+      sourceUrl: 'https://www.chess.com',
+      kind: 'local',
+      baseUrl: '/piece-theme-assets/chesscom-neo',
+      extension: 'png'
     },
     {
       id: 'alpha',
@@ -34,11 +36,11 @@ const PIECE_THEMES = {
       author: 'Eric Bentzen',
       license: 'free for personal non commercial use',
       licenseUrl: 'http://www.enpassant.dk/chess/downl/alpha.zip',
-      source: 'Chess.com',
-      sourceUrl: 'https://www.chess.com',
-      kind: 'local',
+      source: 'Lichess',
+      sourceUrl: 'https://github.com/lichess-org/lila/tree/master/public/piece/alpha',
+      kind: 'open',
       baseUrl: '/piece-theme-assets/alpha',
-      extension: 'png'
+      extension: 'svg'
     },
     {
       id: 'alpha_ink',
@@ -54,7 +56,7 @@ const PIECE_THEMES = {
       variantOf: 'alpha'
     }
   ],
-  status: { phase: 'ready', ready: 2, total: 2, error: null }
+  status: { phase: 'ready', ready: 3, total: 3, error: null }
 };
 
 beforeEach(() => {
@@ -67,7 +69,7 @@ beforeEach(() => {
   // The catalogs are module state, so every test starts from the shipped pick.
   setBoardTheme('board-default');
   setBoardBackground(null);
-  setPieceTheme('default');
+  setPieceTheme('chesscom-neo');
 });
 
 function previewTile(square: string): HTMLElement {
@@ -102,8 +104,9 @@ describe('the customization page', { tags: ['component'] }, () => {
     render(<ThemesPage />);
 
     // The Pieces tab opens first: the overview describes the set in the preview.
-    expect(await screen.findByRole('heading', { name: 'Default' })).toBeTruthy();
-    expect(screen.getByText('Colin M.L. Burnett (Cburnett)')).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Neo' })).toBeTruthy();
+    const piecesCredit = screen.getByRole('region', { name: 'Neo credit' });
+    expect(within(piecesCredit).getByRole('link', { name: 'Chess.com' })).toBeTruthy();
 
     fireEvent.click(screen.getByRole('tab', { name: 'Boards' }));
     const credit = screen.getByRole('region', { name: 'Green credit' });

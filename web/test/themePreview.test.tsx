@@ -3,10 +3,23 @@ import { describe, expect, it } from 'vitest';
 
 import { ThemePreview } from '../src/components/ThemePreview';
 import type { BoardThemeEntry } from '../src/lib/boardThemes';
-import { BUILTIN_PIECE_THEME } from '../src/lib/pieceThemes';
+import type { PieceThemeCatalogEntry } from '../src/lib/pieceThemes';
 
 const LIGHT = 'rgb(240, 217, 181)';
 const DARK = 'rgb(181, 136, 99)';
+
+const PIECES: PieceThemeCatalogEntry = {
+  id: 'chesscom-neo',
+  name: 'Neo',
+  author: 'Chess.com',
+  license: 'All rights reserved',
+  licenseUrl: 'https://www.chess.com/legal',
+  source: 'Chess.com',
+  sourceUrl: 'https://www.chess.com',
+  kind: 'local',
+  baseUrl: '/piece-theme-assets/chesscom-neo',
+  extension: 'png'
+};
 
 function board(textureUrl: string | null): BoardThemeEntry {
   return {
@@ -39,7 +52,7 @@ function tile(square: string): HTMLElement {
 
 describe('the theme preview', { tags: ['component'] }, () => {
   it('shows nine tiles of the one chosen board, its squares alternating', () => {
-    render(<ThemePreview board={board(null)} pieces={BUILTIN_PIECE_THEME} />);
+    render(<ThemePreview board={board(null)} pieces={PIECES} />);
     const squares = tiles();
 
     expect(squares.map((entry) => entry.dataset.square)).toEqual([
@@ -63,7 +76,7 @@ describe('the theme preview', { tags: ['component'] }, () => {
 
   it('crops the single board render into the nine tiles instead of repeating it', () => {
     const textureUrl = '/board-assets/board-brown.png';
-    render(<ThemePreview board={board(textureUrl)} pieces={BUILTIN_PIECE_THEME} />);
+    render(<ThemePreview board={board(textureUrl)} pieces={PIECES} />);
     const squares = tiles();
 
     for (const entry of squares) {

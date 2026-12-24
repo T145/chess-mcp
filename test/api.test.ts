@@ -256,6 +256,20 @@ describe('HTTP API and WebSocket', { tags: ['integration'] }, () => {
         boardBackgroundId: null
       });
 
+      // The retired Default id migrates to Neo instead of being rejected.
+      const migrated = await fetch(`${server.base}/api/preferences`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Cookie: cookie },
+        body: JSON.stringify({ pieceThemeId: 'default' })
+      });
+      expect(await migrated.json()).toMatchObject({ pieceThemeId: 'chesscom-neo' });
+      const restored = await fetch(`${server.base}/api/preferences`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Cookie: cookie },
+        body: JSON.stringify({ pieceThemeId: 'kiwen-suwi' })
+      });
+      expect(restored.status).toBe(200);
+
       // Board choices are separate fields and update without touching the pieces.
       const board = await fetch(`${server.base}/api/preferences`, {
         method: 'PUT',

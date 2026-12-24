@@ -1,9 +1,7 @@
 import type { CSSProperties } from 'react';
-import { defaultPieces, type PieceRenderObject } from 'react-chessboard';
+import type { PieceRenderObject } from 'react-chessboard';
 
 import {
-  isBuiltinPieceTheme,
-  pieceKey,
   pieceUrl,
   type PieceColor,
   type PieceKind,
@@ -28,12 +26,10 @@ const RENDERERS = [
 
 /**
  * react-chessboard expects a map of FEN piece keys ("wK", "bP", ...) to render
- * functions. The built-in theme is the library's own map; vendored sets become
- * images that fill the square and let the board's drag layer handle input.
+ * functions. Catalog sets become images that fill the square and let the
+ * board's drag layer handle input.
  */
 export function createPieceRenderers(theme: ReadonlyPieceTheme): PieceRenderObject {
-  if (isBuiltinPieceTheme(theme)) return defaultPieces;
-
   const renderers: PieceRenderObject = {};
   for (const [key, color, kind] of RENDERERS) {
     renderers[key] = (props) => (
@@ -64,17 +60,6 @@ interface PieceImageProps {
 
 /** One themed piece for previews, captured rows, and the promotion chooser. */
 export function PieceImage({ theme, color, kind, className, style }: PieceImageProps) {
-  if (isBuiltinPieceTheme(theme)) {
-    const key = pieceKey(color, kind);
-    const renderPiece = defaultPieces[key];
-    if (!renderPiece) return null;
-    return (
-      <span className={className} aria-hidden style={{ display: 'inline-flex', ...style }}>
-        {renderPiece({ svgStyle: { width: '100%', height: '100%' } })}
-      </span>
-    );
-  }
-
   return (
     <img
       src={pieceUrl(theme, color, kind)}

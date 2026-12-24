@@ -44,20 +44,10 @@ interface PieceThemeMetadata {
 }
 
 /** A resolved theme as sent to the web app. */
-export interface BuiltinPieceThemeEntry extends PieceThemeMetadata {
-  readonly kind: 'builtin';
-}
-
-interface RuntimePieceThemeEntry extends PieceThemeMetadata {
+export interface PieceThemeCatalogEntry extends PieceThemeMetadata {
   readonly kind: 'open' | 'local';
   readonly baseUrl: string;
   readonly extension: 'svg' | 'png';
-}
-
-export type PieceThemeCatalogEntry = BuiltinPieceThemeEntry | RuntimePieceThemeEntry;
-
-export interface BuiltinPieceThemeDefinition extends PieceThemeMetadata {
-  readonly kind: 'builtin';
 }
 
 type PieceThemeAssetSource =
@@ -68,10 +58,24 @@ type PieceThemeAssetSource =
   | { readonly type: 'chesscomTheme'; readonly slug: string }
   | { readonly type: 'files'; readonly files: Readonly<Record<PieceCode, string>> };
 
+/** Another source that carries the same theme; tried after the primary source. */
+export interface PieceThemeReference {
+  readonly id: string;
+  readonly name: string;
+  readonly author: string;
+  readonly license: string;
+  readonly licenseUrl: string;
+  readonly source: string;
+  readonly sourceUrl: string;
+  readonly extension: 'svg' | 'png';
+  readonly assetSource: PieceThemeAssetSource;
+}
+
 export interface RuntimePieceThemeDefinition extends PieceThemeMetadata {
   readonly kind: 'open' | 'local';
   readonly extension: 'svg' | 'png';
   readonly assetSource: PieceThemeAssetSource;
+  readonly mirrors?: readonly PieceThemeReference[];
 }
 
 export interface LocalPieceThemeDefinition extends RuntimePieceThemeDefinition {

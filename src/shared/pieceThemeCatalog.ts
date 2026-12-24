@@ -1,10 +1,14 @@
 /**
  * The piece sets the catalog downloads: where each one's folder lives, who to
- * credit for it, and the set a recolour hangs off. The built-in set and the two
- * sets whose asset URLs suit no folder convention are defined by hand in
- * `pieceThemes.ts`.
+ * credit for it, the set a recolour hangs off, and the mirrors that carry the
+ * same art. The two sets whose asset URLs suit no folder convention are defined
+ * by hand in `pieceThemes.ts`.
  */
-import type { PieceThemeCredit, RuntimePieceThemeDefinition } from './pieceThemeTypes.js';
+import type {
+  PieceThemeCredit,
+  PieceThemeReference,
+  RuntimePieceThemeDefinition
+} from './pieceThemeTypes.js';
 
 import {
   CHESS_COM,
@@ -82,7 +86,12 @@ import {
 } from './pieceThemeCredits.js';
 
 /** Chess.com's board-library sets: `<slug>/<size>/<piece>.png`, 300 px first. */
-function chesscom(id: string, name: string, credit: PieceThemeCredit): RuntimePieceThemeDefinition {
+function chesscom(
+  id: string,
+  name: string,
+  credit: PieceThemeCredit,
+  variantOf?: string
+): RuntimePieceThemeDefinition {
   const slug = id.replace(/^chesscom-/u, '');
   return {
     id,
@@ -92,6 +101,7 @@ function chesscom(id: string, name: string, credit: PieceThemeCredit): RuntimePi
     licenseUrl: credit.licenseUrl,
     source: 'Chess.com',
     sourceUrl: 'https://www.chess.com',
+    ...(variantOf === undefined ? {} : { variantOf }),
     kind: 'local',
     extension: 'png',
     assetSource: { type: 'chesscom', slug }
@@ -103,7 +113,8 @@ function chesscomAssets(
   id: string,
   slug: string,
   name: string,
-  credit: PieceThemeCredit
+  credit: PieceThemeCredit,
+  variantOf?: string
 ): RuntimePieceThemeDefinition {
   return {
     id,
@@ -113,6 +124,7 @@ function chesscomAssets(
     licenseUrl: credit.licenseUrl,
     source: 'Chess.com',
     sourceUrl: 'https://www.chess.com',
+    ...(variantOf === undefined ? {} : { variantOf }),
     kind: 'local',
     extension: 'png',
     assetSource: { type: 'chesscomAssets', slug }
@@ -307,14 +319,36 @@ function sahne(
   };
 }
 
+/** A duplicate row folded onto the entry that now carries the theme. */
+function mirrorOf(theme: RuntimePieceThemeDefinition): PieceThemeReference {
+  return {
+    id: theme.id,
+    name: theme.name,
+    author: theme.author,
+    license: theme.license,
+    licenseUrl: theme.licenseUrl,
+    source: theme.source,
+    sourceUrl: theme.sourceUrl,
+    extension: theme.extension,
+    assetSource: theme.assetSource
+  };
+}
+
+/** Attach the other sources that publish this entry's art. */
+function withMirrors(
+  theme: RuntimePieceThemeDefinition,
+  mirrors: readonly RuntimePieceThemeDefinition[]
+): RuntimePieceThemeDefinition {
+  return { ...theme, mirrors: mirrors.map((mirror) => mirrorOf(mirror)) };
+}
+
 export const CATALOG_PIECE_THEMES: readonly RuntimePieceThemeDefinition[] = [
-  // chesscom — 39 sets.
+  // chesscom — 38 sets.
   chesscom('chesscom-3d_chesskid', '3D Chesskid', CHESS_COM),
   chesscom('chesscom-3d_plastic', '3D Plastic', CHESS_COM),
   chesscom('chesscom-3d_staunton', '3D Staunton', CHESS_COM),
   chesscom('chesscom-3d_wood', '3D Wood', CHESS_COM),
   chesscom('chesscom-8_bit', '8 Bit', CHESS_COM),
-  chesscom('chesscom-alpha', 'Alpha', CHESS_COM),
   chesscom('chesscom-bases', 'Bases', CHESS_COM),
   chesscom('chesscom-blindfold', 'Blindfold', CHESS_COM),
   chesscom('chesscom-book', 'Book', CHESS_COM),
@@ -337,9 +371,9 @@ export const CATALOG_PIECE_THEMES: readonly RuntimePieceThemeDefinition[] = [
   chesscom('chesscom-metal', 'Metal', CHESS_COM),
   chesscom('chesscom-modern', 'Modern', CHESS_COM),
   chesscom('chesscom-nature', 'Nature', CHESS_COM),
-  chesscom('chesscom-neo', 'NEO', CHESS_COM),
-  chesscom('chesscom-neo_wood', 'Neo Wood', CHESS_COM),
-  chesscom('chesscom-neon', 'Neon', CHESS_COM),
+  chesscom('chesscom-neo', 'Neo', CHESS_COM),
+  chesscom('chesscom-neo_wood', 'Neo Wood', CHESS_COM, 'chesscom-neo'),
+  chesscom('chesscom-neon', 'Neon', CHESS_COM, 'chesscom-neo'),
   chesscom('chesscom-newspaper', 'Newspaper', CHESS_COM),
   chesscom('chesscom-ocean', 'Ocean', CHESS_COM),
   chesscom('chesscom-sky', 'Sky', CHESS_COM),
@@ -348,59 +382,79 @@ export const CATALOG_PIECE_THEMES: readonly RuntimePieceThemeDefinition[] = [
   chesscom('chesscom-tournament', 'Tournament', CHESS_COM),
   chesscom('chesscom-vintage', 'Vintage', CHESS_COM),
   chesscom('chesscom-wood', 'Wood', CHESS_COM),
-  // chesscomAssets — 28 sets.
+  // chesscomAssets — 28 sets, most of them Neo recolours.
   chesscomAssets('chesscom-qmhri', 'qmhri', '3D Silver', CHESS_COM),
-  chesscomAssets('chesscom-s29db', 's29db', 'Aliens', CHESS_COM),
-  chesscomAssets('chesscom-t9xbm', 't9xbm', 'Aliens II', CHESS_COM),
-  chesscomAssets('chesscom-2ftt9', '2ftt9', 'April 2025', CHESS_COM),
-  chesscomAssets('chesscom-uf7ut', 'uf7ut', 'August 2024', CHESS_COM),
-  chesscomAssets('chesscom-qz4f8', 'qz4f8', 'August 2025', CHESS_COM),
+  chesscomAssets('chesscom-s29db', 's29db', 'Aliens', CHESS_COM, 'chesscom-neo'),
+  chesscomAssets('chesscom-t9xbm', 't9xbm', 'Aliens II', CHESS_COM, 'chesscom-neo'),
+  chesscomAssets('chesscom-2ftt9', '2ftt9', 'April 2025', CHESS_COM, 'chesscom-neo'),
+  chesscomAssets('chesscom-uf7ut', 'uf7ut', 'August 2024', CHESS_COM, 'chesscom-neo'),
+  chesscomAssets('chesscom-qz4f8', 'qz4f8', 'August 2025', CHESS_COM, 'chesscom-neo'),
   chesscomAssets('chesscom-band-class', 'ca09k', 'Band Class', CHESS_COM),
   chesscomAssets('chesscom-uqihi', 'uqihi', 'Cryptids', CHESS_COM),
   chesscomAssets('chesscom-endgame-heroes', 'zsao7', 'Endgame Heroes', CHESS_COM),
   chesscomAssets('chesscom-nw662', 'nw662', 'Grand Chess Auto', CHESS_COM),
   chesscomAssets('chesscom-739bu', '739bu', 'Halloween 2024', CHESS_COM),
-  chesscomAssets('chesscom-c527p', 'c527p', 'Halloween 2025', CHESS_COM),
-  chesscomAssets('chesscom-uc4sd', 'uc4sd', 'Holiday', CHESS_COM),
-  chesscomAssets('chesscom-esonb', 'esonb', 'July 2024', CHESS_COM),
-  chesscomAssets('chesscom-nly9k', 'nly9k', 'July 2025', CHESS_COM),
-  chesscomAssets('chesscom-ahyl1', 'ahyl1', 'June 2025', CHESS_COM),
-  chesscomAssets('chesscom-go4fk', 'go4fk', 'K-Pop', CHESS_COM),
-  chesscomAssets('chesscom-tlwah', 'tlwah', 'March 2025', CHESS_COM),
-  chesscomAssets('chesscom-oss5o', 'oss5o', 'May 2025', CHESS_COM),
-  chesscomAssets('chesscom-rl8te', 'rl8te', 'May 2026', CHESS_COM),
-  chesscomAssets('chesscom-foml5', 'foml5', 'May 2026 II', CHESS_COM),
-  chesscomAssets('chesscom-oplnf', 'oplnf', 'November 2025', CHESS_COM),
-  chesscomAssets('chesscom-uzhe8', 'uzhe8', 'September 2025', CHESS_COM),
+  chesscomAssets('chesscom-c527p', 'c527p', 'Halloween 2025', CHESS_COM, 'chesscom-739bu'),
+  chesscomAssets('chesscom-uc4sd', 'uc4sd', 'Holiday', CHESS_COM, 'chesscom-neo'),
+  chesscomAssets('chesscom-esonb', 'esonb', 'July 2024', CHESS_COM, 'chesscom-neo'),
+  chesscomAssets('chesscom-nly9k', 'nly9k', 'July 2025', CHESS_COM, 'chesscom-neo'),
+  chesscomAssets('chesscom-ahyl1', 'ahyl1', 'June 2025', CHESS_COM, 'chesscom-neo'),
+  chesscomAssets('chesscom-go4fk', 'go4fk', 'K-Pop', CHESS_COM, 'chesscom-neo'),
+  chesscomAssets('chesscom-tlwah', 'tlwah', 'March 2025', CHESS_COM, 'chesscom-neo'),
+  chesscomAssets('chesscom-oss5o', 'oss5o', 'May 2025', CHESS_COM, 'chesscom-neo'),
+  chesscomAssets('chesscom-rl8te', 'rl8te', 'May 2026', CHESS_COM, 'chesscom-neo'),
+  chesscomAssets('chesscom-foml5', 'foml5', 'May 2026 II', CHESS_COM, 'chesscom-neo'),
+  chesscomAssets('chesscom-oplnf', 'oplnf', 'November 2025', CHESS_COM, 'chesscom-neo'),
+  chesscomAssets('chesscom-uzhe8', 'uzhe8', 'September 2025', CHESS_COM, 'chesscom-neo'),
   chesscomAssets('chesscom-g08ph', 'g08ph', 'The Odyssey', CHESS_COM),
   chesscomAssets('chesscom-5juhe', '5juhe', 'The Woods', CHESS_COM),
-  chesscomAssets('chesscom-nojqd', 'nojqd', "Valentine's 2025", CHESS_COM),
-  chesscomAssets('chesscom-rdm8q', 'rdm8q', 'Winter Athletes', CHESS_COM),
-  chesscomAssets('chesscom-4b7r9', '4b7r9', 'Winter Athletes II', CHESS_COM),
+  chesscomAssets('chesscom-nojqd', 'nojqd', "Valentine's 2025", CHESS_COM, 'chesscom-neo'),
+  chesscomAssets('chesscom-rdm8q', 'rdm8q', 'Winter Athletes', CHESS_COM, 'chesscom-neo'),
+  chesscomAssets('chesscom-4b7r9', '4b7r9', 'Winter Athletes II', CHESS_COM, 'chesscom-neo'),
   // lichess — 41 sets.
-  lichess('lichess-alpha', 'Alpha (Lichess)', ERIC_BENTZEN),
+  withMirrors(lichess('lichess-alpha', 'Alpha', ERIC_BENTZEN), [
+    chesscom('chesscom-alpha', 'Alpha (Chess.com)', CHESS_COM)
+  ]),
   lichess('lichess-anarcandy', 'Anarcandy', CADEREK),
-  lichess('lichess-caliente', 'Caliente', AVI),
+  withMirrors(lichess('lichess-caliente', 'Caliente', AVI), [
+    sharechess('sharechess-caliente', 'Caliente (ShareChess)', LEONID_GORDENIN_AVI)
+  ]),
   lichess('lichess-california', 'California', JERRY_S),
-  lichess('lichess-cardinal', 'Cardinal', SADSNAKE1),
+  withMirrors(lichess('lichess-cardinal', 'Cardinal', SADSNAKE1), [
+    sharechess('sharechess-cardinal', 'Cardinal (ShareChess)', SADSNAKE1)
+  ]),
   lichess('lichess-cburnett', 'Cburnett', COLIN_M_L_BURNETT),
   lichess('celtic', 'Celtic', MAURIZIO_MONGE),
   lichess('lichess-chess7', 'Chess7', STYLE_7),
   lichess('lichess-chessboart', 'Chessboart', MICHA_FUDALEJ_CHESSBOART),
   lichess('chessnut', 'Chessnut', ALEXIS_LUENGAS),
-  lichess('lichess-companion', 'Companion', DAVID_L_BROWN),
+  withMirrors(lichess('lichess-companion', 'Companion', DAVID_L_BROWN), [
+    sharechess('sharechess-companion', 'Companion (ShareChess)', DAVID_L_BROWN)
+  ]),
   lichess('lichess-cooke', 'Cooke', FEJFAR),
-  lichess('lichess-dubrovny', 'Dubrovny', SADSNAKE1),
-  lichess('fantasy', 'Fantasy', MAURIZIO_MONGE),
+  withMirrors(lichess('lichess-dubrovny', 'Dubrovny', SADSNAKE1), [
+    sharechess('sharechess-dubrovny', 'Dubrovny (ShareChess)', SADSNAKE1)
+  ]),
+  withMirrors(lichess('fantasy', 'Fantasy', MAURIZIO_MONGE), [
+    sharechess('sharechess-fantasy', 'Fantasy (ShareChess)', MAURIZIO_MONGE_2)
+  ]),
   lichess('firi', 'Firi', JAMES_FAURE),
   lichess('lichess-fresca', 'Fresca', SADSNAKE1),
-  lichess('lichess-gioco', 'Gioco', SADSNAKE1),
+  withMirrors(lichess('lichess-gioco', 'Gioco', SADSNAKE1), [
+    sharechess('sharechess-gioco', 'Gioco (ShareChess)', SADSNAKE1)
+  ]),
   lichess('lichess-governor', 'Governor', UNKNOWN_2),
-  lichess('lichess-horsey', 'Horsey', CHAM_MICHAEL1241),
+  withMirrors(lichess('lichess-horsey', 'Horsey', CHAM_MICHAEL1241), [
+    sharechess('sharechess-horsey', 'Horsey (ShareChess)', CHAM_MICHAEL1241)
+  ]),
   lichess('lichess-icpieces', 'Icpieces', SADSNAKE1),
   lichess('kiwen-suwi', 'Kiwen Suwi', NEVERRARE),
-  lichess('lichess-kosal', 'Kosal', UNKNOWN_2),
-  lichess('lichess-leipzig', 'Leipzig (Lichess)', ARMANDO_HERNANDEZ_MARROQUIN),
+  withMirrors(lichess('lichess-kosal', 'Kosal', UNKNOWN_2), [
+    sharechess('sharechess-kosal', 'Kosal (ShareChess)', PHILATYPE)
+  ]),
+  withMirrors(lichess('lichess-leipzig', 'Leipzig', ARMANDO_HERNANDEZ_MARROQUIN), [
+    chessboardjs('jbkunst-leipzig', 'Leipzig (chessboardjs)', ENPASSANT_DK_CHESS_FONTS)
+  ]),
   lichess('lichess-letter', 'Letter', USOLANDO),
   lichess('lichess-maestro', 'Maestro', SADSNAKE1),
   lichess('lichess-merida', 'Merida', ARMANDO_HERNANDEZ_MARROQUIN_2),
@@ -413,13 +467,17 @@ export const CATALOG_PIECE_THEMES: readonly RuntimePieceThemeDefinition[] = [
   lichess('rhosgfx', 'Rhosgfx', RHOSGFX),
   lichess('lichess-riohacha', 'Riohacha', UNKNOWN_2),
   lichess('lichess-shahi-ivory-brown', 'Shahi Ivory Brown', TAMER_KARATEKIN),
-  lichess('shapes', 'Shapes', FLUGSIO),
-  lichess('spatial', 'Spatial', MAURIZIO_MONGE),
+  withMirrors(lichess('shapes', 'Shapes', FLUGSIO), [
+    sharechess('sharechess-shapes', 'Shapes (ShareChess)', FLUGSIO_2)
+  ]),
+  withMirrors(lichess('spatial', 'Spatial', MAURIZIO_MONGE), [
+    sharechess('sharechess-spatial', 'Spatial (ShareChess)', MAURIZIO_MONGE_2)
+  ]),
   lichess('lichess-staunty', 'Staunty', SADSNAKE1),
   lichess('lichess-tatiana', 'Tatiana', SADSNAKE1),
   lichess('totoy', 'Totoy', KOSAL_SEN),
   lichess('lichess-xkcd', 'Xkcd', RANDALL_MUNROE),
-  // sharechess — 243 sets.
+  // sharechess — 235 sets (34 base sets and 201 recolours).
   sharechess('sharechess-adventurer', 'Adventurer', ARMANDO_HERNANDEZ_MARROQUIN_3),
   sharechess(
     'sharechess-adventurer_berry',
@@ -458,27 +516,30 @@ export const CATALOG_PIECE_THEMES: readonly RuntimePieceThemeDefinition[] = [
     JORDAN_ALFARISHY,
     'sharechess-alfarishy'
   ),
+  withMirrors(sharechess('sharechess-alfonso-x', 'Alfonso X', ARMANDO_HERNANDEZ_MARROQUIN_3), [
+    pychess('pychess-alfonso', 'Alfonso', PYCHESS)
+  ]),
   sharechess(
     'sharechess-alfonso-x_brown',
     'Alfonso X Brown',
     ARMANDO_HERNANDEZ_MARROQUIN_3,
-    'pychess-alfonso'
+    'sharechess-alfonso-x'
   ),
   sharechess(
     'sharechess-alfonso-x_grape',
     'Alfonso X Grape',
     ARMANDO_HERNANDEZ_MARROQUIN_3,
-    'pychess-alfonso'
+    'sharechess-alfonso-x'
   ),
   sharechess(
     'sharechess-alfonso-x_toy',
     'Alfonso X Toy',
     ARMANDO_HERNANDEZ_MARROQUIN_3,
-    'pychess-alfonso'
+    'sharechess-alfonso-x'
   ),
-  sharechess('sharechess-alpha_ink', 'Alpha Ink', ERIC_BENTZEN_2, 'chesscom-alpha'),
-  sharechess('sharechess-alpha_mint', 'Alpha Mint', ERIC_BENTZEN_2, 'chesscom-alpha'),
-  sharechess('sharechess-alpha_wood', 'Alpha Wood', ERIC_BENTZEN_2, 'chesscom-alpha'),
+  sharechess('sharechess-alpha_ink', 'Alpha Ink', ERIC_BENTZEN_2, 'lichess-alpha'),
+  sharechess('sharechess-alpha_mint', 'Alpha Mint', ERIC_BENTZEN_2, 'lichess-alpha'),
+  sharechess('sharechess-alpha_wood', 'Alpha Wood', ERIC_BENTZEN_2, 'lichess-alpha'),
   sharechess('sharechess-anarchy_candy', 'Anarchy Candy', CADEREK, 'lichess-anarcandy'),
   sharechess('sharechess-anarchy_fresh', 'Anarchy Fresh', CADEREK, 'lichess-anarcandy'),
   sharechess('sharechess-anarchy_halloween', 'Anarchy Halloween', CADEREK, 'lichess-anarcandy'),
@@ -490,17 +551,15 @@ export const CATALOG_PIECE_THEMES: readonly RuntimePieceThemeDefinition[] = [
   sharechess('sharechess-berlin_blue', 'Berlin Blue', ERIC_BENTZEN_2, 'sharechess-berlin'),
   sharechess('sharechess-berlin_loulou', 'Berlin Loulou', ERIC_BENTZEN_2, 'sharechess-berlin'),
   sharechess('sharechess-berlin_maroon', 'Berlin Maroon', ERIC_BENTZEN_2, 'sharechess-berlin'),
-  sharechess('sharechess-caliente', 'Caliente (ShareChess)', LEONID_GORDENIN_AVI),
   sharechess('sharechess-caliente_blue', 'Caliente Blue', LEONID_GORDENIN_AVI, 'lichess-caliente'),
   sharechess('sharechess-caliente_pink', 'Caliente Pink', LEONID_GORDENIN_AVI, 'lichess-caliente'),
   sharechess('sharechess-caliente_wood', 'Caliente Wood', LEONID_GORDENIN_AVI, 'lichess-caliente'),
   sharechess('sharechess-california_brown', 'California Brown', JERRY_S, 'lichess-california'),
   sharechess('sharechess-california_green', 'California Green', JERRY_S, 'lichess-california'),
   sharechess('sharechess-california_red', 'California Red', JERRY_S, 'lichess-california'),
-  sharechess('sharechess-cardinal', 'Cardinal (ShareChess)', SADSNAKE1),
-  sharechess('sharechess-cardinal_blue', 'Cardinal Blue', SADSNAKE1, 'sharechess-cardinal'),
-  sharechess('sharechess-cardinal_brown', 'Cardinal Brown', SADSNAKE1, 'sharechess-cardinal'),
-  sharechess('sharechess-cardinal_green', 'Cardinal Green', SADSNAKE1, 'sharechess-cardinal'),
+  sharechess('sharechess-cardinal_blue', 'Cardinal Blue', SADSNAKE1, 'lichess-cardinal'),
+  sharechess('sharechess-cardinal_brown', 'Cardinal Brown', SADSNAKE1, 'lichess-cardinal'),
+  sharechess('sharechess-cardinal_green', 'Cardinal Green', SADSNAKE1, 'lichess-cardinal'),
   sharechess(
     'sharechess-cases_cocoa',
     'Cases Cocoa',
@@ -552,7 +611,6 @@ export const CATALOG_PIECE_THEMES: readonly RuntimePieceThemeDefinition[] = [
   sharechess('sharechess-chessnut_blue', 'Chessnut Blue', ALEXIS_LUENGAS_2, 'chessnut'),
   sharechess('sharechess-chessnut_brown', 'Chessnut Brown', ALEXIS_LUENGAS_2, 'chessnut'),
   sharechess('sharechess-chessnut_burgundy', 'Chessnut Burgundy', ALEXIS_LUENGAS_2, 'chessnut'),
-  sharechess('sharechess-companion', 'Companion (ShareChess)', DAVID_L_BROWN),
   sharechess('sharechess-companion_cyan', 'Companion Cyan', DAVID_L_BROWN, 'lichess-companion'),
   sharechess(
     'sharechess-companion_eggplant',
@@ -589,7 +647,6 @@ export const CATALOG_PIECE_THEMES: readonly RuntimePieceThemeDefinition[] = [
   sharechess('sharechess-dmuysi_cotton', 'Dmuysi Cotton', ZACH_BOGART, 'sharechess-dmuysi'),
   sharechess('sharechess-dmuysi_kournikova', 'Dmuysi Kournikova', ZACH_BOGART, 'sharechess-dmuysi'),
   sharechess('sharechess-dmuysi_marzipan', 'Dmuysi Marzipan', ZACH_BOGART, 'sharechess-dmuysi'),
-  sharechess('sharechess-dubrovny', 'Dubrovny (ShareChess)', SADSNAKE1),
   sharechess('sharechess-dubrovny_brown', 'Dubrovny Brown', SADSNAKE1, 'lichess-dubrovny'),
   sharechess('sharechess-dubrovny_bw', 'Dubrovny Bw', SADSNAKE1, 'lichess-dubrovny'),
   sharechess('sharechess-dubrovny_green', 'Dubrovny Green', SADSNAKE1, 'lichess-dubrovny'),
@@ -607,10 +664,9 @@ export const CATALOG_PIECE_THEMES: readonly RuntimePieceThemeDefinition[] = [
     'sharechess-echiquier'
   ),
   sharechess('sharechess-echiquier_ink', 'Echiquier Ink', VINCENT_TELLIER, 'sharechess-echiquier'),
-  sharechess('sharechess-fantasy', 'Fantasy (ShareChess)', MAURIZIO_MONGE_2),
-  sharechess('sharechess-fantasy_calm', 'Fantasy Calm', MAURIZIO_MONGE_2, 'sharechess-fantasy'),
-  sharechess('sharechess-fantasy_cold', 'Fantasy Cold', MAURIZIO_MONGE_2, 'sharechess-fantasy'),
-  sharechess('sharechess-fantasy_warm', 'Fantasy Warm', MAURIZIO_MONGE_2, 'sharechess-fantasy'),
+  sharechess('sharechess-fantasy_calm', 'Fantasy Calm', MAURIZIO_MONGE_2, 'fantasy'),
+  sharechess('sharechess-fantasy_cold', 'Fantasy Cold', MAURIZIO_MONGE_2, 'fantasy'),
+  sharechess('sharechess-fantasy_warm', 'Fantasy Warm', MAURIZIO_MONGE_2, 'fantasy'),
   sharechess('sharechess-fly-or-dream', 'Fly Or Dream', DG_RA),
   sharechess('sharechess-fly-or-dream_fire', 'Fly Or Dream Fire', DG_RA, 'sharechess-fly-or-dream'),
   sharechess(
@@ -628,7 +684,6 @@ export const CATALOG_PIECE_THEMES: readonly RuntimePieceThemeDefinition[] = [
   sharechess('sharechess-fresca_camelot', 'Fresca Camelot', SADSNAKE1, 'lichess-fresca'),
   sharechess('sharechess-fresca_matisse', 'Fresca Matisse', SADSNAKE1, 'lichess-fresca'),
   sharechess('sharechess-fresca_zucchini', 'Fresca Zucchini', SADSNAKE1, 'lichess-fresca'),
-  sharechess('sharechess-gioco', 'Gioco (ShareChess)', SADSNAKE1),
   sharechess('sharechess-gioco_metal', 'Gioco Metal', SADSNAKE1, 'lichess-gioco'),
   sharechess('sharechess-gioco_purple', 'Gioco Purple', SADSNAKE1, 'lichess-gioco'),
   sharechess('sharechess-gioco_wood', 'Gioco Wood', SADSNAKE1, 'lichess-gioco'),
@@ -654,7 +709,6 @@ export const CATALOG_PIECE_THEMES: readonly RuntimePieceThemeDefinition[] = [
     ARMANDO_HERNANDEZ_MARROQUIN_3,
     'sharechess-harlequin'
   ),
-  sharechess('sharechess-horsey', 'Horsey (ShareChess)', CHAM_MICHAEL1241),
   sharechess('sharechess-horsey_blue', 'Horsey Blue', CHAM_MICHAEL1241, 'lichess-horsey'),
   sharechess('sharechess-horsey_pink', 'Horsey Pink', CHAM_MICHAEL1241, 'lichess-horsey'),
   sharechess('sharechess-horsey_purple', 'Horsey Purple', CHAM_MICHAEL1241, 'lichess-horsey'),
@@ -662,9 +716,9 @@ export const CATALOG_PIECE_THEMES: readonly RuntimePieceThemeDefinition[] = [
   sharechess('sharechess-icon54_brown', 'Icon54 Brown', ICON_54, 'sharechess-icon54'),
   sharechess('sharechess-icon54_gray', 'Icon54 Gray', ICON_54, 'sharechess-icon54'),
   sharechess('sharechess-icon54_neon', 'Icon54 Neon', ICON_54, 'sharechess-icon54'),
-  sharechess('sharechess-icpieces_blue', 'Icpieces Blue', SADSNAKE1),
-  sharechess('sharechess-icpieces_brown', 'Icpieces Brown', SADSNAKE1),
-  sharechess('sharechess-icpieces_maroon', 'Icpieces Maroon', SADSNAKE1),
+  sharechess('sharechess-icpieces_blue', 'Icpieces Blue', SADSNAKE1, 'lichess-icpieces'),
+  sharechess('sharechess-icpieces_brown', 'Icpieces Brown', SADSNAKE1, 'lichess-icpieces'),
+  sharechess('sharechess-icpieces_maroon', 'Icpieces Maroon', SADSNAKE1, 'lichess-icpieces'),
   sharechess('sharechess-kingdom', 'Kingdom', ARMANDO_HERNANDEZ_MARROQUIN_3),
   sharechess(
     'sharechess-kingdom_blue',
@@ -684,7 +738,6 @@ export const CATALOG_PIECE_THEMES: readonly RuntimePieceThemeDefinition[] = [
     ARMANDO_HERNANDEZ_MARROQUIN_3,
     'sharechess-kingdom'
   ),
-  sharechess('sharechess-kosal', 'Kosal (ShareChess)', PHILATYPE, 'lichess-kosal'),
   sharechess('sharechess-kosal_blue', 'Kosal Blue', PHILATYPE, 'lichess-kosal'),
   sharechess('sharechess-kosal_red', 'Kosal Red', PHILATYPE, 'lichess-kosal'),
   sharechess('sharechess-kosal_violet', 'Kosal Violet', PHILATYPE, 'lichess-kosal'),
@@ -710,7 +763,10 @@ export const CATALOG_PIECE_THEMES: readonly RuntimePieceThemeDefinition[] = [
   sharechess('sharechess-letters_cold', 'Letters Cold', CADEREK, 'sharechess-letters'),
   sharechess('sharechess-letters_dim', 'Letters Dim', CADEREK, 'sharechess-letters'),
   sharechess('sharechess-letters_warm', 'Letters Warm', CADEREK, 'sharechess-letters'),
-  sharechess('sharechess-libra', 'Libra (ShareChess)', SADSNAKE1),
+  withMirrors(sharechess('sharechess-libra', 'Libra', SADSNAKE1), [
+    pychess('pychess-libra', 'Libra', PYCHESS),
+    sharechess('sharechess-tagged', 'Tagged', SHARECHESS_CONTRIBUTORS)
+  ]),
   sharechess('sharechess-libra_plum', 'Libra Plum', SADSNAKE1, 'sharechess-libra'),
   sharechess('sharechess-libra_sea', 'Libra Sea', SADSNAKE1, 'sharechess-libra'),
   sharechess('sharechess-libra_wood', 'Libra Wood', SADSNAKE1, 'sharechess-libra'),
@@ -750,7 +806,9 @@ export const CATALOG_PIECE_THEMES: readonly RuntimePieceThemeDefinition[] = [
   sharechess('sharechess-maestro_blue', 'Maestro Blue', SADSNAKE1, 'chesscom-bases'),
   sharechess('sharechess-maestro_brown', 'Maestro Brown', SADSNAKE1, 'chesscom-bases'),
   sharechess('sharechess-maestro_pink', 'Maestro Pink', SADSNAKE1, 'chesscom-bases'),
-  sharechess('sharechess-magnetic', 'Magnetic (ShareChess)', ARMANDO_HERNANDEZ_MARROQUIN_3),
+  withMirrors(sharechess('sharechess-magnetic', 'Magnetic', ARMANDO_HERNANDEZ_MARROQUIN_3), [
+    pychess('pychess-magnetic', 'Magnetic', PYCHESS)
+  ]),
   sharechess(
     'sharechess-magnetic_brown',
     'Magnetic Brown',
@@ -877,9 +935,12 @@ export const CATALOG_PIECE_THEMES: readonly RuntimePieceThemeDefinition[] = [
   sharechess('sharechess-oldstyle_bondi', 'Oldstyle Bondi', MONIKA_BERGER, 'sharechess-oldstyle'),
   sharechess('sharechess-oldstyle_brown', 'Oldstyle Brown', MONIKA_BERGER, 'sharechess-oldstyle'),
   sharechess('sharechess-oldstyle_gossip', 'Oldstyle Gossip', MONIKA_BERGER, 'sharechess-oldstyle'),
-  sharechess('sharechess-pirat_maroon', 'Pirat Maroon', KLAUS_WOLF, 'pychess-pirat'),
-  sharechess('sharechess-pirat_peach', 'Pirat Peach', KLAUS_WOLF, 'pychess-pirat'),
-  sharechess('sharechess-pirat_sea', 'Pirat Sea', KLAUS_WOLF, 'pychess-pirat'),
+  withMirrors(sharechess('sharechess-pirat', 'Pirat', KLAUS_WOLF), [
+    pychess('pychess-pirat', 'Pirat', PYCHESS)
+  ]),
+  sharechess('sharechess-pirat_maroon', 'Pirat Maroon', KLAUS_WOLF, 'sharechess-pirat'),
+  sharechess('sharechess-pirat_peach', 'Pirat Peach', KLAUS_WOLF, 'sharechess-pirat'),
+  sharechess('sharechess-pirat_sea', 'Pirat Sea', KLAUS_WOLF, 'sharechess-pirat'),
   sharechess('sharechess-pirouetti_border', 'Pirouetti Border', PIROUETTI_2),
   sharechess(
     'sharechess-pirouetti_border_coral',
@@ -937,35 +998,40 @@ export const CATALOG_PIECE_THEMES: readonly RuntimePieceThemeDefinition[] = [
   sharechess('sharechess-saakyan_blue', 'Saakyan Blue', SERGEY_SAAKYAN, 'sharechess-saakyan'),
   sharechess('sharechess-saakyan_coco', 'Saakyan Coco', SERGEY_SAAKYAN, 'sharechess-saakyan'),
   sharechess('sharechess-saakyan_grape', 'Saakyan Grape', SERGEY_SAAKYAN, 'sharechess-saakyan'),
-  sharechess('sharechess-shapes', 'Shapes (ShareChess)', FLUGSIO_2),
-  sharechess('sharechess-shapes_blue', 'Shapes Blue', FLUGSIO_2, 'sharechess-shapes'),
-  sharechess('sharechess-shapes_brown', 'Shapes Brown', FLUGSIO_2, 'sharechess-shapes'),
-  sharechess('sharechess-shapes_cute', 'Shapes Cute', FLUGSIO_2, 'sharechess-shapes'),
+  sharechess('sharechess-shapes_blue', 'Shapes Blue', FLUGSIO_2, 'shapes'),
+  sharechess('sharechess-shapes_brown', 'Shapes Brown', FLUGSIO_2, 'shapes'),
+  sharechess('sharechess-shapes_cute', 'Shapes Cute', FLUGSIO_2, 'shapes'),
   sharechess('sharechess-smart', 'Smart', CHRISTOPH_WIRTH),
   sharechess('sharechess-smart_apricot', 'Smart Apricot', CHRISTOPH_WIRTH, 'sharechess-smart'),
   sharechess('sharechess-smart_blue', 'Smart Blue', CHRISTOPH_WIRTH, 'sharechess-smart'),
   sharechess('sharechess-smart_cocoa', 'Smart Cocoa', CHRISTOPH_WIRTH, 'sharechess-smart'),
-  sharechess('sharechess-spatial', 'Spatial (ShareChess)', MAURIZIO_MONGE_2),
-  sharechess('sharechess-spatial_blue', 'Spatial Blue', MAURIZIO_MONGE_2, 'sharechess-spatial'),
-  sharechess('sharechess-spatial_salmon', 'Spatial Salmon', MAURIZIO_MONGE_2, 'sharechess-spatial'),
-  sharechess('sharechess-spatial_summer', 'Spatial Summer', MAURIZIO_MONGE_2, 'sharechess-spatial'),
+  sharechess('sharechess-spatial_blue', 'Spatial Blue', MAURIZIO_MONGE_2, 'spatial'),
+  sharechess('sharechess-spatial_salmon', 'Spatial Salmon', MAURIZIO_MONGE_2, 'spatial'),
+  sharechess('sharechess-spatial_summer', 'Spatial Summer', MAURIZIO_MONGE_2, 'spatial'),
   sharechess('sharechess-staunty_blue', 'Staunty Blue', SADSNAKE1, 'lichess-staunty'),
   sharechess('sharechess-staunty_lila', 'Staunty Lila', SADSNAKE1, 'lichess-staunty'),
   sharechess('sharechess-staunty_wood', 'Staunty Wood', SADSNAKE1, 'lichess-staunty'),
-  sharechess('sharechess-symmetric_blue', 'Symmetric Blue', THE_LICHOBILE_AUTHORS, 'pychess-alila'),
+  withMirrors(sharechess('sharechess-symmetric', 'Symmetric', THE_LICHOBILE_AUTHORS), [
+    pychess('pychess-alila', 'Alila', PYCHESS)
+  ]),
+  sharechess(
+    'sharechess-symmetric_blue',
+    'Symmetric Blue',
+    THE_LICHOBILE_AUTHORS,
+    'sharechess-symmetric'
+  ),
   sharechess(
     'sharechess-symmetric_brown',
     'Symmetric Brown',
     THE_LICHOBILE_AUTHORS,
-    'pychess-alila'
+    'sharechess-symmetric'
   ),
   sharechess(
     'sharechess-symmetric_purple',
     'Symmetric Purple',
     THE_LICHOBILE_AUTHORS,
-    'pychess-alila'
+    'sharechess-symmetric'
   ),
-  sharechess('sharechess-tagged', 'Tagged', SHARECHESS_CONTRIBUTORS),
   sharechess('sharechess-tatiana_calm', 'Tatiana Calm', SADSNAKE1, 'lichess-tatiana'),
   sharechess('sharechess-tatiana_sweet', 'Tatiana Sweet', SADSNAKE1, 'lichess-tatiana'),
   sharechess('sharechess-tatiana_wood', 'Tatiana Wood', SADSNAKE1, 'lichess-tatiana'),
@@ -1008,30 +1074,24 @@ export const CATALOG_PIECE_THEMES: readonly RuntimePieceThemeDefinition[] = [
   sharechess('sharechess-wisdom_blue', 'Wisdom Blue', VLADIMIR_NIKOLIC, 'sharechess-wisdom'),
   sharechess('sharechess-wisdom_brown', 'Wisdom Brown', VLADIMIR_NIKOLIC, 'sharechess-wisdom'),
   sharechess('sharechess-wisdom_grape', 'Wisdom Grape', VLADIMIR_NIKOLIC, 'sharechess-wisdom'),
-  // pychess — 13 sets.
-  pychess('pychess-alfonso', 'Alfonso', PYCHESS),
-  pychess('pychess-alila', 'Alila', PYCHESS),
+  // pychess — 8 sets; its other art is mirrored by another source above.
   pychess('pychess-atopdown', 'Atopdown', PYCHESS),
   pychess('pychess-chessicons', 'Chessicons', PYCHESS),
   pychess('pychess-chessmonk', 'Chessmonk', PYCHESS),
   pychess('pychess-freestaunton', 'Freestaunton', PYCHESS),
   pychess('pychess-kilfiger', 'Kilfiger', PYCHESS),
-  pychess('pychess-libra', 'Libra', PYCHESS),
-  pychess('pychess-magnetic', 'Magnetic', PYCHESS),
   pychess('pychess-makruk', 'Makruk', PYCHESS),
   pychess('pychess-metaltops', 'Metaltops', PYCHESS),
-  pychess('pychess-pirat', 'Pirat', PYCHESS),
   pychess('pychess-sittuyin', 'Sittuyin', PYCHESS),
-  // chessboardjs — 5 sets.
+  // chessboardjs — 4 sets; its Leipzig is a mirror of Lichess's.
   chessboardjs('jbkunst-chess24', 'Chess24', CHESS24_COM),
   chessboardjs('jbkunst-dilena', 'Dilena', DANIELA_DI_LENA),
-  chessboardjs('jbkunst-leipzig', 'Leipzig', ENPASSANT_DK_CHESS_FONTS),
   chessboardjs('jbkunst-metro', 'Metro', MICROSOFT_EDGE_TESTDRIVE_CHESS_DEMO),
   chessboardjs('jbkunst-symbol', 'Symbol', UNKNOWN),
   // kmar — 3 sets.
   kmar('kmar-livius', 'Livius', KMAR),
   kmar('kmar-meridian', 'Meridian', KMAR),
-  kmar('kmar-meridian_shaded', 'Meridian Shaded', KMAR),
+  kmar('kmar-meridian_shaded', 'Meridian Shaded', KMAR, 'kmar-meridian'),
   // ansuz — 1 set.
   ansuz('ansuz', 'Ansuz', COMMUNITY),
   // sahne — 1 set.

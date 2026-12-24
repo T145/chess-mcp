@@ -3,16 +3,15 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import {
-  BUILTIN_PIECE_THEME,
   PIECE_CODES,
   RUNTIME_PIECE_THEMES,
   pieceThemeEntry,
   type PieceCode,
   type PieceFileNaming,
-  type RuntimePieceThemeDefinition,
   type PieceThemeAssetStatus,
   type PieceThemeCatalogEntry,
-  type PieceThemeCatalogResponse
+  type PieceThemeCatalogResponse,
+  type RuntimePieceThemeDefinition
 } from '../shared/pieceThemes.js';
 import type { FetchLike } from '../shared/fetch.js';
 
@@ -101,6 +100,8 @@ const ATTEMPTS = 3;
 const TIMEOUT_MS = 30_000;
 const PIECE_CODE_SET: ReadonlySet<string> = new Set(PIECE_CODES);
 
+type PieceThemeSource = Pick<RuntimePieceThemeDefinition, 'assetSource' | 'extension'>;
+
 interface PieceThemeAssetServiceOptions {
   dataDir: string;
   /** The sets to manage; the shipped catalog unless a test narrows it. */
@@ -132,7 +133,7 @@ function sleep(ms: number): Promise<void> {
 }
 
 /**
- * Owns the downloadable piece sets: every set but the built-in one. Files live in
+ * Owns the downloadable piece sets. Files live in
  * `<data-dir>/piece-themes/<theme-id>/<piece>.<ext>` and are served by the HTTP
  * app at `/piece-theme-assets/<theme-id>/<file>`.
  */
@@ -187,12 +188,9 @@ export class PieceThemeAssetService {
   }
 
   catalog(): PieceThemeCatalogResponse {
-    const themes: PieceThemeCatalogEntry[] = [
-      pieceThemeEntry(BUILTIN_PIECE_THEME),
-      ...this.themes
-        .filter((theme) => this.isComplete(theme))
-        .map((theme) => pieceThemeEntry(theme, `/piece-theme-assets/${theme.id}`))
-    ];
+    const themes: PieceThemeCatalogEntry[] = this.themes
+      .filter((theme) => this.isComplete(theme))
+      .map((theme) => pieceThemeEntry(theme, `/piece-theme-assets/${theme.id}`));
 
     return { themes, status: this.statusInfo() };
   }
@@ -267,23 +265,40 @@ export class PieceThemeAssetService {
 
   private fetchAsset(
     theme: Readonly<RuntimePieceThemeDefinition>,
-    code: PieceCode
+    code: PieceCode,
+    index = 0
   ): Promise<Buffer> {
-    const source = theme.assetSource;
-    if (source.type === 'chesscom') {
-      return this.fetchSizedPiece(CHESSCOM_BASE, source.slug, code);
+    // Mirrors are fallbacks only when they use the same file format as the entry.
+    const sources: readonly PieceThemeSource[] = [
+      theme,
+      ...(theme.mirrors ?? []).filter((mirror) => mirror.extension === theme.extension)
+    ];
+    const source = sources[index];
+    if (source === undefined) {
+      return Promise.reject(new Error(`no source for ${theme.id}/${code}`));
     }
-    if (source.type === 'chesscomAssets') {
-      return this.fetchSizedPiece(CHESSCOM_ASSETS_BASE, source.slug, code);
+    return this.fetchFrom(source, code).catch((error: unknown) => {
+      if (index + 1 >= sources.length) throw error;
+      return this.fetchAsset(theme, code, index + 1);
+    });
+  }
+
+  private fetchFrom(source: PieceThemeSource, code: PieceCode): Promise<Buffer> {
+    const assetSource = source.assetSource;
+    if (assetSource.type === 'chesscom') {
+      return this.fetchSizedPiece(CHESSCOM_BASE, assetSource.slug, code);
     }
-    if (source.type === 'chesscomTheme') {
-      return this.fetchSizedPiece(CHESSCOM_THEME_BASE, source.slug, code);
+    if (assetSource.type === 'chesscomAssets') {
+      return this.fetchSizedPiece(CHESSCOM_ASSETS_BASE, assetSource.slug, code);
     }
-    if (source.type === 'folder') {
-      const file = `${PIECE_FILE_NAMES[source.naming][code]}.${theme.extension}`;
-      return this.fetchFile(`${source.url}${file}`, theme.extension);
+    if (assetSource.type === 'chesscomTheme') {
+      return this.fetchSizedPiece(CHESSCOM_THEME_BASE, assetSource.slug, code);
     }
-    return this.fetchFile(source.files[code], theme.extension);
+    if (assetSource.type === 'folder') {
+      const file = `${PIECE_FILE_NAMES[assetSource.naming][code]}.${source.extension}`;
+      return this.fetchFile(`${assetSource.url}${file}`, source.extension);
+    }
+    return this.fetchFile(assetSource.files[code], source.extension);
   }
 
   /**

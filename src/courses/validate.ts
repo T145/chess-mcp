@@ -671,6 +671,58 @@ function moverAt(fen: string): Color {
   return new Chess(fen).turn() === 'w' ? 'white' : 'black';
 }
 
+/** Does `text` name `san` as a standalone move ("7.Bc4", "Nxc6", "O-O")? */
+function namesSanMove(text: string, san: string): boolean {
+  const escaped = san.replaceAll(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+  return new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, 'u').test(text);
+}
+
+/**
+ * Why a quiz's wrong-answer feedback gives the answer away. The learner is meant
+ * to find the right answer, so feedback for a wrong one says only why that try
+ * falls short. These are heuristics — a move quiz naming an accepted SAN, a
+ * choice quiz repeating the correct option's text — so a warning asks for the
+ * text to be re-read rather than proving a leak.
+ */
+function answerGivingWarnings(quiz: Readonly<QuizItem>): string[] {
+  const warnings: string[] = [];
+  const texts: { label: string; text: string }[] = [];
+  if (quiz.wrongFeedback !== undefined) {
+    texts.push({ label: 'wrongFeedback', text: quiz.wrongFeedback });
+  }
+
+  if (quiz.kind === 'move') {
+    for (const [move, text] of Object.entries(quiz.feedbackByMove ?? {})) {
+      texts.push({ label: `move ${move}`, text });
+    }
+    for (const { label, text } of texts) {
+      const named = quiz.accepted.filter((accepted) => namesSanMove(text, accepted));
+      if (named.length > 0) {
+        warnings.push(
+          `Quiz "${quiz.id}" gives the answer away: the feedback for ${label} names ${named.join(', ')}.`
+        );
+      }
+    }
+    return warnings;
+  }
+
+  const correct = quiz.options.find((option) => option.id === quiz.answerId);
+  const correctText = correct?.text.trim().toLowerCase() ?? '';
+  if (correctText.length === 0) return warnings;
+  for (const option of quiz.options) {
+    if (option.id === quiz.answerId || option.feedback === undefined) continue;
+    texts.push({ label: `option "${option.id}"`, text: option.feedback });
+  }
+  for (const { label, text } of texts) {
+    if (text.toLowerCase().includes(correctText)) {
+      warnings.push(
+        `Quiz "${quiz.id}" gives the answer away: the feedback for ${label} repeats the correct option.`
+      );
+    }
+  }
+  return warnings;
+}
+
 /**
  * Non-fatal checks surfaced by the course MCP tool. Anything fatal (illegal SAN,
  * bad FEN, duplicate ids) is rejected when the content is added instead.
@@ -747,6 +799,7 @@ export function courseWarnings(course: Readonly<Course>): string[] {
     if (!quiz.explanation) {
       warnings.push(`Quiz "${quiz.id}" has no explanation.`);
     }
+    warnings.push(...answerGivingWarnings(quiz));
   }
 
   return warnings;

@@ -173,13 +173,17 @@ export const quizSchema = z.discriminatedUnion('kind', [
     wrongFeedback: z
       .string()
       .optional()
-      .describe('Fallback shown after an incorrect move, when feedbackByMove has no entry.'),
+      .describe(
+        'Fallback shown after an incorrect move, when feedbackByMove has no entry. Say why ' +
+          'the tried move is wrong without naming or describing the correct move.'
+      ),
     feedbackByMove: z
       .record(z.string(), z.string())
       .optional()
       .describe(
         'Feedback keyed by the SAN move the learner tried. Preferred over wrongFeedback: ' +
-          'any legal move can be played, so explain the likely tries by name.'
+          'any legal move can be played, so explain the likely tries by name. Each text says ' +
+          'why that move falls short and never names or describes the correct move.'
       ),
     lessonId: QUIZ_LESSON_ID
   }),
@@ -201,7 +205,10 @@ export const quizSchema = z.discriminatedUnion('kind', [
           feedback: z
             .string()
             .optional()
-            .describe('Shown when the learner picks this option (usually a wrong one).')
+            .describe(
+              'Shown when the learner picks this option (usually a wrong one). Say why it ' +
+                'is wrong without naming or describing the correct option.'
+            )
         })
       )
       .min(2)

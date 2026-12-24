@@ -514,7 +514,7 @@ describe('course MCP endpoint', { tags: ['integration'] }, () => {
             fen: 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2',
             accepted: ['Nf3'],
             explanation: 'Nf3 attacks e5.',
-            feedbackByMove: { Bb5: 'Bb5 needs a target first; Nf3 hits e5 immediately.' },
+            feedbackByMove: { Bb5: 'Bb5 has no target yet; the e5 pawn wants hitting now.' },
             lessonId: 'intro'
           }
         }
@@ -534,7 +534,7 @@ describe('course MCP endpoint', { tags: ['integration'] }, () => {
             accepted: ['Nf3'],
             explanation: 'Nf3 attacks e5 and frees the bishop.',
             wrongFeedback: 'Look for the move that attacks e5.',
-            feedbackByMove: { Bb5: 'Bb5 needs a target first; Nf3 hits e5 immediately.' }
+            feedbackByMove: { Bb5: 'Bb5 has no target yet; the e5 pawn wants hitting now.' }
           }
         }
       });

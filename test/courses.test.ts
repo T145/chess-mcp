@@ -514,6 +514,69 @@ describe('chapters and informational lessons', { tags: ['unit'] }, () => {
     expect(courseWarnings(store.get(id))).not.toContain(warning);
   });
 
+  it('warns when wrong-answer feedback gives the answer away', () => {
+    const store = new CourseStore();
+    const created = store.create({
+      title: 'Drill',
+      side: 'white',
+      authorKind: 'llm',
+      authorName: 'Coach'
+    });
+    const id = created.course.id;
+    store.addLesson(id, created.token, { id: 'drill', kind: 'practice', title: 'Tactics drill' });
+
+    store.addQuiz(id, created.token, {
+      ...moveQuiz(),
+      id: 'move-answer',
+      lessonId: 'drill',
+      wrongFeedback: 'The move to play is Nf3, developing with tempo.'
+    });
+    let warnings = courseWarnings(store.get(id));
+    expect(warnings).toContain(
+      'Quiz "move-answer" gives the answer away: the feedback for wrongFeedback names Nf3.'
+    );
+
+    store.updateQuiz(id, created.token, { ...moveQuiz(), id: 'move-answer', lessonId: 'drill' });
+    warnings = courseWarnings(store.get(id));
+    expect(warnings).toEqual([]);
+
+    store.updateQuiz(id, created.token, {
+      ...moveQuiz(),
+      id: 'move-answer',
+      lessonId: 'drill',
+      feedbackByMove: { d4: 'd4 leaves the knight at home; play Nf3.' }
+    });
+    warnings = courseWarnings(store.get(id));
+    expect(warnings).toContain(
+      'Quiz "move-answer" gives the answer away: the feedback for move d4 names Nf3.'
+    );
+
+    store.addQuiz(id, created.token, {
+      ...choiceQuiz(),
+      id: 'choice-answer',
+      lessonId: 'drill',
+      options: [
+        { id: 'b5', text: 'b5' },
+        { id: 'c4', text: 'c4', feedback: 'c4 is not b5 and does not pin the knight.' }
+      ]
+    });
+    warnings = courseWarnings(store.get(id));
+    expect(warnings).toContain(
+      'Quiz "choice-answer" gives the answer away: the feedback for option "c4" repeats the correct option.'
+    );
+
+    store.updateQuiz(id, created.token, {
+      ...choiceQuiz(),
+      id: 'choice-answer',
+      lessonId: 'drill',
+      wrongFeedback: 'Play b5 and the knight is pinned.'
+    });
+    warnings = courseWarnings(store.get(id));
+    expect(warnings).toContain(
+      'Quiz "choice-answer" gives the answer away: the feedback for wrongFeedback repeats the correct option.'
+    );
+  });
+
   it('validates chapters, lesson membership, and chapter tests', () => {
     const store = new CourseStore();
     const created = store.create({

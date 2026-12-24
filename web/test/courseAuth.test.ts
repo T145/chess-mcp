@@ -26,6 +26,7 @@ describe('the course author prompt', { tags: ['unit'] }, () => {
     for (const text of [prompt(), prompt('1. e4 c6 2. d4 d5')]) {
       expect(text).toContain('the app shuffles its options');
       expect(text).toContain('about the same length and shape');
+      expect(text).toContain('never name, quote or describe the correct answer');
       expect(text).toMatch(/Bloom taxonomy\s+1–2/u);
       expect(text).toMatch(/Bloom taxonomy\s+3/u);
     }

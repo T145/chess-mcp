@@ -276,8 +276,9 @@ export function registerCourseTools(server: McpServer, ctx: Readonly<CourseMcpCo
         'keep every option a similar length and shape and never rely on its position. Give ' +
         '`lessonId` to end a lesson with a quiz that may test recall or understanding (Bloom ' +
         'taxonomy 1–2), or omit it for a course-test question that applies the idea (Bloom ' +
-        'taxonomy 3). Set `wrongFeedback` (and each wrong option’s `feedback`) to explain ' +
-        'incorrect answers. Requires the author token.',
+        'taxonomy 3). Set `wrongFeedback` (and each wrong option’s `feedback`) to explain why ' +
+        'an incorrect answer is wrong; they must never name or describe the correct answer. ' +
+        'Requires the author token.',
       inputSchema: z.object({
         course_id: COURSE_ID,
         author_token: AUTHOR_TOKEN,

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { PieceImage } from '../lib/pieceRenderers';
 import { pieceThemeFamilies, type PieceThemeCatalogEntry } from '../lib/pieceThemes';
@@ -23,6 +23,8 @@ function ThemeIcon({ theme }: Readonly<{ theme: PieceThemeCatalogEntry }>) {
 export function PieceThemePicker({ themes, selectedId, onSelect, onHover }: PieceThemePickerProps) {
   const families = pieceThemeFamilies(themes);
   const [openId, setOpenId] = useState<string | null>(null);
+  const [popupLeft, setPopupLeft] = useState(0);
+  const fieldsetRef = useRef<HTMLFieldSetElement>(null);
   const popupRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -48,8 +50,33 @@ export function PieceThemePicker({ themes, selectedId, onSelect, onHover }: Piec
     };
   }, [openId]);
 
+  // Keep the popup inside the picker column so it cannot spill into the preview.
+  useLayoutEffect(() => {
+    if (openId === null) return () => {};
+    const popup = popupRef.current;
+    const fieldset = fieldsetRef.current;
+    const anchor = popup?.parentElement;
+    if (popup === null || fieldset === null || anchor === undefined || anchor === null) {
+      return () => {};
+    }
+    const place = (): void => {
+      const bounds = fieldset.getBoundingClientRect();
+      const tile = anchor.getBoundingClientRect();
+      const width = popup.offsetWidth;
+      if (width === 0) return;
+      const maxLeft = Math.max(bounds.left, bounds.right - width);
+      const left = Math.min(Math.max(tile.left, bounds.left), maxLeft);
+      setPopupLeft(left - tile.left);
+    };
+    place();
+    window.addEventListener('resize', place);
+    return () => {
+      window.removeEventListener('resize', place);
+    };
+  }, [openId]);
+
   return (
-    <fieldset className="min-w-0 border-0 p-0">
+    <fieldset ref={fieldsetRef} className="min-w-0 border-0 p-0">
       <legend className="sr-only">Piece set</legend>
       <div className="grid grid-cols-4 gap-2 sm:grid-cols-5 lg:grid-cols-6">
         {families.map(({ base, variants }) => {
@@ -104,12 +131,13 @@ export function PieceThemePicker({ themes, selectedId, onSelect, onHover }: Piec
                   ref={popupRef}
                   role="menu"
                   aria-label={`${base.name} colours`}
-                  className="absolute left-0 top-full z-30 mt-1 w-max rounded-xl border border-line bg-panel p-1.5 shadow-2xl"
+                  style={{ left: popupLeft }}
+                  className="absolute top-full z-30 mt-1 w-max max-w-[min(28rem,calc(100vw-2rem))] rounded-xl border border-line bg-panel p-1.5 shadow-2xl"
                 >
                   <p className="px-1 pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted">
                     {base.name} colours
                   </p>
-                  <div className="flex gap-1">
+                  <div className="flex max-h-80 flex-wrap gap-1 overflow-y-auto">
                     {[base, ...variants].map((variant) => (
                       <button
                         key={variant.id}
@@ -127,7 +155,7 @@ export function PieceThemePicker({ themes, selectedId, onSelect, onHover }: Piec
                           onSelect(variant.id);
                           setOpenId(null);
                         }}
-                        className={`w-16 rounded-lg border p-1 text-center transition-colors ${
+                        className={`w-16 shrink-0 rounded-lg border p-1 text-center transition-colors ${
                           variant.id === shown.id
                             ? 'border-accent bg-accent/10'
                             : 'border-line bg-panel-2 hover:border-muted/40'

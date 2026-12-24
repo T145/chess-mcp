@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { PieceThemePicker } from '../src/components/PieceThemePicker';
 import type { PieceThemeCatalogEntry } from '../src/lib/pieceThemes';
@@ -26,6 +26,24 @@ const THEMES: readonly PieceThemeCatalogEntry[] = [
   entry('alpha_wood', 'Alpha Wood', 'alpha'),
   entry('plain', 'Plain')
 ];
+
+function rect(left: number, right: number): DOMRect {
+  return {
+    left,
+    right,
+    top: 0,
+    bottom: 0,
+    width: right - left,
+    height: 0,
+    x: left,
+    y: 0,
+    toJSON: () => ({})
+  };
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 describe('the piece-theme picker', { tags: ['component'] }, () => {
   it('opens the colour variants of a set that has them and reports the pick', () => {
@@ -66,5 +84,20 @@ describe('the piece-theme picker', { tags: ['component'] }, () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Plain' }));
     expect(onSelect).toHaveBeenCalledWith('plain');
+  });
+
+  it('keeps the variant popup inside the picker column', () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockReturnValueOnce(rect(100, 700))
+      .mockReturnValueOnce(rect(600, 680));
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(400);
+
+    render(
+      <PieceThemePicker themes={THEMES} selectedId="alpha" onSelect={() => {}} onHover={() => {}} />
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Alpha — 3 colours' }));
+
+    // The tile starts at 600, but the 400 px popup ends at the 700 px column edge.
+    expect(screen.getByRole('menu').style.left).toBe('-300px');
   });
 });

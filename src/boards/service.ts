@@ -15,6 +15,7 @@ import type {
 } from '../shared/boardTypes.js';
 import { isPngFile } from '../shared/assets.js';
 import type { FetchLike } from '../shared/fetch.js';
+import { httpFetch } from '../shared/http.js';
 import type { PieceThemeAssetStatus } from '../shared/pieceThemes.js';
 
 const BOARD_TEXTURE_BASE = 'https://images.chesscomfiles.com/chess-themes/boards';
@@ -26,8 +27,6 @@ const BACKGROUND_BASE = 'https://assets-themes.chess.com/image';
  */
 const BOARD_SIZES = [300, 150] as const;
 const USER_AGENT = 'Mozilla/5.0 (compatible; chess-mcp/0.1; board-assets)';
-const ATTEMPTS = 3;
-const TIMEOUT_MS = 30_000;
 const BOARD_ART_KINDS: readonly BoardArtKind[] = ['preview', 'board3d', 'coordinates'];
 
 interface BoardAssetServiceOptions {
@@ -36,12 +35,6 @@ interface BoardAssetServiceOptions {
   enabled?: boolean;
   readonly fetchImpl?: FetchLike;
   log?: (message: string) => void;
-}
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => {
-    setTimeout(resolve, ms);
-  });
 }
 
 function extensionOf(file: string): 'png' | 'jpg' {
@@ -107,7 +100,7 @@ export class BoardAssetService {
     this.root = path.join(base, 'boards');
     this.backgroundsRoot = path.join(base, 'backgrounds');
     this.enabled = options.enabled ?? true;
-    this.fetchImpl = options.fetchImpl ?? fetch;
+    this.fetchImpl = options.fetchImpl ?? httpFetch;
     this.log = options.log ?? (() => {});
     this.status = {
       phase: this.enabled ? 'idle' : 'disabled',
@@ -363,43 +356,22 @@ export class BoardAssetService {
         cause: lastError instanceof Error ? lastError : undefined
       });
     }
-    const maxAttempts = index === BOARD_SIZES.length - 1 ? ATTEMPTS : 1;
     try {
-      return await this.fetchFile(
-        `${BOARD_TEXTURE_BASE}/${slug}/${size}.png`,
-        'png',
-        1,
-        maxAttempts
-      );
+      return await this.fetchFile(`${BOARD_TEXTURE_BASE}/${slug}/${size}.png`, 'png');
     } catch (error) {
       return this.fetchTexture(slug, index + 1, error);
     }
   }
 
-  private async fetchFile(
-    url: string,
-    kind: 'png' | 'bytes',
-    attempt = 1,
-    maxAttempts = ATTEMPTS
-  ): Promise<Buffer> {
-    try {
-      const response = await this.fetchImpl(url, {
-        headers: { 'user-agent': USER_AGENT },
-        signal: AbortSignal.timeout(TIMEOUT_MS)
-      });
-      if (!response.ok) throw new Error(`HTTP ${response.status} for ${url}`);
-      const bytes = Buffer.from(await response.arrayBuffer());
-      if (kind === 'png' && !(bytes.length > 8 && bytes[0] === 0x89 && bytes[1] === 0x50)) {
-        throw new Error(`expected a PNG at ${url}`);
-      }
-      return bytes;
-    } catch (error) {
-      if (attempt >= maxAttempts) {
-        throw new Error(error instanceof Error ? error.message : String(error), { cause: error });
-      }
-      await sleep(300 * attempt);
-      return this.fetchFile(url, kind, attempt + 1, maxAttempts);
+  /** Fetch one asset; transient failures were already retried by the client. */
+  private async fetchFile(url: string, kind: 'png' | 'bytes'): Promise<Buffer> {
+    const response = await this.fetchImpl(url, { headers: { 'user-agent': USER_AGENT } });
+    if (!response.ok) throw new Error(`HTTP ${response.status} for ${url}`);
+    const bytes = Buffer.from(await response.arrayBuffer());
+    if (kind === 'png' && !(bytes.length > 8 && bytes[0] === 0x89 && bytes[1] === 0x50)) {
+      throw new Error(`expected a PNG at ${url}`);
     }
+    return bytes;
   }
 }
 

@@ -9,10 +9,8 @@ import {
   type OpeningSourceFile
 } from './release.js';
 import type { OpeningSourceText } from './build.js';
-import type { FetchLike } from '../shared/fetch.js';
-
-const ATTEMPTS = 3;
-const TIMEOUT_MS = 60_000;
+import type { FetchLike, FetchResponse } from '../shared/fetch.js';
+import { httpFetch } from '../shared/http.js';
 
 interface OpeningsProgress {
   file: string;
@@ -58,7 +56,7 @@ export class OpeningsInstaller {
     this.directory = path.join(path.resolve(options.dataDir), 'openings', this.release.tag);
     this.cachePath = path.join(this.directory, 'book.tsv');
     this.manifestPath = path.join(this.directory, 'install.json');
-    this.fetchImpl = options.fetchImpl ?? fetch;
+    this.fetchImpl = options.fetchImpl ?? httpFetch;
     this.log = options.log ?? (() => {});
     this.onProgress = options.onProgress;
     this.now = options.now ?? (() => Date.now());
@@ -143,32 +141,26 @@ export class OpeningsInstaller {
     }
   }
 
-  private async fetchFile(file: Readonly<OpeningSourceFile>, attempt = 1): Promise<Buffer> {
+  /** Fetch one source file; transient failures were already retried by the client. */
+  private async fetchFile(file: Readonly<OpeningSourceFile>): Promise<Buffer> {
+    let response: FetchResponse;
     try {
-      const response = await this.fetchImpl(openingFileUrl(file, this.release), {
-        signal: AbortSignal.timeout(TIMEOUT_MS)
-      });
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status} for ${file.name}`);
-      }
-
-      const bytes = Buffer.from(await response.arrayBuffer());
-      this.onProgress?.({
-        file: file.name,
-        receivedBytes: bytes.length,
-        totalBytes: file.bytes,
-        percent: file.bytes > 0 ? (bytes.length / file.bytes) * 100 : null
-      });
-      return bytes;
+      response = await this.fetchImpl(openingFileUrl(file, this.release));
     } catch (error) {
-      if (attempt >= ATTEMPTS) {
-        const message = error instanceof Error ? error.message : String(error);
-        throw new Error(`Could not download ${file.name}: ${message}`, { cause: error });
-      }
-      await new Promise((resolve) => {
-        setTimeout(resolve, 300 * attempt);
-      });
-      return this.fetchFile(file, attempt + 1);
+      const message = error instanceof Error ? error.message : String(error);
+      throw new Error(`Could not download ${file.name}: ${message}`, { cause: error });
     }
+    if (!response.ok) {
+      throw new Error(`Could not download ${file.name}: HTTP ${response.status}.`);
+    }
+
+    const bytes = Buffer.from(await response.arrayBuffer());
+    this.onProgress?.({
+      file: file.name,
+      receivedBytes: bytes.length,
+      totalBytes: file.bytes,
+      percent: file.bytes > 0 ? (bytes.length / file.bytes) * 100 : null
+    });
+    return bytes;
   }
 }

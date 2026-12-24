@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { createApp, type OpeningsRoutes } from '../src/server/app.js';
 import type { PositionEngine } from '../src/courses/analysis.js';
 import { CourseStore } from '../src/courses/store.js';
+import type { WebReaderRoutes } from '../src/research/reader.js';
 import { GameStore } from '../src/store.js';
 import { textOf } from './mcpResult.js';
 
@@ -62,6 +63,22 @@ const OPENINGS: OpeningsRoutes = {
       moves: ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'f5']
     }
   ]
+};
+
+/** A reader whose `cached` flag mirrors the refresh option, so passthrough is visible. */
+const FAKE_READER: WebReaderRoutes = {
+  read: (url, options) =>
+    Promise.resolve({
+      url: url.trim(),
+      title: 'Ruy Lopez Origins',
+      author: 'Ruy Lopez de Segura',
+      site: null,
+      published: '1561',
+      markdown: '## The Spanish Opening\n\nNamed after the Spanish priest.',
+      wordCount: 8,
+      fetchedAt: 1_700_000_000_000,
+      cached: options?.refresh !== true
+    })
 };
 
 function courseIdFrom(text: string): string {
@@ -127,12 +144,16 @@ async function connect(base: string, path: string): Promise<Client> {
   return client;
 }
 
-async function setup(engine: PositionEngine | null = FAKE_ENGINE): Promise<Harness> {
+async function setup(
+  engine: PositionEngine | null = FAKE_ENGINE,
+  research: WebReaderRoutes | null = null
+): Promise<Harness> {
   const courses = new CourseStore();
   const { app, mcpHandler, courseMcpHandler } = createApp(new GameStore(), {
     courses,
     openings: OPENINGS,
-    engine
+    engine,
+    research
   });
   const server = createServer((req, res) => {
     app(req, res);
@@ -178,8 +199,11 @@ describe('course MCP endpoint', { tags: ['integration'] }, () => {
       expect(gameTools).not.toContain('create_course');
       expect(gameTools).not.toContain('list_openings');
       expect(gameTools).not.toContain('add_chapter');
+      // Web research is the one tool both endpoints share.
+      expect(gameTools).toContain('read_url');
 
       expect(courseTools).toContain('create_course');
+      expect(courseTools).toContain('read_url');
       expect(courseTools).toContain('add_chapter');
       expect(courseTools).toContain('update_chapter');
       expect(courseTools).toContain('add_lesson');
@@ -191,6 +215,39 @@ describe('course MCP endpoint', { tags: ['integration'] }, () => {
       expect(courseTools).not.toContain('wait_for_move');
       expect(courseTools).not.toContain('join_game');
       expect(gameTools).not.toContain('analyze_position');
+    } finally {
+      await harness.close();
+    }
+  });
+
+  it('reads a web page for research on both endpoints and passes refresh through', async () => {
+    const harness = await setup(FAKE_ENGINE, FAKE_READER);
+    try {
+      const fromGame = await harness.game.callTool({
+        name: 'read_url',
+        arguments: { url: 'https://example.com/ruy' }
+      });
+      expect(fromGame.isError).toBeFalsy();
+      expect(textOf(fromGame)).toContain('Title: Ruy Lopez Origins');
+
+      const cached = await harness.course.callTool({
+        name: 'read_url',
+        arguments: { url: 'https://example.com/ruy' }
+      });
+      const cachedText = textOf(cached);
+      expect(cached.isError).toBeFalsy();
+      expect(cachedText).toContain('Author: Ruy Lopez de Segura');
+      expect(cachedText).toContain('Published: 1561');
+      expect(cachedText).toContain('URL: https://example.com/ruy');
+      expect(cachedText).toContain('Cached read.');
+      expect(cachedText).toContain('## The Spanish Opening');
+      expect(cachedText).not.toContain('Site:');
+
+      const fresh = await harness.course.callTool({
+        name: 'read_url',
+        arguments: { url: 'https://example.com/ruy', refresh: true }
+      });
+      expect(textOf(fresh)).toContain('Fetched (8 words).');
     } finally {
       await harness.close();
     }

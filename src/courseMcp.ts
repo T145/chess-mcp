@@ -5,6 +5,8 @@ import type { CourseMcpContext, OpeningCatalogSource } from './courses/mcp/conte
 import { registerCourseTools } from './courses/mcp/tools/courseTools.js';
 import { registerOpeningTools } from './courses/mcp/tools/openingTools.js';
 import type { CourseRoutes } from './courses/store.js';
+import type { WebReaderRoutes } from './research/reader.js';
+import { registerResearchTools } from './research/mcp/tools/researchTools.js';
 import { VERSION } from './version.js';
 
 // Preserved for callers that imported these from the course MCP entry point.
@@ -19,7 +21,8 @@ export { formatCourseSummary } from './courses/mcp/format.js';
 export function createCourseMcpServer(
   courses: CourseRoutes,
   openings: OpeningCatalogSource | null = null,
-  engine: PositionEngine | null = null
+  engine: PositionEngine | null = null,
+  research: Readonly<WebReaderRoutes> | null = null
 ): McpServer {
   const server = new McpServer({
     name: 'chess-mcp-courses',
@@ -28,6 +31,7 @@ export function createCourseMcpServer(
 
   const ctx: CourseMcpContext = { courses, openings, engine };
   registerOpeningTools(server, ctx);
+  registerResearchTools(server, research);
   registerCourseTools(server, ctx);
 
   return server;

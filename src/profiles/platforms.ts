@@ -3,6 +3,7 @@ import { Chess } from 'chess.js';
 import { UserError } from '../errors.js';
 import type { FetchLike, FetchResponse } from '../shared/fetch.js';
 import { isFiniteNumber, isRecord } from '../shared/guards.js';
+import { httpFetch } from '../shared/http.js';
 import { PLATFORM_LABELS } from '../shared/platforms.js';
 import type {
   ChessPlatform,
@@ -26,7 +27,6 @@ const MAX_USERNAME = 50;
 const DEFAULT_IMPORT_COUNT = 10;
 /** Listing and import both cap at this many recent games. */
 const MAX_GAME_COUNT = 50;
-const DEFAULT_TIMEOUT_MS = 20_000;
 const MAX_ARCHIVES = 3;
 
 /** The platform half of a link, before the store timestamps it. */
@@ -72,9 +72,8 @@ interface ParsedPgn {
 interface PlatformServiceOptions {
   readonly profiles: ProfileRoutes;
   readonly store: Readonly<GameStore>;
-  /** Swap the transport in tests; defaults to the runtime `fetch`. */
+  /** Swap the transport in tests; defaults to the shared HTTP client. */
   readonly fetchImpl?: FetchLike;
-  readonly timeoutMs?: number;
 }
 
 /** The public API surface the profile routes use. */
@@ -254,13 +253,11 @@ export class PlatformService implements PlatformRoutes {
   private readonly profiles: ProfileRoutes;
   private readonly store: Readonly<GameStore>;
   private readonly fetchImpl: FetchLike;
-  private readonly timeoutMs: number;
 
   constructor(options: Readonly<PlatformServiceOptions>) {
     this.profiles = options.profiles;
     this.store = options.store;
-    this.fetchImpl = options.fetchImpl ?? fetch;
-    this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+    this.fetchImpl = options.fetchImpl ?? httpFetch;
   }
 
   async link(profileId: string, platform: ChessPlatform, username: string): Promise<PublicProfile> {
@@ -582,10 +579,7 @@ export class PlatformService implements PlatformRoutes {
 
     let response: FetchResponse;
     try {
-      response = await this.fetchImpl(url, {
-        headers,
-        signal: AbortSignal.timeout(this.timeoutMs)
-      });
+      response = await this.fetchImpl(url, { headers });
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);
       throw new UserError(`Could not reach the platform API: ${detail}`);

@@ -14,6 +14,7 @@ import {
   type RuntimePieceThemeDefinition
 } from '../shared/pieceThemes.js';
 import type { FetchLike } from '../shared/fetch.js';
+import { httpFetch } from '../shared/http.js';
 
 const CHESSCOM_BASE = 'https://images.chesscomfiles.com/chess-themes/pieces';
 /** Cosmetic sets use their own host, keyed by an opaque catalog id, not a name. */
@@ -96,8 +97,6 @@ const PIECE_FILE_NAMES: Readonly<Record<PieceFileNaming, Readonly<Record<PieceCo
 };
 
 const USER_AGENT = 'Mozilla/5.0 (compatible; chess-mcp/0.1; theme-assets)';
-const ATTEMPTS = 3;
-const TIMEOUT_MS = 30_000;
 const PIECE_CODE_SET: ReadonlySet<string> = new Set(PIECE_CODES);
 
 type PieceThemeSource = Pick<RuntimePieceThemeDefinition, 'assetSource' | 'extension'>;
@@ -124,12 +123,6 @@ function isAsset(file: string, extension: 'svg' | 'png'): boolean {
   } catch {
     return false;
   }
-}
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => {
-    setTimeout(resolve, ms);
-  });
 }
 
 /**
@@ -162,7 +155,7 @@ export class PieceThemeAssetService {
     }
     this.themes = options.themes ?? RUNTIME_PIECE_THEMES;
     this.enabled = options.enabled ?? true;
-    this.fetchImpl = options.fetchImpl ?? fetch;
+    this.fetchImpl = options.fetchImpl ?? httpFetch;
     this.log = options.log ?? (() => {});
     this.status = {
       phase: this.enabled ? 'idle' : 'disabled',
@@ -302,10 +295,10 @@ export class PieceThemeAssetService {
   }
 
   /**
-   * Try the known Chess.com render sizes largest-first. Only the final candidate
-   * is retried: a missing size is a permanent 403 or 404, not a transient blip.
-   * Recursive like `fetchFile`, which keeps the cascade sequential without an
-   * `await` inside a loop.
+   * Try the known Chess.com render sizes largest-first. A missing size is a
+   * permanent 403 or 404, so the client does not retry it and the cascade moves
+   * straight down to the next size. Recursive like `fetchFile`, which keeps the
+   * cascade sequential without an `await` inside a loop.
    */
   private async fetchSizedPiece(
     base: string,
@@ -321,46 +314,29 @@ export class PieceThemeAssetService {
       });
     }
     const url = `${base}/${slug}/${size}/${code.toLowerCase()}.png`;
-    const maxAttempts = index === CHESSCOM_SIZES.length - 1 ? ATTEMPTS : 1;
     try {
-      return await this.fetchFile(url, 'png', 1, maxAttempts);
+      return await this.fetchFile(url, 'png');
     } catch (error) {
       return this.fetchSizedPiece(base, slug, code, index + 1, error);
     }
   }
 
-  private async fetchFile(
-    url: string,
-    extension: 'svg' | 'png',
-    attempt = 1,
-    maxAttempts = ATTEMPTS
-  ): Promise<Buffer> {
-    try {
-      const response = await this.fetchImpl(url, {
-        headers: { 'user-agent': USER_AGENT },
-        signal: AbortSignal.timeout(TIMEOUT_MS)
-      });
-      if (!response.ok) throw new Error(`HTTP ${response.status} for ${url}`);
+  /** Fetch one asset; transient failures were already retried by the client. */
+  private async fetchFile(url: string, extension: 'svg' | 'png'): Promise<Buffer> {
+    const response = await this.fetchImpl(url, { headers: { 'user-agent': USER_AGENT } });
+    if (!response.ok) throw new Error(`HTTP ${response.status} for ${url}`);
 
-      if (extension === 'svg') {
-        const text = await response.text();
-        if (!text.includes('<svg')) throw new Error(`expected an SVG at ${url}`);
-        return Buffer.from(text, 'utf8');
-      }
-
-      const bytes = Buffer.from(await response.arrayBuffer());
-      const isPngBytes =
-        bytes.length > 8 && bytes[0] === 0x89 && bytes.subarray(1, 4).toString('latin1') === 'PNG';
-      if (!isPngBytes) throw new Error(`expected a PNG at ${url}`);
-      return bytes;
-    } catch (error) {
-      if (attempt >= maxAttempts) {
-        const message = error instanceof Error ? error.message : String(error);
-        throw new Error(message, { cause: error });
-      }
-      await sleep(300 * attempt);
-      return this.fetchFile(url, extension, attempt + 1, maxAttempts);
+    if (extension === 'svg') {
+      const text = await response.text();
+      if (!text.includes('<svg')) throw new Error(`expected an SVG at ${url}`);
+      return Buffer.from(text, 'utf8');
     }
+
+    const bytes = Buffer.from(await response.arrayBuffer());
+    const isPngBytes =
+      bytes.length > 8 && bytes[0] === 0x89 && bytes.subarray(1, 4).toString('latin1') === 'PNG';
+    if (!isPngBytes) throw new Error(`expected a PNG at ${url}`);
+    return bytes;
   }
 }
 

@@ -7,6 +7,8 @@ import { registerProfileTools } from './mcp/tools/profileTools.js';
 import { registerReviewTools } from './mcp/tools/reviewTools.js';
 import type { PlatformRoutes } from './profiles/platforms.js';
 import type { ProfileRoutes } from './profiles/store.js';
+import type { WebReaderRoutes } from './research/reader.js';
+import { registerResearchTools } from './research/mcp/tools/researchTools.js';
 import type { ReviewRoutes } from './review/service.js';
 import type { GameStore } from './store.js';
 import { VERSION } from './version.js';
@@ -15,24 +17,27 @@ import { VERSION } from './version.js';
  * Build the game-playing MCP server. Tools are grouped by domain; the account
  * tools register first so they appear ahead of the game tools in the list.
  * `bots` is the installer probe used by create_game to seat a bot; null when
- * the server runs with --no-bots.
+ * the server runs with --no-bots. `research` adds the read_url tool; null when
+ * the server was started without a web reader.
  */
 export function createMcpServer(
   store: Readonly<GameStore>,
   review: ReviewRoutes | null = null,
   profiles: Readonly<ProfileRoutes> | null = null,
   platforms: Readonly<PlatformRoutes> | null = null,
-  bots: Readonly<BotInstallStatus> | null = null
+  bots: Readonly<BotInstallStatus> | null = null,
+  research: Readonly<WebReaderRoutes> | null = null
 ): McpServer {
   const server = new McpServer({
     name: 'chess-mcp',
     version: VERSION
   });
 
-  const ctx: McpContext = { store, review, profiles, platforms, bots };
+  const ctx: McpContext = { store, review, profiles, platforms, bots, research };
   registerProfileTools(server, ctx);
   registerGameTools(server, ctx);
   registerReviewTools(server, ctx);
+  registerResearchTools(server, research);
 
   return server;
 }

@@ -174,7 +174,7 @@ describe('BoardAssetService', { tags: ['integration'] }, () => {
     expect(service.textureFile(DEFAULT_BOARD_THEME_ID)).not.toBeNull();
   });
 
-  it('gives a missing texture one try at 300 px and three at 150 px', async () => {
+  it('tries both texture sizes once and leaves a missing theme without a texture', async () => {
     const attempts: string[] = [];
     const service = new BoardAssetService({
       dataDir: tempDir(),
@@ -191,9 +191,10 @@ describe('BoardAssetService', { tags: ['integration'] }, () => {
 
     await service.ensureAll();
 
-    // One try at the first size, then the retry budget: one attempt plus two retries.
+    // Transient retries live in the shared HTTP client (test/http.test.ts), so
+    // the injected transport sees each size exactly once and the theme stays bare.
     expect(attempts.filter((url) => url.endsWith('/green/300.png'))).toHaveLength(1);
-    expect(attempts.filter((url) => url.endsWith('/green/150.png'))).toHaveLength(3);
+    expect(attempts.filter((url) => url.endsWith('/green/150.png'))).toHaveLength(1);
     expect(service.textureFile(DEFAULT_BOARD_THEME_ID)).toBeNull();
   });
 

@@ -49,7 +49,14 @@ export function createApp(store: Readonly<GameStore>, options: AppOptions = {}):
   const profiles = options.profiles ?? new ProfileStore();
   const platforms = options.platforms ?? new PlatformService({ profiles, store });
   const mcpHandler = createMcpHandler(() =>
-    createMcpServer(store, options.review ?? null, profiles, platforms, options.bots ?? null)
+    createMcpServer(
+      store,
+      options.review ?? null,
+      profiles,
+      platforms,
+      options.bots ?? null,
+      options.research ?? null
+    )
   );
   const nodeHandler = toNodeHandler(mcpHandler);
 
@@ -63,7 +70,7 @@ export function createApp(store: Readonly<GameStore>, options: AppOptions = {}):
     ? { catalog: () => options.openings?.catalog?.() ?? null }
     : null;
   const courseMcpHandler = createMcpHandler(() =>
-    createCourseMcpServer(courses, catalogSource, options.engine ?? null)
+    createCourseMcpServer(courses, catalogSource, options.engine ?? null, options.research ?? null)
   );
   const courseNodeHandler = toNodeHandler(courseMcpHandler);
 

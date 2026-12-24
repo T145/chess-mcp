@@ -4,6 +4,7 @@ import type { Transport } from '@modelcontextprotocol/server';
 import type { BotInstallStatus } from './bots/seat.js';
 import { createMcpServer } from './mcp.js';
 import type { ProfileRoutes } from './profiles/store.js';
+import type { WebReaderRoutes } from './research/reader.js';
 import type { ReviewRoutes } from './review/service.js';
 import type { GameStore } from './store.js';
 
@@ -13,6 +14,8 @@ interface StdioMcpOptions {
   readonly profiles?: Readonly<ProfileRoutes> | null;
   /** Bot installer probe for create_game's bot option; null with --no-bots. */
   readonly bots?: Readonly<BotInstallStatus> | null;
+  /** Web research behind read_url; omitted in tests that have no reader. */
+  readonly research?: Readonly<WebReaderRoutes> | null;
   /** Out-of-band transport errors (reporting only; never written to the stream). */
   readonly onError?: (error: Readonly<Error>) => void;
   /** Override the transport; defaults to the process's stdin/stdout. Used by tests. */
@@ -39,7 +42,8 @@ export function serveStdioMcp(options: Readonly<StdioMcpOptions>): StdioMcpHandl
         options.review ?? null,
         options.profiles ?? null,
         null,
-        options.bots ?? null
+        options.bots ?? null,
+        options.research ?? null
       ),
     {
       ...(options.transport ? { transport: options.transport } : {}),

@@ -5,6 +5,7 @@ import type { BotInstallStatus } from '../bots/seat.js';
 import type { BoardRoutes } from '../boards/service.js';
 import type { PlatformRoutes } from '../profiles/platforms.js';
 import type { ProfileRoutes } from '../profiles/store.js';
+import type { WebReaderRoutes } from '../research/reader.js';
 import type { ReviewRoutes } from '../review/service.js';
 import type { OpeningLine } from '../shared/openings.js';
 import type { EngineStatus, OpeningStatus } from '../shared/protocol.js';
@@ -90,6 +91,8 @@ export interface AppOptions {
   readonly engine?: PositionEngine | null;
   /** Answers whether a bot preset's engine is installed on this machine. */
   readonly bots?: BotsRoutes | null;
+  /** Web research behind the read_url tool; disabled when absent. */
+  readonly research?: WebReaderRoutes | null;
 }
 
 /**

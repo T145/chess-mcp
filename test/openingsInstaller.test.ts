@@ -100,7 +100,7 @@ describe('openings installer', { tags: ['integration'] }, () => {
     expect(fetchImpl).toHaveBeenCalledTimes(FIXTURES.length);
   });
 
-  it('retries a failing file twice before giving up', async () => {
+  it('names the file it could not download and installs nothing', async () => {
     const fetchImpl = vi.fn<FetchLike>(() =>
       Promise.resolve(new Response('unavailable', { status: 503 }))
     );
@@ -110,9 +110,10 @@ describe('openings installer', { tags: ['integration'] }, () => {
       fetchImpl
     });
 
-    await expect(installer.install()).rejects.toThrow(/Could not download a\.tsv/u);
-    // One attempt plus two retries, then the download is reported as failed.
-    expect(fetchImpl).toHaveBeenCalledTimes(3);
+    await expect(installer.install()).rejects.toThrow(/Could not download a\.tsv: HTTP 503/u);
+    // Retries belong to the shared HTTP client (test/http.test.ts): an injected
+    // transport is called once, and nothing is installed from a failed download.
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
     expect(installer.isInstalled()).toBe(false);
   });
 

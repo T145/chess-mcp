@@ -20,9 +20,10 @@ A local chess web app **and** MCP server for humans vs LLMs and LLM vs LLM games
 
 ## Requirements
 
-- Node.js **22+** (Node 26 LTS — the version in `.nvmrc` — is what this repo and
-  CI develop against; `better-sqlite3` 13 needs 22+). This is the only
-  requirement for the `npx` quick start below.
+- Node.js **22.19+** (Node 26 LTS — the version in `.nvmrc` — is what this repo
+  and CI develop against; `better-sqlite3` 13 needs 22+ and the shared HTTP
+  client, undici 8, needs 22.19+). This is the only requirement for the `npx`
+  quick start below.
 - pnpm **12+** — only when running from a checkout.
 
 ## Quick start
@@ -876,6 +877,7 @@ Courses are authored over the **separate** `/mcp/courses` endpoint:
 | `list_openings`               | Search the catalog by ECO code or name; each result shows the colour the opening is normally learned as.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `get_opening_line`            | Resolve an ECO/name to its SAN line and main perspective.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `analyze_position`            | Run Stockfish on a FEN (optionally after a SAN continuation) and return the evaluation from White's side, the best move in SAN, and the principal variation (1–3 lines, depth 6–24). Read-only; no game tools.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `read_url`                    | Read an http(s) page as clean Markdown with its title, author, site, and publish date, so a source can be checked before it is cited. Reads are cached under `<data-dir>/web-cache/` for a day; `refresh` fetches the live page and `max_chars` (default 20000, maximum 100000) caps the returned Markdown. Also available on `/mcp` and stdio.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `create_course`               | Create a draft (optional opening, learner colour, title). The learner colour defaults to the opening's perspective (Black for the Caro-Kann) and can be overridden. A course seeded from an opening starts with an empty `history` chapter. Returns a course id and author token.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `add_chapter`                 | Append a chapter divider to the course overview: `id`, `title`, and optional `testQuizzes` (quiz ids answered at the end of the chapter).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `update_chapter`              | Replace a chapter (same id) in place, typically to attach its `testQuizzes` once those questions exist.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
@@ -912,7 +914,8 @@ the app can show `YouTube · Chess School` beside the icon). Cite readings in
 academic style — author and year, the full reference in the title — with a link
 that opens the source itself (DOI for an article, Open Library or Google Books
 for a book, chessgames.com for a game, an Internet Archive copy for a paywalled
-or blocked page). Tactics and
+or blocked page). Read a source with read_url before citing it so the reference
+details and the attributed claim come from the page itself. Tactics and
 "find the move" drills are `practice` lessons filled with add_quiz and
 `lessonId`. Add further
 chapters with add_chapter and give each lesson its `chapter`; set lesson.side or
@@ -1340,6 +1343,7 @@ The game endpoint is `/mcp`; course authoring tools live separately on
 | `draw`          | `offer`, `accept`, or `decline` a draw.                                                                                                                                                                                                         |
 | `resign`        | Resign.                                                                                                                                                                                                                                         |
 | `review_game`   | Analyze a finished game with Stockfish and return accuracy, move labels, and key moments. Waits briefly for the engine download/analysis.                                                                                                       |
+| `read_url`      | Read an http(s) page as clean Markdown with title, author, site, and publish date for web research. Cached locally for a day; `refresh` re-fetches, `max_chars` caps the output.                                                                |
 
 Game state includes a text board, so an agent can play without extra round trips:
 
@@ -1493,6 +1497,13 @@ Key points:
   `pnpm registry:version <semver>` rewrites it together with `package.json` and
   `server.json`, so the MCP handshake, the npm tarball, and the registry record
   never disagree.
+- **One outbound HTTP client.** `shared/http.ts` is the single seam every
+  download and lookup dispatches through: one keep-alive pool, inactivity
+  timeouts instead of a total-transfer timer, two retries with backoff for 5xx,
+  429, and dropped sockets (a 403 or 404 is answered on the first attempt), and
+  `http_proxy` / `https_proxy` / `no_proxy` honoured from the environment.
+  `read_url` shares that client and caches extracted Markdown under
+  `<data-dir>/web-cache/`.
 - **Distribution is metadata plus CI.** `server.json` carries two npm package
   entries (stdio and streamable-http) for the official MCP Registry, and
   `.github/workflows/publish-mcp.yml` publishes the package with npm trusted
@@ -1522,6 +1533,7 @@ src/
   profiles/           Local accounts: scrypt password hashes, sessions, identity lookup
   courseMcp.ts        Course-authoring MCP server (mounted at /mcp/courses)
   courses/            Course validation, SQLite repositories, in-memory CourseStore
+  research/           Page reader, Markdown disk cache, read_url MCP tool
   format.ts           Text formatting for MCP tool results and reviews
   server/app.ts       Express REST routes + MCP mount + error handling
   server/ws.ts        WebSocket server, Origin check, game/course/review broadcast
@@ -1534,6 +1546,7 @@ src/
   shared/openings.ts  Position-keyed book lookup, shared by server and web
   shared/courseAccess.ts  Course completion and unlock rules, shared by server and web
   shared/eval.ts      Win-probability/accuracy maths and eval formatting
+  shared/http.ts      Outbound HTTP client: pool, retries, timeouts, proxy env
 web/src/              React app: Games, game and course views, board, live store
 scripts/              Maintenance checks (openings, review relabel) + version sync
 scripts/bots/         External-bot catalog, pinned installer, UCI client, play/match CLIs
@@ -1691,6 +1704,13 @@ checked in a headless browser, including a live WebSocket move update.
   Each asset is pinned by byte size and SHA-256 before it is used.
 - Stockfish runs as a local child process. Only the configured path is executed;
   no part of an HTTP/MCP request can choose the binary.
+- Outbound traffic goes through one HTTP client (`src/shared/http.ts`) that
+  retries transient failures and honours `http_proxy`, `https_proxy`, and
+  `no_proxy`. `read_url` fetches the URL an agent asks for: it accepts only
+  http(s), reads at most 5 MB per page, refuses non-page content types, and
+  stores extracted Markdown for a day under `<data-dir>/web-cache/`. It does
+  not restrict hosts, so an agent can have the server read any URL this machine
+  can reach.
 - The MCP server has no resources or prompts; all state is returned by tools.
 
 ## Publishing to the MCP Registry (github.com/mcp)

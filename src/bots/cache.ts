@@ -34,9 +34,8 @@ import {
   type BotPreset,
   type BotVariant
 } from '../shared/bots.js';
+import { httpFetch } from '../shared/http.js';
 
-const ATTEMPTS = 3;
-const TIMEOUT_MS = 300_000;
 const MANIFEST = 'install.json';
 
 interface Manifest {
@@ -254,18 +253,15 @@ function extractZip(archive: string, destination: string): void {
  * Stream a pinned asset to `target`, hashing as it goes.
  *
  * The 79M model is ~300 MB, so buffering it whole would double the install's
- * memory; this keeps the high-water mark at one stream chunk.
+ * memory; this keeps the high-water mark at one stream chunk. Transient
+ * failures were already retried by the shared client.
  */
-async function downloadAsset(
-  asset: Readonly<BotAsset>,
-  target: string,
-  attempt = 1
-): Promise<void> {
+async function downloadAsset(asset: Readonly<BotAsset>, target: string): Promise<void> {
   const hash = createHash('sha256');
   let received = 0;
 
   try {
-    const response = await fetch(asset.url, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+    const response = await httpFetch(asset.url);
     if (!response.ok || !response.body) {
       throw new Error(`HTTP ${response.status} for ${asset.url}`);
     }
@@ -280,14 +276,8 @@ async function downloadAsset(
     await pipeline(Readable.fromWeb(response.body), hasher, createWriteStream(target));
   } catch (error) {
     rmSync(target, { force: true });
-    if (attempt >= ATTEMPTS) {
-      const message = error instanceof Error ? error.message : String(error);
-      throw new Error(`Could not download ${asset.file}: ${message}`, { cause: error });
-    }
-    await new Promise((resolve) => {
-      setTimeout(resolve, 300 * attempt);
-    });
-    return downloadAsset(asset, target, attempt + 1);
+    const message = error instanceof Error ? error.message : String(error);
+    throw new Error(`Could not download ${asset.file}: ${message}`, { cause: error });
   }
 
   if (received !== asset.bytes) {

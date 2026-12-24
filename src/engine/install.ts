@@ -16,6 +16,7 @@ import { open } from 'node:fs/promises';
 import path from 'node:path';
 
 import type { FetchLike } from '../shared/fetch.js';
+import { httpFetch } from '../shared/http.js';
 
 import {
   ENGINE_RELEASE,
@@ -48,7 +49,6 @@ interface EngineInstallerOptions {
   log?: (message: string) => void;
 }
 
-const DOWNLOAD_TIMEOUT_MS = 300_000;
 const LOCK_STALE_MS = 10 * 60_000;
 
 /** Reject archive entries that could escape the extraction directory. */
@@ -166,10 +166,7 @@ async function downloadAsset(
   destination: string,
   options: Readonly<DownloadOptions>
 ): Promise<void> {
-  const response = await options.fetchImpl(asset.url, {
-    redirect: 'follow',
-    signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS)
-  });
+  const response = await options.fetchImpl(asset.url);
 
   if (!response.ok || !response.body) {
     throw new Error(`Engine download failed (HTTP ${response.status}).`);
@@ -234,7 +231,7 @@ export class EngineInstaller {
       ENGINE_RELEASE.tag,
       this.platform
     );
-    this.fetchImpl = options.fetchImpl ?? fetch;
+    this.fetchImpl = options.fetchImpl ?? httpFetch;
     this.probe = options.probe ?? ((command) => probeEngine(command));
     this.now = options.now ?? (() => Date.now());
     this.onProgress = options.onProgress;

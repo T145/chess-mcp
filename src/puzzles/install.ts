@@ -17,10 +17,10 @@ import { pipeline } from 'node:stream/promises';
 
 import type { FetchLike, FetchResponse } from '../shared/fetch.js';
 import { isRecord } from '../shared/guards.js';
+import { httpFetch } from '../shared/http.js';
 import { LICHESS_PUZZLE_RELEASE, type PuzzleRelease } from './release.js';
 
-const TIMEOUT_MS = 15 * 60_000;
-/** Per-segment retries; a finished segment is never re-fetched. */
+/** Per-segment retries for a stream that stops short; a finished segment is never re-fetched. */
 const SEGMENT_ATTEMPTS = 3;
 /**
  * Lichess throttles each connection, so a handful of parallel range requests
@@ -114,7 +114,7 @@ export class PuzzleInstaller {
     this.filePath = path.join(this.directory, this.release.file);
     this.manifestPath = path.join(this.directory, 'install.json');
     this.partialPath = path.join(this.directory, 'download.partial.json');
-    this.fetchImpl = options.fetchImpl ?? fetch;
+    this.fetchImpl = options.fetchImpl ?? httpFetch;
     this.log = options.log ?? (() => {});
     this.onProgress = options.onProgress;
     this.now = options.now ?? (() => Date.now());
@@ -213,9 +213,7 @@ export class PuzzleInstaller {
     temporary: string
   ): Promise<string> {
     this.log(`Puzzles: downloading ${this.release.name}…`);
-    const response = await this.fetchImpl(this.release.url, {
-      signal: AbortSignal.timeout(TIMEOUT_MS)
-    });
+    const response = await this.fetchImpl(this.release.url);
     if (!response.ok || !response.body) {
       throw new Error(`HTTP ${response.status} for ${this.release.name}.`);
     }
@@ -248,10 +246,7 @@ export class PuzzleInstaller {
   /** Size, validators, and range support of the release, or null if unknown. */
   private async probeRemote(): Promise<RemoteRelease | null> {
     try {
-      const response = await this.fetchImpl(this.release.url, {
-        method: 'HEAD',
-        signal: AbortSignal.timeout(TIMEOUT_MS)
-      });
+      const response = await this.fetchImpl(this.release.url, { method: 'HEAD' });
       if (!response.ok) return null;
       const bytes = Number(header(response, 'content-length'));
       return {
@@ -405,10 +400,7 @@ export class PuzzleInstaller {
     // Always ask for the segment explicitly: a headerless request would return
     // the whole file and land it in part zero.
     const range = `bytes=${start + have}-${start + expected - 1}`;
-    const response = await this.fetchImpl(this.release.url, {
-      headers: { range },
-      signal: AbortSignal.timeout(TIMEOUT_MS)
-    });
+    const response = await this.fetchImpl(this.release.url, { headers: { range } });
     if (!response.ok || !response.body) {
       throw new Error(`HTTP ${response.status} for ${this.release.name}.`);
     }

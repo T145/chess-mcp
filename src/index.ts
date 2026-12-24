@@ -13,6 +13,7 @@ import { openInBrowser } from './openBrowser.js';
 import { OpeningService } from './openings/service.js';
 import { ProfileStore } from './profiles/store.js';
 import { PuzzleService } from './puzzles/service.js';
+import { WebReader } from './research/reader.js';
 import { ReviewService } from './review/service.js';
 import { createApp } from './server/app.js';
 import { serveWebUi } from './server/web.js';
@@ -240,6 +241,7 @@ async function main(): Promise<void> {
       })
     : null;
   bots?.start();
+  const research = new WebReader({ dataDir: options.dataDir });
 
   // Fetch missing bot engines and networks in the background, the same way the
   // managed Stockfish build and opening book are fetched. Requests are already
@@ -278,7 +280,8 @@ async function main(): Promise<void> {
     courseProgress,
     profiles,
     engine,
-    bots: botStatus
+    bots: botStatus,
+    research
   });
   const server = createHttpServer((req, res) => {
     app(req, res);
@@ -298,6 +301,7 @@ async function main(): Promise<void> {
         review,
         profiles,
         bots: botStatus,
+        research,
         onError: (error) => {
           console.error('MCP stdio error:', error);
         }

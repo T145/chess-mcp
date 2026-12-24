@@ -20,7 +20,10 @@ function board(textureUrl: string | null): BoardThemeEntry {
     light: LIGHT,
     dark: DARK,
     texture: 'brown',
-    textureUrl
+    textureUrl,
+    previewUrl: null,
+    board3dUrl: null,
+    coordinatesUrl: null
   };
 }
 

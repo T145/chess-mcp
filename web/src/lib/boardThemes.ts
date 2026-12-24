@@ -24,7 +24,13 @@ function normalizeBackgroundId(value: string | null): string | null {
 const defaultBoard =
   BOARD_THEMES.find((theme) => theme.id === DEFAULT_BOARD_THEME_ID) ?? BOARD_THEMES.at(0);
 if (!defaultBoard) throw new Error('The board catalog is empty');
-const FALLBACK_BOARD: BoardThemeEntry = { ...defaultBoard, textureUrl: null };
+const FALLBACK_BOARD: BoardThemeEntry = {
+  ...defaultBoard,
+  textureUrl: null,
+  previewUrl: null,
+  board3dUrl: null,
+  coordinatesUrl: null
+};
 
 interface BoardState {
   themes: readonly BoardThemeEntry[];
@@ -131,7 +137,10 @@ function isBoardThemeEntry(value: unknown): value is BoardThemeEntry {
     typeof value.name === 'string' &&
     typeof value.light === 'string' &&
     typeof value.dark === 'string' &&
-    (value.textureUrl === null || typeof value.textureUrl === 'string')
+    (value.textureUrl === null || typeof value.textureUrl === 'string') &&
+    (value.previewUrl === null || typeof value.previewUrl === 'string') &&
+    (value.board3dUrl === null || typeof value.board3dUrl === 'string') &&
+    (value.coordinatesUrl === null || typeof value.coordinatesUrl === 'string')
   );
 }
 
@@ -170,9 +179,15 @@ export function loadBoardCatalog(): Promise<void> {
       const changed =
         catalog.themes.length !== state.themes.length ||
         catalog.backgrounds.length !== state.backgrounds.length ||
-        catalog.themes.some(
-          (theme, index) => theme.textureUrl !== state.themes[index]?.textureUrl
-        ) ||
+        catalog.themes.some((theme, index) => {
+          const previous = state.themes[index];
+          return (
+            theme.textureUrl !== previous?.textureUrl ||
+            theme.previewUrl !== previous?.previewUrl ||
+            theme.board3dUrl !== previous?.board3dUrl ||
+            theme.coordinatesUrl !== previous?.coordinatesUrl
+          );
+        }) ||
         catalog.backgrounds.some(
           (background, index) =>
             background.url !== state.backgrounds[index]?.url ||

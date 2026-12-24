@@ -348,5 +348,7 @@ export const BOARD_BACKGROUNDS: readonly BoardBackgroundDefinition[] = [
     'Collegiate Chess League Fall',
     'event_ccl.png'
   ),
+  libraryBackground('bg-clans', 'Clans', 'clans.jpg'),
+  libraryBackground('bg-royale', 'Royale', 'royale.jpg'),
   libraryBackground('bg-classic', 'Classic', 'classic.jpeg')
 ];

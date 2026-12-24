@@ -14,13 +14,22 @@ export const ALL_BOARD_THEMES: readonly BoardThemeDefinition[] = [
   ...EVENT_BOARDS
 ];
 
+const BOARD_ART_COUNT = ALL_BOARD_THEMES.reduce(
+  (count, theme) =>
+    count +
+    (theme.art?.preview === undefined ? 0 : 1) +
+    (theme.art?.board3d === undefined ? 0 : 1) +
+    (theme.art?.coordinates === undefined ? 0 : 1),
+  0
+);
+
 const BACKGROUND_IMAGE_COUNT = BOARD_BACKGROUNDS.reduce(
   (count, background) => count + (background.game === undefined ? 1 : 2),
   0
 );
 
-/** Every board texture and backdrop artwork the asset service downloads. */
-export const BOARD_ASSET_TOTAL = ALL_BOARD_THEMES.length + BACKGROUND_IMAGE_COUNT;
+/** Every board texture, board artwork and backdrop artwork the service downloads. */
+export const BOARD_ASSET_TOTAL = ALL_BOARD_THEMES.length + BOARD_ART_COUNT + BACKGROUND_IMAGE_COUNT;
 
 const BOARD_THEME_IDS = new Set(ALL_BOARD_THEMES.map((theme) => theme.id));
 const BACKGROUND_IDS = new Set(BOARD_BACKGROUNDS.map((background) => background.id));
@@ -38,7 +47,14 @@ export function isBackgroundId(value: string): boolean {
 /** Catalog with colours only: no texture or backdrop has downloaded yet. */
 export function baseBoardCatalog(): BoardCatalogResponse {
   return {
-    themes: ALL_BOARD_THEMES.map((theme) => Object.assign({}, theme, { textureUrl: null })),
+    themes: ALL_BOARD_THEMES.map((theme) =>
+      Object.assign({}, theme, {
+        textureUrl: null,
+        previewUrl: null,
+        board3dUrl: null,
+        coordinatesUrl: null
+      })
+    ),
     backgrounds: [],
     status: {
       phase: 'disabled',

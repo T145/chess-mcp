@@ -62,6 +62,16 @@ describe('BoardAssetService', { tags: ['integration'] }, () => {
     expect(catalog.status.ready).toBe(catalog.status.total);
     expect(catalog.backgrounds).toHaveLength(BOARD_BACKGROUNDS.length);
     expect(catalog.themes.every((theme) => theme.textureUrl !== null)).toBe(true);
+    const featured = catalog.themes.find((theme) => theme.id === 'drop-9rdwe');
+    expect(featured?.previewUrl).toBe('/board-assets/drop-9rdwe/preview');
+    expect(featured?.board3dUrl).toBe('/board-assets/drop-9rdwe/board3d');
+    expect(featured?.coordinatesUrl).toBe('/board-assets/drop-9rdwe/coordinates');
+    const beast = catalog.themes.find((theme) => theme.id === 'board-beast-games');
+    expect(beast?.previewUrl).toBe('/board-assets/board-beast-games/preview');
+    expect(beast?.board3dUrl).toBeNull();
+    expect(beast?.coordinatesUrl).toBeNull();
+    const plain = catalog.themes.find((theme) => theme.id === DEFAULT_BOARD_THEME_ID);
+    expect(plain?.previewUrl).toBeNull();
     const family = catalog.backgrounds.find((background) => background.id === 'bg-c4wi9');
     expect(family?.name).toBe("Bots - Martin's Family");
     expect(family?.gameUrl).toBe('/background-assets/bg-c4wi9/game');
@@ -98,10 +108,31 @@ describe('BoardAssetService', { tags: ['integration'] }, () => {
     );
     // The Martin's Family theme downloads its in-game artwork from its own drop id.
     expect(urls).toContain('https://assets-themes.chess.com/image/u3kbo/background.png');
+    // Board artwork comes from the drop and event folders.
+    expect(urls).toContain('https://assets-themes.chess.com/image/9rdwe/square_preview.png');
+    expect(urls).toContain('https://assets-themes.chess.com/image/9rdwe/3dboard.jpg');
+    expect(urls).toContain('https://assets-themes.chess.com/image/9rdwe/3dboardcoordinates.png');
+    expect(urls).toContain(
+      'https://assets-themes.chess.com/image/boards/trap_door/square_preview.png'
+    );
+    expect(urls).toContain(
+      'https://images.chesscomfiles.com/chess-themes/backgrounds/originals/large/clans.jpg'
+    );
+    expect(urls).toContain(
+      'https://images.chesscomfiles.com/chess-themes/backgrounds/originals/large/royale.jpg'
+    );
 
     const texture = service.textureFile(DEFAULT_BOARD_THEME_ID);
     expect(texture !== null && existsSync(texture)).toBe(true);
     expect(service.textureFile('board-beast-games')).not.toBeNull();
+    expect(service.boardArtFile('drop-9rdwe', 'preview')).not.toBeNull();
+    expect(service.boardArtFile('drop-9rdwe', 'board3d')).not.toBeNull();
+    expect(service.boardArtFile('drop-9rdwe', 'coordinates')).not.toBeNull();
+    expect(service.boardArtFile('board-beast-games', 'preview')).not.toBeNull();
+    expect(service.boardArtFile('board-beast-games', 'board3d')).toBeNull();
+    expect(service.boardArtFile('board-default', 'preview')).toBeNull();
+    expect(service.boardArtFile('drop-m7969', 'coordinates')).toBeNull();
+    expect(service.boardArtFile('drop-9rdwe', 'bogus')).toBeNull();
     const jpeg = BOARD_BACKGROUNDS.find((bg) => bg.file.endsWith('.jpg'));
     const background = service.backgroundFile(jpeg?.id ?? BOARD_BACKGROUNDS[0]?.id ?? '');
     expect(background !== null && existsSync(background)).toBe(true);
@@ -209,11 +240,20 @@ describe('board routes', { tags: ['integration'] }, () => {
       expect(texture.status).toBe(200);
       expect(texture.headers.get('content-type')).toContain('image/png');
 
+      const kinds = ['preview', 'board3d', 'coordinates'] as const;
+      const artStatuses = await Promise.all(
+        kinds.map(async (kind) => (await fetch(`${base}/board-assets/drop-9rdwe/${kind}`)).status)
+      );
+      expect(artStatuses).toEqual([200, 200, 200]);
+      expect((await fetch(`${base}/board-assets/board-beast-games/preview`)).status).toBe(200);
+
       const backgroundId = BOARD_BACKGROUNDS[0]?.id ?? '';
       expect((await fetch(`${base}/background-assets/${backgroundId}`)).status).toBe(200);
       expect((await fetch(`${base}/background-assets/bg-c4wi9/game`)).status).toBe(200);
 
       expect((await fetch(`${base}/board-assets/board-nope.png`)).status).toBe(404);
+      expect((await fetch(`${base}/board-assets/board-default/preview`)).status).toBe(404);
+      expect((await fetch(`${base}/board-assets/drop-9rdwe/bogus`)).status).toBe(404);
       expect((await fetch(`${base}/background-assets/bg-nope`)).status).toBe(404);
       expect((await fetch(`${base}/background-assets/bg-nope/game`)).status).toBe(404);
       expect((await fetch(`${base}/background-assets/bg-cosmos/game`)).status).toBe(404);

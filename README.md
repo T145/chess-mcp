@@ -376,11 +376,14 @@ derived from Chess.com's own data:
   backdrop: one 1600 px render at `200.png` (or `.jpg`), under its own catalog id.
   They carry the same drop names — `nudpd` is Endgame Heroes' board, `ohdxn` is
   Band Class' — and their two square colours are sampled from the render so the
-  swatch reads correctly before the file arrives.
+  swatch reads correctly before the file arrives. Each drop folder also publishes a
+  180 px `square_preview.png` for 44 of the 46 boards, a `3dboardcoordinates.png`
+  overlay for 43, and a `3dboard.jpg` surface for seven (`9rdwe`, `yz3ye`, `4fs27`,
+  `g715q`, `koydd`, `shuiq`, `6m5lc`).
 - **1 event board**, the Trap Door edition's **Beast Games** render at
   `assets-themes.chess.com/image/boards/trap_door/200.png`, with its square colours
-  sampled from the render.
-- **74 backdrops** (75 artworks): 46 monthly-drop themes whose 47 artworks cover
+  sampled from the render and a `square_preview.png` beside it.
+- **76 backdrops** (77 artworks): 46 monthly-drop themes whose 47 artworks cover
   menu and in-game variants — the March 2025 drop is one **Bots - Martin's
   Family** theme that swaps to its second artwork while a game or course is open
   — named on the same drop calendar as the seasonal piece sets. The archive's
@@ -392,21 +395,24 @@ derived from Chess.com's own data:
   **FIDE World Rapid** (`ny2xi`), **Collegiate Chess League Spring** (`2601n`)
   and **BlitzChamps: Maryland** (`zzqhc`), and Halloween 2025 II is **Chess The
   Musical**. The remaining entries are the Beast Games stage at
-  `backgrounds/trap_door/background.png` and 27 board-library originals from
+  `backgrounds/trap_door/background.png` and 29 board-library originals from
   `images.chesscomfiles.com/chess-themes/backgrounds/originals/large/`:
   **Standard** (the flat Classic art), **Light**, **Wood**, **Tournament**,
   **Staunton**, **Newspaper**, **Tigers**, **Nature**, **Sky**, **Cosmos**
   (`space.png`), **Ocean**, **Metal**, **Gothic**, **Marble**, **Neon**,
   **Graffiti**, **Bubblegum**, **Lolz**, **8-Bit**, **Bases**, **Blues**, **Dash**,
-  **Icy Sea**, **Walnut**, **Game Room**, **Collegiate Chess League Fall** and
-  **Classic**.
+  **Icy Sea**, **Walnut**, **Game Room**, **Collegiate Chess League Fall**,
+  **Clans**, **Royale** and **Classic**.
 
 `BoardAssetService` downloads textures into `<data-dir>/boards/<board-id>.<ext>`
-(300 px, falling back to 150) and backdrops into
+(300 px, falling back to 150), extra board artwork into
+`<data-dir>/boards/<board-id>-<kind>.<ext>`, and backdrops into
 `<data-dir>/backgrounds/<background-id>.<ext>` (a theme's in-game artwork as
-`<background-id>-game.<ext>`), served at `/board-assets/<id>.<ext>`,
+`<background-id>-game.<ext>`). They are served at `/board-assets/<id>.<ext>`,
+`/board-assets/<id>/<kind>` (`preview`, `board3d`, `coordinates`),
 `/background-assets/<id>` and `/background-assets/<id>/game`. The catalog
-arrives at `/api/boards`. A texture
+arrives at `/api/boards`; the picker draws a board's `previewUrl` artwork when it
+has one and falls back to the texture or square colours. A texture
 paints the squares instead of the two hex colours. A chosen backdrop fills the
 viewport behind the whole app — fixed, scrimmed and lifted for legibility — so the
 artwork reads around the board instead of only in a thin frame. A theme with two
@@ -420,7 +426,8 @@ Each catalog entry carries its author, license, and source URL, which the picker
 displays. The `Classic` piece set is excluded because it duplicates Default; `Icy
 Sea` is excluded because its CDN files are white silhouette/mask images; `Chesskid`
 is excluded because it is the same art as `Club` on all 12 pieces (and never
-published a 300 px render, unlike `Club`).
+published a 300 px render, unlike `Club`); the guest-default `ejgfv` set repeats
+`Neo` (0.993 silhouette similarity, same ink tone).
 
 ## Play against an LLM
 

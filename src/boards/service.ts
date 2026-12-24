@@ -5,6 +5,7 @@ import path from 'node:path';
 import { BOARD_BACKGROUNDS } from '../shared/boardBackgrounds.js';
 import { ALL_BOARD_THEMES, BOARD_ASSET_TOTAL } from '../shared/boardCatalog.js';
 import type {
+  BoardArtKind,
   BoardBackgroundDefinition,
   BoardBackgroundEntry,
   BoardBackgroundImage,
@@ -27,7 +28,7 @@ const BOARD_SIZES = [300, 150] as const;
 const USER_AGENT = 'Mozilla/5.0 (compatible; chess-mcp/0.1; board-assets)';
 const ATTEMPTS = 3;
 const TIMEOUT_MS = 30_000;
-const TEXTURE_COUNT = ALL_BOARD_THEMES.length;
+const BOARD_ART_KINDS: readonly BoardArtKind[] = ['preview', 'board3d', 'coordinates'];
 
 interface BoardAssetServiceOptions {
   dataDir: string;
@@ -63,6 +64,14 @@ function gameBackgroundName(backgroundId: string): string {
   return `${backgroundId}-game`;
 }
 
+function isBoardArtKind(value: string): value is BoardArtKind {
+  return BOARD_ART_KINDS.some((kind) => kind === value);
+}
+
+function boardArtName(themeId: string, kind: BoardArtKind): string {
+  return `${themeId}-${kind}`;
+}
+
 /** A backdrop artwork's remote URL: its explicit source, or its drop catalog id. */
 function backgroundUrl(backgroundId: string, image: Readonly<BoardBackgroundImage>): string {
   return image.url ?? `${BACKGROUND_BASE}/${backgroundId.replace(/^bg-/u, '')}/${image.file}`;
@@ -73,15 +82,16 @@ function findBackground(backgroundId: string): BoardBackgroundDefinition | undef
 }
 
 /**
- * Owns the board textures and backdrops. Textures live in
- * `<data-dir>/boards/<theme-id>.<ext>` and backdrops in
- * `<data-dir>/backgrounds/<background-id>.<ext>` (a theme's in-game artwork as
- * `<background-id>-game.<ext>`), served by the HTTP app at
- * `/board-assets/<theme-id>.<ext>`, `/background-assets/<background-id>` and
- * `/background-assets/<background-id>/game`.
+ * Owns the board textures, extra board artwork and backdrops. Textures live in
+ * `<data-dir>/boards/<theme-id>.<ext>`, extra board artwork in
+ * `<data-dir>/boards/<theme-id>-<kind>.<ext>` (`preview`, `board3d` or
+ * `coordinates`), and backdrops in `<data-dir>/backgrounds/<background-id>.<ext>`
+ * (a theme's in-game artwork as `<background-id>-game.<ext>`). Served by the HTTP
+ * app at `/board-assets/<theme-id>.<ext>`, `/board-assets/<theme-id>/<kind>`,
+ * `/background-assets/<background-id>` and `/background-assets/<background-id>/game`.
  *
  * Square colours are catalog data rather than an asset, so every board is
- * playable on a cold cache; only the texture and the backdrop need downloading.
+ * playable on a cold cache; only the texture, artwork and backdrop need downloading.
  */
 export class BoardAssetService {
   readonly root: string;
@@ -127,7 +137,10 @@ export class BoardAssetService {
       const ready = this.textureFile(theme.id) !== null;
       return {
         ...theme,
-        textureUrl: ready ? `/board-assets/${theme.id}.${textureExtension(theme)}` : null
+        textureUrl: ready ? `/board-assets/${theme.id}.${textureExtension(theme)}` : null,
+        previewUrl: this.boardArtUrl(theme.id, 'preview'),
+        board3dUrl: this.boardArtUrl(theme.id, 'board3d'),
+        coordinatesUrl: this.boardArtUrl(theme.id, 'coordinates')
       };
     });
     const backgrounds: BoardBackgroundEntry[] = [];
@@ -156,6 +169,22 @@ export class BoardAssetService {
     return textureExtension(theme) === 'png' && !isPngFile(file) ? null : file;
   }
 
+  /** Absolute path for a ready board artwork, or null. */
+  boardArtFile(themeId: string, kind: string): string | null {
+    if (!isBoardArtKind(kind)) return null;
+    const theme = ALL_BOARD_THEMES.find((candidate) => candidate.id === themeId);
+    const source = theme?.art?.[kind];
+    if (theme === undefined || source === undefined) return null;
+    const extension = extensionOf(source);
+    const file = path.join(this.root, `${boardArtName(theme.id, kind)}.${extension}`);
+    if (!existsSync(file)) return null;
+    return extension === 'png' && !isPngFile(file) ? null : file;
+  }
+
+  private boardArtUrl(themeId: string, kind: BoardArtKind): string | null {
+    return this.boardArtFile(themeId, kind) === null ? null : `/board-assets/${themeId}/${kind}`;
+  }
+
   /** Absolute path for a ready backdrop, or null. */
   backgroundFile(backgroundId: string): string | null {
     const background = findBackground(backgroundId);
@@ -181,13 +210,13 @@ export class BoardAssetService {
   private async downloadAll(): Promise<void> {
     this.status = { ...this.status, phase: 'downloading', error: null };
     this.log(
-      `Boards: checking ${TEXTURE_COUNT} textures and ${BOARD_BACKGROUNDS.length} backdrops`
+      `Boards: checking ${ALL_BOARD_THEMES.length} board themes and ${BOARD_BACKGROUNDS.length} backdrops`
     );
     await mkdir(this.root, { recursive: true });
     await mkdir(this.backgroundsRoot, { recursive: true });
 
     let failures = 0;
-    failures += await this.processTextures(0);
+    failures += await this.processBoards(0);
     failures += await this.processBackdrops(0);
 
     const ready = this.readyCount();
@@ -201,17 +230,17 @@ export class BoardAssetService {
   }
 
   /**
-   * Fetch one texture at a time, tallying failures so a single dead slug cannot
-   * sink the rest. Recursive rather than a loop, which keeps the passes
+   * Fetch one board theme at a time, tallying failures so a single dead slug
+   * cannot sink the rest. Recursive rather than a loop, which keeps the passes
    * sequential without an `await` inside a loop.
    */
-  private async processTextures(index: number): Promise<number> {
+  private async processBoards(index: number): Promise<number> {
     const theme = ALL_BOARD_THEMES[index];
     if (!theme) return 0;
     let failures = 0;
-    if (!this.textureFile(theme.id)) {
+    if (!this.boardReady(theme)) {
       try {
-        await this.downloadTexture(theme);
+        await this.downloadBoard(theme);
       } catch (error) {
         failures += 1;
         this.log(
@@ -219,7 +248,31 @@ export class BoardAssetService {
         );
       }
     }
-    return failures + (await this.processTextures(index + 1));
+    return failures + (await this.processBoards(index + 1));
+  }
+
+  private boardReady(theme: Readonly<BoardThemeDefinition>): boolean {
+    if (this.textureFile(theme.id) === null) return false;
+    return BOARD_ART_KINDS.every(
+      (kind) => theme.art?.[kind] === undefined || this.boardArtFile(theme.id, kind) !== null
+    );
+  }
+
+  private async downloadBoard(theme: Readonly<BoardThemeDefinition>): Promise<void> {
+    if (this.textureFile(theme.id) === null) await this.downloadTexture(theme);
+    await this.downloadBoardArt(theme);
+  }
+
+  private async downloadBoardArt(theme: Readonly<BoardThemeDefinition>, index = 0): Promise<void> {
+    const kind = BOARD_ART_KINDS[index];
+    if (kind === undefined) return;
+    const source = theme.art?.[kind];
+    if (source !== undefined && this.boardArtFile(theme.id, kind) === null) {
+      const extension = extensionOf(source);
+      const target = path.join(this.root, `${boardArtName(theme.id, kind)}.${extension}`);
+      await writeFile(target, await this.fetchFile(source, extension === 'png' ? 'png' : 'bytes'));
+    }
+    await this.downloadBoardArt(theme, index + 1);
   }
 
   private async processBackdrops(index: number): Promise<number> {
@@ -242,7 +295,11 @@ export class BoardAssetService {
   }
 
   private readyCount(): number {
-    const textures = ALL_BOARD_THEMES.filter((theme) => this.textureFile(theme.id) !== null).length;
+    const boards = ALL_BOARD_THEMES.reduce(
+      (ready, theme) =>
+        ready + (this.textureFile(theme.id) === null ? 0 : 1) + this.readyBoardArtCount(theme),
+      0
+    );
     const backdrops = BOARD_BACKGROUNDS.reduce(
       (ready, background) =>
         ready +
@@ -250,7 +307,16 @@ export class BoardAssetService {
         (this.gameBackgroundFile(background.id) === null ? 0 : 1),
       0
     );
-    return textures + backdrops;
+    return boards + backdrops;
+  }
+
+  private readyBoardArtCount(theme: Readonly<BoardThemeDefinition>): number {
+    return BOARD_ART_KINDS.reduce(
+      (ready, kind) =>
+        ready +
+        (theme.art?.[kind] !== undefined && this.boardArtFile(theme.id, kind) !== null ? 1 : 0),
+      0
+    );
   }
 
   /** Fetch one board's artwork: a named theme render, a drop render, or a texture. */
@@ -339,5 +405,5 @@ export class BoardAssetService {
 
 export type BoardRoutes = Pick<
   BoardAssetService,
-  'catalog' | 'textureFile' | 'backgroundFile' | 'gameBackgroundFile'
+  'catalog' | 'textureFile' | 'boardArtFile' | 'backgroundFile' | 'gameBackgroundFile'
 >;

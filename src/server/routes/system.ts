@@ -94,6 +94,15 @@ export function registerSystemRoutes(app: Express, ctx: Readonly<ServerContext>)
     res.sendFile(file, { dotfiles: 'allow' });
   });
 
+  app.get('/board-assets/:boardThemeId/:kind', (req, res) => {
+    const file = boards?.boardArtFile(req.params.boardThemeId, req.params.kind);
+    if (!file) {
+      res.status(404).json({ error: 'Board artwork not found' });
+      return;
+    }
+    res.sendFile(file, { dotfiles: 'allow' });
+  });
+
   app.get('/background-assets/:backgroundId/game', (req, res) => {
     const file = boards?.gameBackgroundFile(req.params.backgroundId);
     if (!file) {

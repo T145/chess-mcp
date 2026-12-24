@@ -11,6 +11,18 @@ interface BoardThemeMetadata {
   readonly sourceUrl: string;
 }
 
+/** Extra artwork published beside a board's drop or event render. */
+export interface BoardArtwork {
+  /** 2x2 square preview used by the board picker. */
+  readonly preview?: string;
+  /** 1024 px board surface render for a 3D board. */
+  readonly board3d?: string;
+  /** Transparent coordinate overlay for the 3D board surface. */
+  readonly coordinates?: string;
+}
+
+export type BoardArtKind = keyof BoardArtwork;
+
 /**
  * A board's square colours, plus the texture Chess.com renders for the same
  * style. The colours alone are enough to play on, so a board stays usable before
@@ -25,6 +37,8 @@ export interface BoardThemeDefinition extends BoardThemeMetadata {
   readonly drop?: { readonly id: string; readonly file: '200.png' | '200.jpg' };
   /** Full-board render for a named theme folder; drop boards use `drop`. */
   readonly image?: string;
+  /** Extra artwork published in the drop or event folder. */
+  readonly art?: BoardArtwork;
 }
 
 /** One artwork file for a backdrop, with an explicit source URL when it has one. */
@@ -42,9 +56,12 @@ export interface BoardBackgroundDefinition extends BoardThemeMetadata, BoardBack
   readonly game?: BoardBackgroundImage;
 }
 
-/** A board as sent to the web app; `textureUrl` is null until the file is ready. */
+/** A board as sent to the web app; URLs are null until their files are ready. */
 export interface BoardThemeEntry extends BoardThemeDefinition {
   readonly textureUrl: string | null;
+  readonly previewUrl: string | null;
+  readonly board3dUrl: string | null;
+  readonly coordinatesUrl: string | null;
 }
 
 /** A backdrop as sent to the web app, with its served artwork URLs. */

@@ -1,425 +1,137 @@
 import { CHESSCOM } from './boardProvenance.js';
-import type { BoardThemeDefinition } from './boardTypes.js';
+import type { BoardArtwork, BoardThemeDefinition } from './boardTypes.js';
+
+const DROP_ART_BASE = 'https://assets-themes.chess.com/image';
+
+type DropFile = '200.png' | '200.jpg';
+type DropArtKind = keyof BoardArtwork;
+
+/** Files each drop folder publishes beside its 200 px board render. */
+const DROP_ART_FILES: Readonly<Record<DropArtKind, string>> = {
+  preview: 'square_preview.png',
+  board3d: '3dboard.jpg',
+  coordinates: '3dboardcoordinates.png'
+};
+
+function dropArtwork(id: string, kinds: readonly DropArtKind[]): BoardArtwork {
+  const artwork: Partial<Record<DropArtKind, string>> = {};
+  for (const kind of kinds) artwork[kind] = `${DROP_ART_BASE}/${id}/${DROP_ART_FILES[kind]}`;
+  return artwork;
+}
+
+function dropBoard(
+  id: string,
+  name: string,
+  light: string,
+  dark: string,
+  file: DropFile,
+  kinds: readonly DropArtKind[]
+): BoardThemeDefinition {
+  return {
+    ...CHESSCOM,
+    id: `drop-${id}`,
+    name,
+    light,
+    dark,
+    texture: null,
+    drop: { id, file },
+    art: dropArtwork(id, kinds)
+  };
+}
 
 /**
  * Boards that ship with a monthly drop, one 1600 px board render each, keyed by
  * the drop catalog id on `assets-themes.chess.com`. The square colours are sampled
  * from the render so a board is presentable before its file arrives, and the domain
- * is the same drop calendar the seasonal piece sets and backdrops follow.
+ * is the same drop calendar the seasonal piece sets and backdrops follow. Each
+ * drop folder also publishes a 2x2 square preview, usually a coordinate overlay,
+ * and for a few a 3D board surface render.
  */
 export const DROP_BOARDS: readonly BoardThemeDefinition[] = [
-  {
-    ...CHESSCOM,
-    id: 'drop-9rdwe',
-    name: 'February 2024',
-    light: '#e0e0d0',
-    dark: '#709050',
-    texture: null,
-    drop: { id: '9rdwe', file: '200.png' }
-  },
-  {
-    ...CHESSCOM,
-    id: 'drop-yz3ye',
-    name: 'February 2024 II',
-    light: '#e0e0d0',
-    dark: '#709050',
-    texture: null,
-    drop: { id: 'yz3ye', file: '200.png' }
-  },
-  {
-    ...CHESSCOM,
-    id: 'drop-1onuw',
-    name: 'April 2024',
-    light: '#f0f0f0',
-    dark: '#e02050',
-    texture: null,
-    drop: { id: '1onuw', file: '200.png' }
-  },
-  {
-    ...CHESSCOM,
-    id: 'drop-21tlc',
-    name: 'April 2024 II',
-    light: '#f0f0f0',
-    dark: '#7090b0',
-    texture: null,
-    drop: { id: '21tlc', file: '200.png' }
-  },
-  {
-    ...CHESSCOM,
-    id: 'drop-9194w',
-    name: 'April 2024 III',
-    light: '#f0f0e0',
-    dark: '#e0a020',
-    texture: null,
-    drop: { id: '9194w', file: '200.png' }
-  },
-  {
-    ...CHESSCOM,
-    id: 'drop-r7xva',
-    name: 'April 2024 IV',
-    light: '#f0f0e0',
-    dark: '#f07020',
-    texture: null,
-    drop: { id: 'r7xva', file: '200.png' }
-  },
-  {
-    ...CHESSCOM,
-    id: 'drop-roktl',
-    name: 'April 2024 V',
-    light: '#f0f0f0',
-    dark: '#20d0b0',
-    texture: null,
-    drop: { id: 'roktl', file: '200.png' }
-  },
-  {
-    ...CHESSCOM,
-    id: 'drop-t82vc',
-    name: 'April 2024 VI',
-    light: '#f0f0f0',
-    dark: '#00a0d0',
-    texture: null,
-    drop: { id: 't82vc', file: '200.png' }
-  },
-  {
-    ...CHESSCOM,
-    id: 'drop-tin4a',
-    name: 'April 2024 VII',
-    light: '#f0f0f0',
-    dark: '#7060f0',
-    texture: null,
-    drop: { id: 'tin4a', file: '200.png' }
-  },
-  {
-    ...CHESSCOM,
-    id: 'drop-ovw63',
-    name: 'July 2024',
-    light: '#f0f0e0',
-    dark: '#1060a0',
-    texture: null,
-    drop: { id: 'ovw63', file: '200.jpg' }
-  },
-  {
-    ...CHESSCOM,
-    id: 'drop-jz5it',
-    name: 'August 2024',
-    light: '#f0f0e0',
-    dark: '#608050',
-    texture: null,
-    drop: { id: 'jz5it', file: '200.jpg' }
-  },
-  {
-    ...CHESSCOM,
-    id: 'drop-k3lxf',
-    name: 'September 2024',
-    light: '#f0f0e0',
-    dark: '#5060e0',
-    texture: null,
-    drop: { id: 'k3lxf', file: '200.jpg' }
-  },
-  {
-    ...CHESSCOM,
-    id: 'drop-a8f7g',
-    name: 'Halloween 2024',
-    light: '#b0d060',
-    dark: '#509040',
-    texture: null,
-    drop: { id: 'a8f7g', file: '200.jpg' }
-  },
-  {
-    ...CHESSCOM,
-    id: 'drop-bpt5w',
-    name: 'Halloween 2024 II',
-    light: '#d0e0b0',
-    dark: '#d08030',
-    texture: null,
-    drop: { id: 'bpt5w', file: '200.jpg' }
-  },
-  {
-    ...CHESSCOM,
-    id: 'drop-t6ty5',
-    name: 'November 2024',
-    light: '#f0d0b0',
-    dark: '#e0d0a0',
-    texture: null,
-    drop: { id: 't6ty5', file: '200.jpg' }
-  },
-  {
-    ...CHESSCOM,
-    id: 'drop-htanm',
-    name: "Valentine's 2025",
-    light: '#f0f0f0',
-    dark: '#f0a0a0',
-    texture: null,
-    drop: { id: 'htanm', file: '200.png' }
-  },
-  {
-    ...CHESSCOM,
-    id: 'drop-3mabi',
-    name: 'March 2025',
-    light: '#f0d090',
-    dark: '#e0c080',
-    texture: null,
-    drop: { id: '3mabi', file: '200.jpg' }
-  },
-  {
-    ...CHESSCOM,
-    id: 'drop-koydd',
-    name: 'March 2025 II',
-    light: '#f0f0f0',
-    dark: '#60a070',
-    texture: null,
-    drop: { id: 'koydd', file: '200.png' }
-  },
-  {
-    ...CHESSCOM,
-    id: 'drop-4fs27',
-    name: 'April 2025',
-    light: '#f0f0f0',
-    dark: '#5090f0',
-    texture: null,
-    drop: { id: '4fs27', file: '200.png' }
-  },
-  {
-    ...CHESSCOM,
-    id: 'drop-g715q',
-    name: 'April 2025 II',
-    light: '#f0f0f0',
-    dark: '#e090a0',
-    texture: null,
-    drop: { id: 'g715q', file: '200.png' }
-  },
-  {
-    ...CHESSCOM,
-    id: 'drop-iga7j',
-    name: 'April 2025 III',
-    light: '#f0f0d0',
-    dark: '#709090',
-    texture: null,
-    drop: { id: 'iga7j', file: '200.png' }
-  },
-  {
-    ...CHESSCOM,
-    id: 'drop-tcfx9',
-    name: 'May 2025',
-    light: '#404040',
-    dark: '#202010',
-    texture: null,
-    drop: { id: 'tcfx9', file: '200.png' }
-  },
-  {
-    ...CHESSCOM,
-    id: 'drop-tpsyf',
-    name: 'June 2025',
-    light: '#b0a080',
-    dark: '#203030',
-    texture: null,
-    drop: { id: 'tpsyf', file: '200.png' }
-  },
-  {
-    ...CHESSCOM,
-    id: 'drop-dq9ed',
-    name: 'July 2025',
-    light: '#e0e0e0',
-    dark: '#608090',
-    texture: null,
-    drop: { id: 'dq9ed', file: '200.png' }
-  },
-  {
-    ...CHESSCOM,
-    id: 'drop-kjmqc',
-    name: 'August 2025',
-    light: '#f0e0b0',
-    dark: '#f07070',
-    texture: null,
-    drop: { id: 'kjmqc', file: '200.png' }
-  },
-  {
-    ...CHESSCOM,
-    id: 'drop-tru8a',
-    name: 'Halloween 2025',
-    light: '#e0e0d0',
-    dark: '#f07020',
-    texture: null,
-    drop: { id: 'tru8a', file: '200.png' }
-  },
-  {
-    ...CHESSCOM,
-    id: 'drop-v41ks',
-    name: 'November 2025',
-    light: '#e0d0b0',
-    dark: '#a09070',
-    texture: null,
-    drop: { id: 'v41ks', file: '200.png' }
-  },
-  {
-    ...CHESSCOM,
-    id: 'drop-hb1ws',
-    name: 'Holiday',
-    light: '#c0e0f0',
-    dark: '#30a0d0',
-    texture: null,
-    drop: { id: 'hb1ws', file: '200.png' }
-  },
-  {
-    ...CHESSCOM,
-    id: 'drop-my2xa',
-    name: 'Holiday II',
-    light: '#d0d0d0',
-    dark: '#807070',
-    texture: null,
-    drop: { id: 'my2xa', file: '200.png' }
-  },
-  {
-    ...CHESSCOM,
-    id: 'drop-j8k4t',
-    name: 'Winter Athletes',
-    light: '#e0e0e0',
-    dark: '#c0c0c0',
-    texture: null,
-    drop: { id: 'j8k4t', file: '200.png' }
-  },
-  {
-    ...CHESSCOM,
-    id: 'drop-jxg6w',
-    name: 'Winter Athletes II',
-    light: '#d0e0f0',
-    dark: '#5080b0',
-    texture: null,
-    drop: { id: 'jxg6w', file: '200.png' }
-  },
-  {
-    ...CHESSCOM,
-    id: 'drop-e4v0l',
-    name: 'K-Pop',
-    light: '#e0e0f0',
-    dark: '#e09080',
-    texture: null,
-    drop: { id: 'e4v0l', file: '200.png' }
-  },
-  {
-    ...CHESSCOM,
-    id: 'drop-sgkuj',
-    name: 'The Circus',
-    light: '#709050',
-    dark: '#608040',
-    texture: null,
-    drop: { id: 'sgkuj', file: '200.png' }
-  },
-  {
-    ...CHESSCOM,
-    id: 'drop-46oep',
-    name: 'May 2026',
-    light: '#e0d0b0',
-    dark: '#b08060',
-    texture: null,
-    drop: { id: '46oep', file: '200.png' }
-  },
-  {
-    ...CHESSCOM,
-    id: 'drop-9y9wo',
-    name: 'May 2026 II',
-    light: '#e0e0e0',
-    dark: '#909080',
-    texture: null,
-    drop: { id: '9y9wo', file: '200.png' }
-  },
-  {
-    ...CHESSCOM,
-    id: 'drop-p29qs',
-    name: 'May 2026 III',
-    light: '#f0c070',
-    dark: '#b07040',
-    texture: null,
-    drop: { id: 'p29qs', file: '200.png' }
-  },
-  {
-    ...CHESSCOM,
-    id: 'drop-shuiq',
-    name: 'May 2026 IV',
-    light: '#709050',
-    dark: '#205000',
-    texture: null,
-    drop: { id: 'shuiq', file: '200.png' }
-  },
-  {
-    ...CHESSCOM,
-    id: 'drop-6m5lc',
-    name: 'Aliens',
-    light: '#b0d0d0',
-    dark: '#90c0d0',
-    texture: null,
-    drop: { id: '6m5lc', file: '200.jpg' }
-  },
-  {
-    ...CHESSCOM,
-    id: 'drop-h0jho',
-    name: 'Aliens II',
-    light: '#b0b0f0',
-    dark: '#7060f0',
-    texture: null,
-    drop: { id: 'h0jho', file: '200.png' }
-  },
-  {
-    ...CHESSCOM,
-    id: 'drop-m7969',
-    name: 'The Woods',
-    light: '#e0d0b0',
-    dark: '#c08050',
-    texture: null,
-    drop: { id: 'm7969', file: '200.png' }
-  },
-  {
-    ...CHESSCOM,
-    id: 'drop-nohwo',
-    name: 'The Odyssey',
-    light: '#e0f0f0',
-    dark: '#a0d0f0',
-    texture: null,
-    drop: { id: 'nohwo', file: '200.png' }
-  },
-  {
-    ...CHESSCOM,
-    id: 'drop-ohdxn',
-    name: 'Band Class',
-    light: '#f0e0c0',
-    dark: '#909090',
-    texture: null,
-    drop: { id: 'ohdxn', file: '200.png' }
-  },
-  {
-    ...CHESSCOM,
-    id: 'drop-bin2s',
-    name: 'Cryptids',
-    light: '#b0e070',
-    dark: '#90c050',
-    texture: null,
-    drop: { id: 'bin2s', file: '200.png' }
-  },
-  {
-    ...CHESSCOM,
-    id: 'drop-bju81',
-    name: 'Cryptids II',
-    light: '#f0f0e0',
-    dark: '#c0a060',
-    texture: null,
-    drop: { id: 'bju81', file: '200.png' }
-  },
-  {
-    ...CHESSCOM,
-    id: 'drop-ud02b',
-    name: 'Grand Chess Auto',
-    light: '#f0e0e0',
-    dark: '#4080a0',
-    texture: null,
-    drop: { id: 'ud02b', file: '200.png' }
-  },
-  {
-    ...CHESSCOM,
-    id: 'drop-nudpd',
-    name: 'Endgame Heroes',
-    light: '#d0e0c0',
-    dark: '#90a090',
-    texture: null,
-    drop: { id: 'nudpd', file: '200.png' }
-  }
+  dropBoard('9rdwe', 'February 2024', '#e0e0d0', '#709050', '200.png', [
+    'preview',
+    'board3d',
+    'coordinates'
+  ]),
+  dropBoard('yz3ye', 'February 2024 II', '#e0e0d0', '#709050', '200.png', [
+    'preview',
+    'board3d',
+    'coordinates'
+  ]),
+  dropBoard('1onuw', 'April 2024', '#f0f0f0', '#e02050', '200.png', ['preview', 'coordinates']),
+  dropBoard('21tlc', 'April 2024 II', '#f0f0f0', '#7090b0', '200.png', ['preview', 'coordinates']),
+  dropBoard('9194w', 'April 2024 III', '#f0f0e0', '#e0a020', '200.png', ['preview', 'coordinates']),
+  dropBoard('r7xva', 'April 2024 IV', '#f0f0e0', '#f07020', '200.png', ['preview', 'coordinates']),
+  dropBoard('roktl', 'April 2024 V', '#f0f0f0', '#20d0b0', '200.png', ['preview', 'coordinates']),
+  dropBoard('t82vc', 'April 2024 VI', '#f0f0f0', '#00a0d0', '200.png', ['preview', 'coordinates']),
+  dropBoard('tin4a', 'April 2024 VII', '#f0f0f0', '#7060f0', '200.png', ['preview', 'coordinates']),
+  dropBoard('ovw63', 'July 2024', '#f0f0e0', '#1060a0', '200.jpg', ['preview', 'coordinates']),
+  dropBoard('jz5it', 'August 2024', '#f0f0e0', '#608050', '200.jpg', ['preview', 'coordinates']),
+  dropBoard('k3lxf', 'September 2024', '#f0f0e0', '#5060e0', '200.jpg', ['preview', 'coordinates']),
+  dropBoard('a8f7g', 'Halloween 2024', '#b0d060', '#509040', '200.jpg', ['preview', 'coordinates']),
+  dropBoard('bpt5w', 'Halloween 2024 II', '#d0e0b0', '#d08030', '200.jpg', [
+    'preview',
+    'coordinates'
+  ]),
+  dropBoard('t6ty5', 'November 2024', '#f0d0b0', '#e0d0a0', '200.jpg', ['preview', 'coordinates']),
+  dropBoard('htanm', "Valentine's 2025", '#f0f0f0', '#f0a0a0', '200.png', []),
+  dropBoard('3mabi', 'March 2025', '#f0d090', '#e0c080', '200.jpg', ['preview', 'coordinates']),
+  dropBoard('koydd', 'March 2025 II', '#f0f0f0', '#60a070', '200.png', [
+    'preview',
+    'board3d',
+    'coordinates'
+  ]),
+  dropBoard('4fs27', 'April 2025', '#f0f0f0', '#5090f0', '200.png', [
+    'preview',
+    'board3d',
+    'coordinates'
+  ]),
+  dropBoard('g715q', 'April 2025 II', '#f0f0f0', '#e090a0', '200.png', [
+    'preview',
+    'board3d',
+    'coordinates'
+  ]),
+  dropBoard('iga7j', 'April 2025 III', '#f0f0d0', '#709090', '200.png', ['preview', 'coordinates']),
+  dropBoard('tcfx9', 'May 2025', '#404040', '#202010', '200.png', ['preview', 'coordinates']),
+  dropBoard('tpsyf', 'June 2025', '#b0a080', '#203030', '200.png', []),
+  dropBoard('dq9ed', 'July 2025', '#e0e0e0', '#608090', '200.png', ['preview', 'coordinates']),
+  dropBoard('kjmqc', 'August 2025', '#f0e0b0', '#f07070', '200.png', ['preview', 'coordinates']),
+  dropBoard('tru8a', 'Halloween 2025', '#e0e0d0', '#f07020', '200.png', ['preview', 'coordinates']),
+  dropBoard('v41ks', 'November 2025', '#e0d0b0', '#a09070', '200.png', ['preview', 'coordinates']),
+  dropBoard('hb1ws', 'Holiday', '#c0e0f0', '#30a0d0', '200.png', ['preview', 'coordinates']),
+  dropBoard('my2xa', 'Holiday II', '#d0d0d0', '#807070', '200.png', ['preview', 'coordinates']),
+  dropBoard('j8k4t', 'Winter Athletes', '#e0e0e0', '#c0c0c0', '200.png', [
+    'preview',
+    'coordinates'
+  ]),
+  dropBoard('jxg6w', 'Winter Athletes II', '#d0e0f0', '#5080b0', '200.png', [
+    'preview',
+    'coordinates'
+  ]),
+  dropBoard('e4v0l', 'K-Pop', '#e0e0f0', '#e09080', '200.png', ['preview', 'coordinates']),
+  dropBoard('sgkuj', 'The Circus', '#709050', '#608040', '200.png', ['preview', 'coordinates']),
+  dropBoard('46oep', 'May 2026', '#e0d0b0', '#b08060', '200.png', ['preview', 'coordinates']),
+  dropBoard('9y9wo', 'May 2026 II', '#e0e0e0', '#909080', '200.png', ['preview', 'coordinates']),
+  dropBoard('p29qs', 'May 2026 III', '#f0c070', '#b07040', '200.png', ['preview', 'coordinates']),
+  dropBoard('shuiq', 'May 2026 IV', '#709050', '#205000', '200.png', [
+    'preview',
+    'board3d',
+    'coordinates'
+  ]),
+  dropBoard('6m5lc', 'Aliens', '#b0d0d0', '#90c0d0', '200.jpg', [
+    'preview',
+    'board3d',
+    'coordinates'
+  ]),
+  dropBoard('h0jho', 'Aliens II', '#b0b0f0', '#7060f0', '200.png', ['preview', 'coordinates']),
+  dropBoard('m7969', 'The Woods', '#e0d0b0', '#c08050', '200.png', ['preview']),
+  dropBoard('nohwo', 'The Odyssey', '#e0f0f0', '#a0d0f0', '200.png', ['preview', 'coordinates']),
+  dropBoard('ohdxn', 'Band Class', '#f0e0c0', '#909090', '200.png', ['preview', 'coordinates']),
+  dropBoard('bin2s', 'Cryptids', '#b0e070', '#90c050', '200.png', ['preview', 'coordinates']),
+  dropBoard('bju81', 'Cryptids II', '#f0f0e0', '#c0a060', '200.png', ['preview', 'coordinates']),
+  dropBoard('ud02b', 'Grand Chess Auto', '#f0e0e0', '#4080a0', '200.png', [
+    'preview',
+    'coordinates'
+  ]),
+  dropBoard('nudpd', 'Endgame Heroes', '#d0e0c0', '#90a090', '200.png', ['preview', 'coordinates'])
 ];

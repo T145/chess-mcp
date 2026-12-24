@@ -4,19 +4,28 @@ import { CheckIcon } from './Icons';
 function BoardSwatch({
   light,
   dark,
+  previewUrl,
   textureUrl
-}: Readonly<{ light: string; dark: string; textureUrl: string | null }>) {
+}: Readonly<{
+  light: string;
+  dark: string;
+  previewUrl: string | null;
+  textureUrl: string | null;
+}>) {
+  const imageUrl = previewUrl ?? textureUrl;
   return (
     <div
       className="grid aspect-square grid-cols-2 grid-rows-2 overflow-hidden rounded-md border border-line bg-cover bg-center"
       style={
-        textureUrl ? { backgroundImage: `url(${textureUrl})`, backgroundSize: 'cover' } : undefined
+        imageUrl === null
+          ? undefined
+          : { backgroundImage: `url(${imageUrl})`, backgroundSize: 'cover' }
       }
     >
-      <span style={{ backgroundColor: light, opacity: textureUrl ? 0 : 1 }} />
-      <span style={{ backgroundColor: dark, opacity: textureUrl ? 0 : 1 }} />
-      <span style={{ backgroundColor: dark, opacity: textureUrl ? 0 : 1 }} />
-      <span style={{ backgroundColor: light, opacity: textureUrl ? 0 : 1 }} />
+      <span style={{ backgroundColor: light, opacity: imageUrl === null ? 1 : 0 }} />
+      <span style={{ backgroundColor: dark, opacity: imageUrl === null ? 1 : 0 }} />
+      <span style={{ backgroundColor: dark, opacity: imageUrl === null ? 1 : 0 }} />
+      <span style={{ backgroundColor: light, opacity: imageUrl === null ? 1 : 0 }} />
     </div>
   );
 }
@@ -50,7 +59,12 @@ export function BoardThemePicker({ themes, selectedId, onSelect }: BoardThemePic
                   : 'border-line bg-panel-2 hover:border-muted/40'
               }`}
             >
-              <BoardSwatch light={theme.light} dark={theme.dark} textureUrl={theme.textureUrl} />
+              <BoardSwatch
+                light={theme.light}
+                dark={theme.dark}
+                previewUrl={theme.previewUrl}
+                textureUrl={theme.textureUrl}
+              />
               <span className="mt-2 flex items-center gap-1.5">
                 <span className="truncate text-sm font-semibold">{theme.name}</span>
                 {active && <CheckIcon className="ml-auto h-4 w-4 shrink-0 text-accent-strong" />}

@@ -14,6 +14,9 @@ export const EVENT_BOARDS: readonly BoardThemeDefinition[] = [
     light: '#dedfe2',
     dark: '#2e2e31',
     texture: null,
-    image: 'https://assets-themes.chess.com/image/boards/trap_door/200.png'
+    image: 'https://assets-themes.chess.com/image/boards/trap_door/200.png',
+    art: {
+      preview: 'https://assets-themes.chess.com/image/boards/trap_door/square_preview.png'
+    }
   }
 ];

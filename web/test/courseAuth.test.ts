@@ -39,6 +39,8 @@ describe('the course author prompt', { tags: ['unit'] }, () => {
       expect(text).toContain('DOI');
       expect(text).toContain('Internet Archive');
       expect(text).toContain('read_url');
+      expect(text).toContain('Italicise the title of a work');
+      expect(text).toContain('an English translation in');
     }
   });
 

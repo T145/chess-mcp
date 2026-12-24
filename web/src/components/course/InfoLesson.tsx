@@ -1,7 +1,8 @@
-import { Fragment, useMemo } from 'react';
+import { Fragment, useMemo, type ReactNode } from 'react';
 
 import type { InformationalLesson } from '../../../../src/shared/course';
 import type { MoveRecord } from '../../../../src/shared/protocol';
+import { emphasisRuns } from '../../lib/emphasis';
 import type { PieceKind } from '../../lib/pieceThemes';
 import { parseSanText, type SanAnchor, type SanMove } from '../../lib/sanText';
 
@@ -93,6 +94,16 @@ function MoveToken({ index, move, selected, onSelect }: Readonly<MoveTokenProps>
   );
 }
 
+/** Reading text: the author's `*emphasis*` draws as italics (a work's title). */
+function ReadingText({ text }: Readonly<{ text: string }>): ReactNode {
+  let offset = 0;
+  return emphasisRuns(text).map((run) => {
+    const key = `${run.italic ? 'em' : 'text'}:${offset}`;
+    offset += run.text.length;
+    return run.italic ? <em key={key}>{run.text}</em> : <Fragment key={key}>{run.text}</Fragment>;
+  });
+}
+
 /** An informational lesson: the reading (with clickable moves) and its sources. */
 export function InfoLesson({
   lesson,
@@ -118,7 +129,7 @@ export function InfoLesson({
       <p className="whitespace-pre-line leading-6 text-ink">
         {items.map(({ index, key, segment }) =>
           segment.kind === 'text' ? (
-            <Fragment key={key}>{segment.text}</Fragment>
+            <ReadingText key={key} text={segment.text} />
           ) : (
             <MoveToken
               key={key}
@@ -146,7 +157,7 @@ export function InfoLesson({
                   rel="noopener noreferrer"
                   className="font-medium text-accent-strong underline decoration-accent/40 underline-offset-2 hover:decoration-accent"
                 >
-                  {citation.title}
+                  <ReadingText text={citation.title} />
                 </a>
                 {byline.length > 0 && <span className="block text-xs text-muted">{byline}</span>}
               </li>

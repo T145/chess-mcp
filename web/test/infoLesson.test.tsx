@@ -39,6 +39,29 @@ describe('an informational lesson', { tags: ['component'] }, () => {
     expect(screen.getByText('Ruy Lopez de Segura, 1561')).toBeTruthy();
   });
 
+  it('draws asterisks around a title as italics, in the reading and in a source', () => {
+    const lesson: InformationalLesson = {
+      id: 'italics',
+      kind: 'informational',
+      title: 'Italics',
+      body: 'Ercole del Rio wrote *Sopra il giuoco degli Scacchi* (On the game of chess) in 1750.',
+      citations: [
+        { title: '*Sopra il giuoco degli Scacchi*, 1750', url: 'https://example.com/delrio' }
+      ]
+    };
+    const { container } = render(
+      <InfoLesson lesson={lesson} anchor={ANCHOR} selectedIndex={null} onSelectMove={() => {}} />
+    );
+
+    const italics = [...container.querySelectorAll('em')].map((em) => em.textContent);
+    expect(italics).toEqual(['Sopra il giuoco degli Scacchi', 'Sopra il giuoco degli Scacchi']);
+    // The asterisks are markup, not text.
+    expect(container.textContent).not.toContain('*');
+    const link = screen.getByRole('link');
+    expect(link.getAttribute('href')).toBe('https://example.com/delrio');
+    expect(link.textContent).toBe('Sopra il giuoco degli Scacchi, 1750');
+  });
+
   it('turns moves into clickable tokens that report their position', () => {
     const onSelectMove = vi.fn<(selection: InfoMoveSelection | null) => void>();
     const lesson: InformationalLesson = {

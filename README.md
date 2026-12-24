@@ -955,6 +955,12 @@ move that gives check is stored as `Qb3+` and mate as `Rxc1#`. Coordinate input
 (`e2e4`) is rejected on authoring calls with a pointer to SAN, since the stored
 course text has to read as algebraic notation.
 
+Reading text is plain prose apart from two conventions: `*asterisks*` around a
+work's title draw as italics (in the body and in a citation `title`), and a
+title in another language is followed by its English translation in
+parentheses — `his 1750 treatise *Sopra il giuoco degli Scacchi* (On the game of
+chess, practical observations)`. An asterisk with no partner stays literal.
+
 Learners and live play are the deliberate exception: step attempts, quiz
 answers, and `make_move` accept SAN, UCI, or a `from`/`to` object, and every
 result is graded and stored in SAN. Game PGN, reviews, move lists, and

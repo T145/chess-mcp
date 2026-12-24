@@ -59,8 +59,13 @@ describe('BoardAssetService', { tags: ['integration'] }, () => {
     const catalog = service.catalog();
     expect(catalog.status.phase).toBe('ready');
     expect(catalog.status.error).toBeNull();
+    expect(catalog.status.ready).toBe(catalog.status.total);
     expect(catalog.backgrounds).toHaveLength(BOARD_BACKGROUNDS.length);
     expect(catalog.themes.every((theme) => theme.textureUrl !== null)).toBe(true);
+    const family = catalog.backgrounds.find((background) => background.id === 'bg-c4wi9');
+    expect(family?.name).toBe("Bots - Martin's Family");
+    expect(family?.gameUrl).toBe('/background-assets/bg-c4wi9/game');
+    expect(catalog.backgrounds.some((background) => background.id === 'bg-u3kbo')).toBe(false);
 
     // Drop boards come from the cosmetic host as one full-board render.
     expect(urls).toContain('https://assets-themes.chess.com/image/nudpd/200.png');
@@ -78,6 +83,21 @@ describe('BoardAssetService', { tags: ['integration'] }, () => {
     expect(urls).toContain(
       'https://images.chesscomfiles.com/chess-themes/backgrounds/originals/large/classic.jpeg'
     );
+    // Library backdrops come from the originals/large folder.
+    expect(urls).toContain(
+      'https://images.chesscomfiles.com/chess-themes/backgrounds/originals/large/space.png'
+    );
+    expect(urls).toContain(
+      'https://images.chesscomfiles.com/chess-themes/backgrounds/originals/large/8_bit.jpg'
+    );
+    expect(urls).toContain(
+      'https://images.chesscomfiles.com/chess-themes/backgrounds/originals/large/game_room.png'
+    );
+    expect(urls).toContain(
+      'https://images.chesscomfiles.com/chess-themes/backgrounds/originals/large/event_ccl.png'
+    );
+    // The Martin's Family theme downloads its in-game artwork from its own drop id.
+    expect(urls).toContain('https://assets-themes.chess.com/image/u3kbo/background.png');
 
     const texture = service.textureFile(DEFAULT_BOARD_THEME_ID);
     expect(texture !== null && existsSync(texture)).toBe(true);
@@ -87,6 +107,14 @@ describe('BoardAssetService', { tags: ['integration'] }, () => {
     expect(background !== null && existsSync(background)).toBe(true);
     expect(service.backgroundFile('bg-trap-door')).not.toBeNull();
     expect(service.backgroundFile('bg-classic')).not.toBeNull();
+    expect(service.backgroundFile('bg-cosmos')).not.toBeNull();
+    expect(service.backgroundFile('bg-8-bit')).not.toBeNull();
+    expect(service.backgroundFile('bg-game-room')).not.toBeNull();
+    expect(service.backgroundFile('bg-collegiate-chess-league-fall')).not.toBeNull();
+    expect(service.backgroundFile('bg-c4wi9')).not.toBeNull();
+    expect(service.gameBackgroundFile('bg-c4wi9')).not.toBeNull();
+    expect(service.gameBackgroundFile('bg-cosmos')).toBeNull();
+    expect(service.backgroundFile('bg-u3kbo')).toBeNull();
     expect(service.textureFile('board-nope')).toBeNull();
     expect(service.backgroundFile('bg-nope')).toBeNull();
 
@@ -183,9 +211,12 @@ describe('board routes', { tags: ['integration'] }, () => {
 
       const backgroundId = BOARD_BACKGROUNDS[0]?.id ?? '';
       expect((await fetch(`${base}/background-assets/${backgroundId}`)).status).toBe(200);
+      expect((await fetch(`${base}/background-assets/bg-c4wi9/game`)).status).toBe(200);
 
       expect((await fetch(`${base}/board-assets/board-nope.png`)).status).toBe(404);
       expect((await fetch(`${base}/background-assets/bg-nope`)).status).toBe(404);
+      expect((await fetch(`${base}/background-assets/bg-nope/game`)).status).toBe(404);
+      expect((await fetch(`${base}/background-assets/bg-cosmos/game`)).status).toBe(404);
     } finally {
       await mcpHandler.close();
       server.closeAllConnections();

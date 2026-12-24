@@ -13,6 +13,13 @@ export type { BoardBackgroundEntry, BoardThemeEntry } from '../../../src/shared/
 const BOARD_KEY = 'chess-mcp:board-theme';
 const BACKGROUND_KEY = 'chess-mcp:board-background';
 
+/** Retired backdrop ids that fold into the theme that owns both artworks. */
+const BACKGROUND_ALIASES: Readonly<Record<string, string>> = { 'bg-u3kbo': 'bg-c4wi9' };
+
+function normalizeBackgroundId(value: string | null): string | null {
+  return value === null ? null : (BACKGROUND_ALIASES[value] ?? value);
+}
+
 /** The built-in board, used until the catalog arrives. */
 const defaultBoard =
   BOARD_THEMES.find((theme) => theme.id === DEFAULT_BOARD_THEME_ID) ?? BOARD_THEMES.at(0);
@@ -51,26 +58,29 @@ let state: BoardState = {
   themes: fallback.themes,
   backgrounds: fallback.backgrounds,
   boardThemeId: read(BOARD_KEY) ?? DEFAULT_BOARD_THEME_ID,
-  backgroundId: read(BACKGROUND_KEY)
+  backgroundId: normalizeBackgroundId(read(BACKGROUND_KEY))
 };
 
+let inGame = false;
 const listeners = new Set<() => void>();
 
 /**
  * Paint the chosen backdrop behind the whole app. The page shell is transparent,
  * so a fixed layer on `body` shows through the gutters and around the board;
- * `data-backdrop` is what switches the layer on in CSS.
+ * `data-backdrop` is what switches the layer on in CSS. A theme with two
+ * artworks shows its game artwork while a game or course is open.
  */
 function paintBackdrop(): void {
   if (typeof document === 'undefined') return;
   const entry = selectedBackground();
+  const url = entry === null ? null : inGame ? (entry.gameUrl ?? entry.url) : entry.url;
   const body = document.body;
-  if (entry) {
-    body.style.setProperty('--app-backdrop', `url("${entry.url}")`);
-    body.dataset.backdrop = 'true';
-  } else {
+  if (url === null) {
     body.style.removeProperty('--app-backdrop');
     delete body.dataset.backdrop;
+  } else {
+    body.style.setProperty('--app-backdrop', `url("${url}")`);
+    body.dataset.backdrop = 'true';
   }
 }
 
@@ -128,7 +138,10 @@ function isBoardThemeEntry(value: unknown): value is BoardThemeEntry {
 function isBackgroundEntry(value: unknown): value is BoardBackgroundEntry {
   if (!isRecord(value)) return false;
   return (
-    typeof value.id === 'string' && typeof value.name === 'string' && typeof value.url === 'string'
+    typeof value.id === 'string' &&
+    typeof value.name === 'string' &&
+    typeof value.url === 'string' &&
+    (value.gameUrl === undefined || typeof value.gameUrl === 'string')
   );
 }
 
@@ -157,7 +170,14 @@ export function loadBoardCatalog(): Promise<void> {
       const changed =
         catalog.themes.length !== state.themes.length ||
         catalog.backgrounds.length !== state.backgrounds.length ||
-        catalog.themes.some((theme, index) => theme.textureUrl !== state.themes[index]?.textureUrl);
+        catalog.themes.some(
+          (theme, index) => theme.textureUrl !== state.themes[index]?.textureUrl
+        ) ||
+        catalog.backgrounds.some(
+          (background, index) =>
+            background.url !== state.backgrounds[index]?.url ||
+            background.gameUrl !== state.backgrounds[index]?.gameUrl
+        );
       if (!changed) return;
       state = { ...state, themes: catalog.themes, backgrounds: catalog.backgrounds };
       emit();
@@ -187,6 +207,13 @@ export function setBoardBackground(id: string | null): void {
   void api.updatePreferences({ boardBackgroundId: id }).catch(() => {});
 }
 
+/** Swap a two-artwork backdrop to its in-game art while a game or course is open. */
+export function setBoardBackgroundInGame(active: boolean): void {
+  if (active === inGame) return;
+  inGame = active;
+  paintBackdrop();
+}
+
 /**
  * Adopt the signed-in account's board choices. A saved value wins; when the
  * account has none yet, the local choice is pushed up so it follows the player
@@ -202,9 +229,10 @@ export async function syncBoardWithAccount(): Promise<void> {
     } else {
       await api.updatePreferences({ boardThemeId: state.boardThemeId });
     }
-    if (saved.boardBackgroundId !== state.backgroundId) {
-      state = { ...state, backgroundId: saved.boardBackgroundId ?? null };
-      store(BACKGROUND_KEY, saved.boardBackgroundId ?? null);
+    const savedBackground = normalizeBackgroundId(saved.boardBackgroundId ?? null);
+    if (savedBackground !== state.backgroundId) {
+      state = { ...state, backgroundId: savedBackground };
+      store(BACKGROUND_KEY, savedBackground);
     }
     emit();
   } catch {

@@ -26,6 +26,16 @@ const mocks = vi.hoisted(() => ({
   getPuzzles: vi.fn<() => Promise<{ puzzles: PuzzleStatus }>>()
 }));
 
+const boardMocks = vi.hoisted(() => ({
+  setBoardBackgroundInGame: vi.fn<(active: boolean) => void>(),
+  syncBoardWithAccount: vi.fn<() => Promise<void>>()
+}));
+
+vi.mock('../src/lib/boardThemes', () => ({
+  setBoardBackgroundInGame: boardMocks.setBoardBackgroundInGame,
+  syncBoardWithAccount: boardMocks.syncBoardWithAccount
+}));
+
 vi.mock('../src/lib/live', () => ({
   useLive: () => mocks.state,
   startLive: mocks.startLive,
@@ -72,5 +82,17 @@ describe('the app shell', { tags: ['component'] }, () => {
     expect(shell?.className).toContain('h-dvh');
     expect(shell?.className).toContain('overflow-hidden');
     expect(screen.getByRole('main').className).toContain('overflow-hidden');
+  });
+
+  it('switches the backdrop to its in-game artwork when a game or course opens', async () => {
+    window.history.replaceState(null, '', '/');
+    const { unmount } = render(<App />);
+    expect(boardMocks.setBoardBackgroundInGame).toHaveBeenLastCalledWith(false);
+    unmount();
+
+    window.history.replaceState(null, '', '/course/abcdef12');
+    render(<App />);
+    expect(await screen.findByRole('heading', { name: 'Course not found' })).toBeTruthy();
+    expect(boardMocks.setBoardBackgroundInGame).toHaveBeenLastCalledWith(true);
   });
 });

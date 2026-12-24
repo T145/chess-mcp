@@ -27,13 +27,19 @@ export interface BoardThemeDefinition extends BoardThemeMetadata {
   readonly image?: string;
 }
 
-/**
- * A backdrop drawn behind the board. Monthly drop art resolves by catalog id;
- * an event or library backdrop carries its full source `url` instead.
- */
-export interface BoardBackgroundDefinition extends BoardThemeMetadata {
+/** One artwork file for a backdrop, with an explicit source URL when it has one. */
+export interface BoardBackgroundImage {
   readonly file: 'background.png' | 'background.jpg' | 'background.jpeg';
   readonly url?: string;
+}
+
+/**
+ * A backdrop drawn behind the board. Monthly drop art resolves by catalog id;
+ * an event or library backdrop carries its full source `url` instead. A theme
+ * with separate in-game artwork carries the alternate source in `game`.
+ */
+export interface BoardBackgroundDefinition extends BoardThemeMetadata, BoardBackgroundImage {
+  readonly game?: BoardBackgroundImage;
 }
 
 /** A board as sent to the web app; `textureUrl` is null until the file is ready. */
@@ -41,8 +47,12 @@ export interface BoardThemeEntry extends BoardThemeDefinition {
   readonly textureUrl: string | null;
 }
 
-export interface BoardBackgroundEntry extends BoardBackgroundDefinition {
+/** A backdrop as sent to the web app, with its served artwork URLs. */
+export interface BoardBackgroundEntry
+  extends BoardThemeMetadata, Omit<BoardBackgroundImage, 'url'> {
   readonly url: string;
+  /** Served in-game artwork, set when the theme swaps art in a game or course. */
+  readonly gameUrl?: string;
 }
 
 export interface BoardCatalogResponse {

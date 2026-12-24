@@ -1,31 +1,50 @@
 import { CHESSCOM } from './boardProvenance.js';
 import type { BoardBackgroundDefinition } from './boardTypes.js';
 
+/** Chess.com's board-library originals all live under one folder on the CDN. */
+const LIBRARY_BACKGROUND_BASE =
+  'https://images.chesscomfiles.com/chess-themes/backgrounds/originals/large';
+
+/** A backdrop from Chess.com's board-library originals. */
+function libraryBackground(id: string, name: string, source: string): BoardBackgroundDefinition {
+  const file: BoardBackgroundDefinition['file'] = source.endsWith('.jpg')
+    ? 'background.jpg'
+    : source.endsWith('.jpeg')
+      ? 'background.jpeg'
+      : 'background.png';
+  return {
+    ...CHESSCOM,
+    id,
+    name,
+    file,
+    url: `${LIBRARY_BACKGROUND_BASE}/${source}`
+  };
+}
+
 /**
  * Backdrops from the monthly bot drops: each drop publishes its artwork as
- * `background.png` beside the pieces. Names follow the same drop calendar as the
- * cosmetic piece sets in `pieceThemeCatalog.ts`, so a backdrop and its pieces
- * read alike.
- * The final entries carry explicit source URLs: the Beast Games stage and
- * Chess.com's library Classic backdrop.
+ * `background.png` beside the pieces. Names follow the drop calendar of the
+ * cosmetic piece sets in `pieceThemeCatalog.ts`, using the official event or bot
+ * title where Chess.com published one. The Beast Games stage and the board-library
+ * originals carry explicit source URLs.
  */
 export const BOARD_BACKGROUNDS: readonly BoardBackgroundDefinition[] = [
   {
     ...CHESSCOM,
     id: 'bg-drtgi',
-    name: 'November 2023',
+    name: 'Glass',
     file: 'background.jpg'
   },
   {
     ...CHESSCOM,
     id: 'bg-svz3x',
-    name: 'Holiday 2023',
+    name: 'CCT Finals 2023',
     file: 'background.png'
   },
   {
     ...CHESSCOM,
     id: 'bg-rrjdj',
-    name: 'February 2024',
+    name: 'Chessable Masters',
     file: 'background.png'
   },
   {
@@ -37,7 +56,7 @@ export const BOARD_BACKGROUNDS: readonly BoardBackgroundDefinition[] = [
   {
     ...CHESSCOM,
     id: 'bg-uhprt',
-    name: 'May 2024',
+    name: 'Titled Cup 2024',
     file: 'background.png'
   },
   {
@@ -103,14 +122,13 @@ export const BOARD_BACKGROUNDS: readonly BoardBackgroundDefinition[] = [
   {
     ...CHESSCOM,
     id: 'bg-c4wi9',
-    name: 'March 2025',
-    file: 'background.png'
-  },
-  {
-    ...CHESSCOM,
-    id: 'bg-u3kbo',
-    name: 'March 2025 II',
-    file: 'background.png'
+    name: "Bots - Martin's Family",
+    file: 'background.png',
+    // Game and course pages show the second artwork for the same theme.
+    game: {
+      file: 'background.png',
+      url: 'https://assets-themes.chess.com/image/u3kbo/background.png'
+    }
   },
   {
     ...CHESSCOM,
@@ -157,13 +175,13 @@ export const BOARD_BACKGROUNDS: readonly BoardBackgroundDefinition[] = [
   {
     ...CHESSCOM,
     id: 'bg-zzqhc',
-    name: 'September 2025 II',
+    name: 'BlitzChamps: Maryland',
     file: 'background.png'
   },
   {
     ...CHESSCOM,
     id: 'bg-ny2xi',
-    name: 'September 2025 III',
+    name: 'FIDE World Rapid',
     file: 'background.png'
   },
   {
@@ -181,7 +199,7 @@ export const BOARD_BACKGROUNDS: readonly BoardBackgroundDefinition[] = [
   {
     ...CHESSCOM,
     id: 'bg-6cob7',
-    name: 'Halloween 2025 II',
+    name: 'Chess The Musical',
     file: 'background.png'
   },
   {
@@ -217,7 +235,7 @@ export const BOARD_BACKGROUNDS: readonly BoardBackgroundDefinition[] = [
   {
     ...CHESSCOM,
     id: 'bg-2601n',
-    name: 'January 2026 II',
+    name: 'Collegiate Chess League Spring',
     file: 'background.png'
   },
   {
@@ -299,11 +317,36 @@ export const BOARD_BACKGROUNDS: readonly BoardBackgroundDefinition[] = [
     file: 'background.png',
     url: 'https://assets-themes.chess.com/image/backgrounds/trap_door/background.png'
   },
-  {
-    ...CHESSCOM,
-    id: 'bg-classic',
-    name: 'Classic',
-    file: 'background.jpeg',
-    url: 'https://images.chesscomfiles.com/chess-themes/backgrounds/originals/large/classic.jpeg'
-  }
+  // Standard is Chess.com's default flat backdrop, the same art as the legacy Classic.
+  libraryBackground('bg-standard', 'Standard', 'classic.jpeg'),
+  libraryBackground('bg-light', 'Light', 'light.png'),
+  libraryBackground('bg-wood', 'Wood', 'wood.png'),
+  libraryBackground('bg-tournament', 'Tournament', 'tournament.png'),
+  libraryBackground('bg-staunton', 'Staunton', 'staunton.png'),
+  libraryBackground('bg-newspaper', 'Newspaper', 'newspaper.png'),
+  libraryBackground('bg-tigers', 'Tigers', 'tigers.png'),
+  libraryBackground('bg-nature', 'Nature', 'nature.png'),
+  libraryBackground('bg-sky', 'Sky', 'sky.png'),
+  libraryBackground('bg-cosmos', 'Cosmos', 'space.png'),
+  libraryBackground('bg-ocean', 'Ocean', 'ocean.png'),
+  libraryBackground('bg-metal', 'Metal', 'metal.png'),
+  libraryBackground('bg-gothic', 'Gothic', 'gothic.png'),
+  libraryBackground('bg-marble', 'Marble', 'marble.png'),
+  libraryBackground('bg-neon', 'Neon', 'neon.png'),
+  libraryBackground('bg-graffiti', 'Graffiti', 'graffiti.png'),
+  libraryBackground('bg-bubblegum', 'Bubblegum', 'bubblegum.png'),
+  libraryBackground('bg-lolz', 'Lolz', 'lolz.png'),
+  libraryBackground('bg-8-bit', '8-Bit', '8_bit.jpg'),
+  libraryBackground('bg-bases', 'Bases', 'bases.jpg'),
+  libraryBackground('bg-blues', 'Blues', 'blues.jpg'),
+  libraryBackground('bg-dash', 'Dash', 'dash.jpg'),
+  libraryBackground('bg-icy-sea', 'Icy Sea', 'icy_sea.png'),
+  libraryBackground('bg-walnut', 'Walnut', 'walnut.jpg'),
+  libraryBackground('bg-game-room', 'Game Room', 'game_room.png'),
+  libraryBackground(
+    'bg-collegiate-chess-league-fall',
+    'Collegiate Chess League Fall',
+    'event_ccl.png'
+  ),
+  libraryBackground('bg-classic', 'Classic', 'classic.jpeg')
 ];

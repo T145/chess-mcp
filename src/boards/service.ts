@@ -3,10 +3,11 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import { BOARD_BACKGROUNDS } from '../shared/boardBackgrounds.js';
-import { ALL_BOARD_THEMES } from '../shared/boardCatalog.js';
+import { ALL_BOARD_THEMES, BOARD_ASSET_TOTAL } from '../shared/boardCatalog.js';
 import type {
   BoardBackgroundDefinition,
   BoardBackgroundEntry,
+  BoardBackgroundImage,
   BoardCatalogResponse,
   BoardThemeDefinition,
   BoardThemeEntry
@@ -27,7 +28,6 @@ const USER_AGENT = 'Mozilla/5.0 (compatible; chess-mcp/0.1; board-assets)';
 const ATTEMPTS = 3;
 const TIMEOUT_MS = 30_000;
 const TEXTURE_COUNT = ALL_BOARD_THEMES.length;
-const ASSET_COUNT = TEXTURE_COUNT + BOARD_BACKGROUNDS.length;
 
 interface BoardAssetServiceOptions {
   dataDir: string;
@@ -53,16 +53,32 @@ function textureExtension(theme: Readonly<BoardThemeDefinition>): 'png' | 'jpg' 
   return source ? extensionOf(source) : 'png';
 }
 
-/** Extension a backdrop is stored and served under. */
-function backgroundExtension(background: Readonly<BoardBackgroundDefinition>): 'png' | 'jpg' {
-  return extensionOf(background.url ?? background.file);
+/** Extension a backdrop artwork is stored and served under. */
+function backgroundExtension(image: Readonly<BoardBackgroundImage>): 'png' | 'jpg' {
+  return extensionOf(image.url ?? image.file);
+}
+
+/** The stored name of a theme's in-game artwork. */
+function gameBackgroundName(backgroundId: string): string {
+  return `${backgroundId}-game`;
+}
+
+/** A backdrop artwork's remote URL: its explicit source, or its drop catalog id. */
+function backgroundUrl(backgroundId: string, image: Readonly<BoardBackgroundImage>): string {
+  return image.url ?? `${BACKGROUND_BASE}/${backgroundId.replace(/^bg-/u, '')}/${image.file}`;
+}
+
+function findBackground(backgroundId: string): BoardBackgroundDefinition | undefined {
+  return BOARD_BACKGROUNDS.find((candidate) => candidate.id === backgroundId);
 }
 
 /**
  * Owns the board textures and backdrops. Textures live in
  * `<data-dir>/boards/<theme-id>.<ext>` and backdrops in
- * `<data-dir>/backgrounds/<background-id>.<ext>`, served by the HTTP app at
- * `/board-assets/<theme-id>.<ext>` and `/background-assets/<background-id>`.
+ * `<data-dir>/backgrounds/<background-id>.<ext>` (a theme's in-game artwork as
+ * `<background-id>-game.<ext>`), served by the HTTP app at
+ * `/board-assets/<theme-id>.<ext>`, `/background-assets/<background-id>` and
+ * `/background-assets/<background-id>/game`.
  *
  * Square colours are catalog data rather than an asset, so every board is
  * playable on a cold cache; only the texture and the backdrop need downloading.
@@ -86,7 +102,7 @@ export class BoardAssetService {
     this.status = {
       phase: this.enabled ? 'idle' : 'disabled',
       ready: 0,
-      total: ASSET_COUNT,
+      total: BOARD_ASSET_TOTAL,
       error: null
     };
   }
@@ -114,10 +130,18 @@ export class BoardAssetService {
         textureUrl: ready ? `/board-assets/${theme.id}.${textureExtension(theme)}` : null
       };
     });
-    const backgrounds: BoardBackgroundEntry[] = BOARD_BACKGROUNDS.map((background) => ({
-      ...background,
-      url: `/background-assets/${background.id}`
-    })).filter((background) => this.backgroundFile(background.id) !== null);
+    const backgrounds: BoardBackgroundEntry[] = [];
+    for (const background of BOARD_BACKGROUNDS) {
+      if (this.backgroundFile(background.id) === null) continue;
+      const { game, ...image } = background;
+      backgrounds.push({
+        ...image,
+        url: `/background-assets/${background.id}`,
+        ...(game !== undefined && this.gameBackgroundFile(background.id) !== null
+          ? { gameUrl: `/background-assets/${background.id}/game` }
+          : {})
+      });
+    }
 
     return { themes, backgrounds, status: this.statusInfo() };
   }
@@ -134,10 +158,21 @@ export class BoardAssetService {
 
   /** Absolute path for a ready backdrop, or null. */
   backgroundFile(backgroundId: string): string | null {
-    const background = BOARD_BACKGROUNDS.find((candidate) => candidate.id === backgroundId);
-    if (!background) return null;
-    const extension = backgroundExtension(background);
-    const file = path.join(this.backgroundsRoot, `${background.id}.${extension}`);
+    const background = findBackground(backgroundId);
+    return background ? this.storedBackgroundFile(background.id, background) : null;
+  }
+
+  /** Absolute path for a theme's ready in-game artwork, or null. */
+  gameBackgroundFile(backgroundId: string): string | null {
+    const background = findBackground(backgroundId);
+    if (background === undefined || background.game === undefined) return null;
+    return this.storedBackgroundFile(gameBackgroundName(background.id), background.game);
+  }
+
+  /** Absolute path for one stored backdrop artwork, or null. */
+  private storedBackgroundFile(name: string, image: Readonly<BoardBackgroundImage>): string | null {
+    const extension = backgroundExtension(image);
+    const file = path.join(this.backgroundsRoot, `${name}.${extension}`);
     if (!existsSync(file)) return null;
     // A backdrop can be a JPEG photograph, so only PNGs get the byte check.
     return extension === 'png' && !isPngFile(file) ? null : file;
@@ -159,10 +194,10 @@ export class BoardAssetService {
     this.status = {
       phase: ready > 0 ? 'ready' : 'failed',
       ready,
-      total: ASSET_COUNT,
+      total: BOARD_ASSET_TOTAL,
       error: failures > 0 ? `${failures} board asset(s) could not be downloaded` : null
     };
-    this.log(`Boards: ${ready}/${ASSET_COUNT} assets ready`);
+    this.log(`Boards: ${ready}/${BOARD_ASSET_TOTAL} assets ready`);
   }
 
   /**
@@ -191,7 +226,10 @@ export class BoardAssetService {
     const background = BOARD_BACKGROUNDS[index];
     if (!background) return 0;
     let failures = 0;
-    if (!this.backgroundFile(background.id)) {
+    const ready =
+      this.backgroundFile(background.id) !== null &&
+      (background.game === undefined || this.gameBackgroundFile(background.id) !== null);
+    if (!ready) {
       try {
         await this.downloadBackground(background);
       } catch (error) {
@@ -205,9 +243,13 @@ export class BoardAssetService {
 
   private readyCount(): number {
     const textures = ALL_BOARD_THEMES.filter((theme) => this.textureFile(theme.id) !== null).length;
-    const backdrops = BOARD_BACKGROUNDS.filter(
-      (background) => this.backgroundFile(background.id) !== null
-    ).length;
+    const backdrops = BOARD_BACKGROUNDS.reduce(
+      (ready, background) =>
+        ready +
+        (this.backgroundFile(background.id) === null ? 0 : 1) +
+        (this.gameBackgroundFile(background.id) === null ? 0 : 1),
+      0
+    );
     return textures + backdrops;
   }
 
@@ -228,11 +270,22 @@ export class BoardAssetService {
   }
 
   private async downloadBackground(background: Readonly<BoardBackgroundDefinition>): Promise<void> {
-    const extension = backgroundExtension(background);
-    const target = path.join(this.backgroundsRoot, `${background.id}.${extension}`);
-    const url =
-      background.url ??
-      `${BACKGROUND_BASE}/${background.id.replace(/^bg-/u, '')}/${background.file}`;
+    await this.writeBackground(background.id, background, backgroundUrl(background.id, background));
+    if (background.game !== undefined) {
+      await this.writeBackground(
+        gameBackgroundName(background.id),
+        background.game,
+        backgroundUrl(background.id, background.game)
+      );
+    }
+  }
+
+  private async writeBackground(
+    name: string,
+    image: Readonly<BoardBackgroundImage>,
+    url: string
+  ): Promise<void> {
+    const target = path.join(this.backgroundsRoot, `${name}.${backgroundExtension(image)}`);
     await writeFile(target, await this.fetchFile(url, 'bytes'));
   }
 
@@ -284,4 +337,7 @@ export class BoardAssetService {
   }
 }
 
-export type BoardRoutes = Pick<BoardAssetService, 'catalog' | 'textureFile' | 'backgroundFile'>;
+export type BoardRoutes = Pick<
+  BoardAssetService,
+  'catalog' | 'textureFile' | 'backgroundFile' | 'gameBackgroundFile'
+>;

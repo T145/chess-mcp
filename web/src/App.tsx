@@ -7,7 +7,7 @@ import { ViewSkeleton } from './components/ViewState';
 import { api } from './lib/api';
 import { clearAccount, getAccount, saveAccount, type StoredAccount } from './lib/account';
 import { refreshCourses, startLive, useLive } from './lib/live';
-import { syncBoardWithAccount } from './lib/boardThemes';
+import { setBoardBackgroundInGame, syncBoardWithAccount } from './lib/boardThemes';
 import { syncPieceThemeWithAccount } from './lib/pieceThemes';
 import { Link, usePathname } from './lib/router';
 
@@ -102,6 +102,11 @@ export function App() {
   const themesPage = pathname === '/themes';
   const puzzlesPage = pathname === '/puzzles';
   const fixedPage = puzzlesPage || courseId !== null;
+  const inGame = gameId !== null || courseId !== null;
+
+  useEffect(() => {
+    setBoardBackgroundInGame(inGame);
+  }, [inGame]);
 
   const toggleCollapsed = (): void => {
     setCollapsed((current) => {

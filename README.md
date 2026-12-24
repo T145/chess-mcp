@@ -380,21 +380,37 @@ derived from Chess.com's own data:
 - **1 event board**, the Trap Door edition's **Beast Games** render at
   `assets-themes.chess.com/image/boards/trap_door/200.png`, with its square colours
   sampled from the render.
-- **49 backdrops**: 47 `background.png` artworks from the monthly bot drops,
-  named on the same drop calendar as the seasonal piece sets — the archive's first
-  capture of each backdrop matches the drop ids Chess.com's own forum thread lists
-  (`d65et` = Endgame Heroes, `ckv59` = Aliens, `ftebi` = Holiday) — plus the
-  Beast Games stage (`backgrounds/trap_door/background.png`) and the library
-  **Classic** backdrop, each at an explicit source URL.
+- **74 backdrops** (75 artworks): 46 monthly-drop themes whose 47 artworks cover
+  menu and in-game variants — the March 2025 drop is one **Bots - Martin's
+  Family** theme that swaps to its second artwork while a game or course is open
+  — named on the same drop calendar as the seasonal piece sets. The archive's
+  first capture of each backdrop matches the drop ids Chess.com's own forum
+  thread lists (`d65et` = Endgame Heroes, `ckv59` = Aliens, `ftebi` = Holiday).
+  Official names replace the drop month where Chess.com publishes one: the
+  legacy-background table names **Glass** (`drtgi`), **CCT Finals 2023**
+  (`svz3x`), **Chessable Masters** (`rrjdj`), **Titled Cup 2024** (`uhprt`),
+  **FIDE World Rapid** (`ny2xi`), **Collegiate Chess League Spring** (`2601n`)
+  and **BlitzChamps: Maryland** (`zzqhc`), and Halloween 2025 II is **Chess The
+  Musical**. The remaining entries are the Beast Games stage at
+  `backgrounds/trap_door/background.png` and 27 board-library originals from
+  `images.chesscomfiles.com/chess-themes/backgrounds/originals/large/`:
+  **Standard** (the flat Classic art), **Light**, **Wood**, **Tournament**,
+  **Staunton**, **Newspaper**, **Tigers**, **Nature**, **Sky**, **Cosmos**
+  (`space.png`), **Ocean**, **Metal**, **Gothic**, **Marble**, **Neon**,
+  **Graffiti**, **Bubblegum**, **Lolz**, **8-Bit**, **Bases**, **Blues**, **Dash**,
+  **Icy Sea**, **Walnut**, **Game Room**, **Collegiate Chess League Fall** and
+  **Classic**.
 
 `BoardAssetService` downloads textures into `<data-dir>/boards/<board-id>.<ext>`
 (300 px, falling back to 150) and backdrops into
-`<data-dir>/backgrounds/<background-id>.<ext>`, served at
-`/board-assets/<id>.<ext>` and `/background-assets/<id>`. The catalog arrives at
-`/api/boards`. A texture
+`<data-dir>/backgrounds/<background-id>.<ext>` (a theme's in-game artwork as
+`<background-id>-game.<ext>`), served at `/board-assets/<id>.<ext>`,
+`/background-assets/<id>` and `/background-assets/<id>/game`. The catalog
+arrives at `/api/boards`. A texture
 paints the squares instead of the two hex colours. A chosen backdrop fills the
 viewport behind the whole app — fixed, scrimmed and lifted for legibility — so the
-artwork reads around the board instead of only in a thin frame. Both choices are
+artwork reads around the board instead of only in a thin frame. A theme with two
+artworks shows its second while a game or course is open. Both choices are
 per-account preferences (`boardThemeId`, `boardBackgroundId`) and fall back to
 `localStorage` when signed out.
 

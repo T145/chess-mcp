@@ -44,6 +44,38 @@ describe('board catalog', { tags: ['integration'] }, () => {
     expect(BOARD_BACKGROUNDS.find((background) => background.id === 'bg-classic')?.url).toContain(
       'classic.jpeg'
     );
+
+    // Library backdrops live under one CDN folder; Cosmos files as "space".
+    const library = BOARD_BACKGROUNDS.filter((background) =>
+      (background.url ?? '').includes('/chess-themes/backgrounds/originals/large/')
+    );
+    expect(library).toHaveLength(27);
+    const names = new Map(BOARD_BACKGROUNDS.map((background) => [background.id, background.name]));
+    expect(names.get('bg-standard')).toBe('Standard');
+    expect(names.get('bg-cosmos')).toBe('Cosmos');
+    expect(BOARD_BACKGROUNDS.find((background) => background.id === 'bg-cosmos')?.url).toContain(
+      '/space.png'
+    );
+    expect(BOARD_BACKGROUNDS.find((background) => background.id === 'bg-8-bit')?.name).toBe(
+      '8-Bit'
+    );
+    expect(names.get('bg-game-room')).toBe('Game Room');
+    expect(names.get('bg-collegiate-chess-league-fall')).toBe('Collegiate Chess League Fall');
+
+    // Official Chess.com names replace the drop-month labels.
+    expect(names.get('bg-drtgi')).toBe('Glass');
+    expect(names.get('bg-6cob7')).toBe('Chess The Musical');
+    const family = BOARD_BACKGROUNDS.find((background) => background.id === 'bg-c4wi9');
+    expect(family?.name).toBe("Bots - Martin's Family");
+    expect(family?.game?.url).toContain('/u3kbo/background.png');
+    expect(BOARD_BACKGROUNDS.some((background) => background.id === 'bg-u3kbo')).toBe(false);
+    expect(names.get('bg-svz3x')).toBe('CCT Finals 2023');
+    expect(names.get('bg-rrjdj')).toBe('Chessable Masters');
+    expect(names.get('bg-uhprt')).toBe('Titled Cup 2024');
+    expect(names.get('bg-zzqhc')).toBe('BlitzChamps: Maryland');
+    expect(names.get('bg-ny2xi')).toBe('FIDE World Rapid');
+    expect(names.get('bg-2601n')).toBe('Collegiate Chess League Spring');
+    expect(isBackgroundId('bg-u3kbo')).toBe(false);
     expect(isBackgroundId('bg-nope')).toBe(false);
   });
 

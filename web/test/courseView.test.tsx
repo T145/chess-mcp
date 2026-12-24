@@ -1,7 +1,12 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { CourseProgress, PublicCourse, QuizAnswerResult } from '../../src/shared/course';
+import type {
+  CourseProgress,
+  PublicCourse,
+  QuizAnswerResult,
+  QuizItem
+} from '../../src/shared/course';
 import { CourseView } from '../src/components/CourseView';
 import { saveResume } from '../src/lib/coursePlay';
 import { getLearnerId } from '../src/lib/learner';
@@ -112,6 +117,31 @@ function openQuiz(): void {
   fireEvent.click(screen.getByRole('button', { name: 'Answer on the board' }));
 }
 
+/** The option labels a choice quiz shows, in the order they sit on the card. */
+function optionLabels(): (string | null)[] {
+  return screen
+    .getAllByRole('button')
+    .map((button) => button.textContent)
+    .filter((text) => text?.startsWith('1... '));
+}
+
+/** An answer graded later, so progress can be shown arriving before the reply. */
+function pendingAnswer(): {
+  readonly graded: Promise<QuizAnswerResult>;
+  readonly release: (result: QuizAnswerResult) => void;
+} {
+  const settle: { resolve: ((result: QuizAnswerResult) => void) | null } = { resolve: null };
+  const graded = new Promise<QuizAnswerResult>((resolve) => {
+    settle.resolve = resolve;
+  });
+  return {
+    graded,
+    release: (result) => {
+      settle.resolve?.(result);
+    }
+  };
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   window.localStorage.clear();
@@ -167,5 +197,50 @@ describe('answering a quiz question', { tags: ['component'] }, () => {
     expect(screen.getByText('d4 lets Black take the centre.')).toBeTruthy();
     // The correct move is not given away, so the learner can try again.
     expect(screen.queryByText(/The answer is/u)).toBeNull();
+  });
+
+  it('keeps the option order when the progress broadcast beats the reply', async () => {
+    const choiceQuiz: QuizItem = {
+      kind: 'choice',
+      id: 'reply-choice',
+      lessonId: 'drill',
+      prompt: 'How does Black answer 1. e4?',
+      options: [
+        { id: 'c6', text: '1... c6' },
+        { id: 'e5', text: '1... e5' },
+        { id: 'd5', text: '1... d5' }
+      ],
+      answerId: 'c6',
+      explanation: 'c6 prepares ... d5.'
+    };
+    mocks.state.courses = {
+      [COURSE_ID]: { ...course(), quizzes: [...course().quizzes, choiceQuiz] }
+    };
+    const pending = pendingAnswer();
+    mocks.answerQuiz.mockImplementation(() => pending.graded);
+    const view = render(<CourseView courseId={COURSE_ID} account={null} />);
+    const drawn = optionLabels();
+    // Unsolved questions shuffle, so the authored order never shows.
+    expect(drawn).not.toEqual(['1... c6', '1... e5', '1... d5']);
+
+    fireEvent.click(screen.getByRole('button', { name: '1... c6' }));
+    // The server broadcasts the recorded progress on the socket before the reply
+    // resolves, so the page renders with the question solved and no result yet.
+    const solved = progress({
+      quiz: { 'reply-choice': { attempts: 1, correct: 1 } },
+      updatedAt: 2
+    });
+    mocks.state.progress = { ...mocks.state.progress, [COURSE_ID]: solved };
+    view.rerender(<CourseView courseId={COURSE_ID} account={null} />);
+    expect(optionLabels()).toEqual(drawn);
+
+    pending.release({
+      correct: true,
+      correctAnswer: 'c6',
+      explanation: 'c6 prepares ... d5.',
+      progress: solved
+    });
+    expect(await screen.findByText('Correct!')).toBeTruthy();
+    expect(optionLabels()).toEqual(drawn);
   });
 });

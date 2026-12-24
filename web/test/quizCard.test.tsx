@@ -135,6 +135,22 @@ describe('a multiple-choice quiz card', { tags: ['component'] }, () => {
     expect(optionTexts()).toEqual(['1... d5', '1... c6', '1... e5']);
   });
 
+  it('keeps the drawn order when progress says solved before the result lands', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.99);
+    const { rerender } = render(card());
+    expect(optionTexts()).toEqual(['1... d5', '1... c6', '1... e5']);
+
+    // The server records the answer and broadcasts that progress before the HTTP
+    // reply resolves: the question already reads as solved while its result is
+    // still on its way, and the options must not jump in between.
+    fireEvent.click(screen.getByRole('button', { name: '1... c6' }));
+    rerender(card({ summary: { attempts: 1, correct: 1 } }));
+    expect(optionTexts()).toEqual(['1... d5', '1... c6', '1... e5']);
+
+    rerender(card({ summary: { attempts: 1, correct: 1 }, result: CORRECT }));
+    expect(optionTexts()).toEqual(['1... d5', '1... c6', '1... e5']);
+  });
+
   it('draws a new order on each viewing before the question is attempted', () => {
     const random = vi.spyOn(Math, 'random').mockReturnValue(0.99);
     const first = render(card());

@@ -78,6 +78,14 @@ export function QuizCard({
   /** Answered correctly in this viewing, so its options stay where they were. */
   const solvedHere = result?.correct === true && result.chosen !== null;
   const attempted = result?.correct === false || (summary?.attempts ?? 0) > 0;
+  /**
+   * The learner picked an option in this viewing. Remembering the click itself
+   * matters because the server records the attempt and broadcasts that progress
+   * before the HTTP reply resolves: for those frames the question already reads
+   * as solved while its result is still on its way, and the card must not fall
+   * back to the authored order in between.
+   */
+  const [answeredHere, setAnsweredHere] = useState(false);
   // An unattempted question shuffles on every viewing, so the authored position
   // never gives the answer away. A wrong answer freezes the order it had (for
   // this viewing and every retry after it), and a solved question clears the
@@ -100,10 +108,12 @@ export function QuizCard({
   if (drawn !== null && choiceOptions !== null && drawn.source !== choiceOptions) {
     // A live course edit replaced the options under the card: a new question.
     setDrawn(drawOrder(courseId, quiz, solved));
+    setAnsweredHere(false);
   }
   let options: readonly ChoiceQuizOption[] = [];
   if (quiz.kind === 'choice') {
-    options = drawn !== null && (!solved || solvedHere) ? drawn.order : quiz.options;
+    const stays = answeredHere || solvedHere;
+    options = drawn !== null && (!solved || stays) ? drawn.order : quiz.options;
   }
 
   const playedSan = quiz.kind === 'move' ? (result?.playedSan ?? null) : null;
@@ -170,6 +180,7 @@ export function QuizCard({
                 className={`rounded-lg border px-3 py-2 text-left text-sm transition-colors ${tone}`}
                 disabled={busy}
                 onClick={() => {
+                  setAnsweredHere(true);
                   onAnswer(quiz, option.id, option.id);
                 }}
               >

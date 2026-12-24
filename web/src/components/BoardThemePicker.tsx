@@ -1,4 +1,5 @@
 import type { BoardThemeEntry } from '../lib/boardThemes';
+import { sortThemesByName } from '../lib/themeOrder';
 import { CheckIcon } from './Icons';
 
 function BoardSwatch({
@@ -42,7 +43,7 @@ export function BoardThemePicker({ themes, selectedId, onSelect }: BoardThemePic
     <fieldset className="min-w-0 border-0 p-0">
       <legend className="sr-only">Board</legend>
       <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-5">
-        {themes.map((theme) => {
+        {sortThemesByName(themes).map((theme) => {
           const active = theme.id === selectedId;
           return (
             <button

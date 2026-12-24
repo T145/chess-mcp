@@ -46,4 +46,22 @@ describe('the board picker', { tags: ['component'] }, () => {
     const swatch = container.querySelector<HTMLElement>('button > div');
     expect(swatch?.style.backgroundImage).toContain('/board-assets/drop-9rdwe.png');
   });
+
+  it('orders its tiles alphabetically', () => {
+    const { container } = render(
+      <BoardThemePicker
+        themes={[
+          board({ id: 'zebra', name: 'Zebra' }),
+          board({ id: 'alpha', name: 'Alpha' }),
+          board({ id: 'middle', name: 'Middle' })
+        ]}
+        selectedId="alpha"
+        onSelect={() => {}}
+      />
+    );
+
+    expect(
+      [...container.querySelectorAll('button')].map((button) => button.getAttribute('title'))
+    ).toEqual(['Alpha', 'Middle', 'Zebra']);
+  });
 });

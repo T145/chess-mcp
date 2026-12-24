@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { PieceImage } from '../lib/pieceRenderers';
 import { pieceThemeFamilies, type PieceThemeCatalogEntry } from '../lib/pieceThemes';
+import { compareThemeNames } from '../lib/themeOrder';
 import { CheckIcon } from './Icons';
 
 interface PieceThemePickerProps {
@@ -21,7 +22,12 @@ function ThemeIcon({ theme }: Readonly<{ theme: PieceThemeCatalogEntry }>) {
  * so the grid always shows what is selected.
  */
 export function PieceThemePicker({ themes, selectedId, onSelect, onHover }: PieceThemePickerProps) {
-  const families = pieceThemeFamilies(themes);
+  const families = pieceThemeFamilies(themes)
+    .map(({ base, variants }) => ({
+      base,
+      variants: variants.toSorted((left, right) => compareThemeNames(left.name, right.name))
+    }))
+    .toSorted((left, right) => compareThemeNames(left.base.name, right.base.name));
   const [openId, setOpenId] = useState<string | null>(null);
   const [popupLeft, setPopupLeft] = useState(0);
   const fieldsetRef = useRef<HTMLFieldSetElement>(null);

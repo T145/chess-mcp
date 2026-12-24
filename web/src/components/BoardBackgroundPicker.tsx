@@ -1,4 +1,5 @@
 import type { BoardBackgroundEntry } from '../lib/boardThemes';
+import { sortThemesByName } from '../lib/themeOrder';
 import { CheckIcon } from './Icons';
 
 interface BoardBackgroundPickerProps {
@@ -39,7 +40,7 @@ export function BoardBackgroundPicker({
             )}
           </span>
         </button>
-        {backgrounds.map((entry) => {
+        {sortThemesByName(backgrounds).map((entry) => {
           const active = entry.id === selectedId;
           return (
             <button

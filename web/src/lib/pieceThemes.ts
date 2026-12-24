@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 
 import { api } from './api';
+import { sortThemesByName } from './themeOrder';
 
 import { isRecord } from '../../../src/shared/guards';
 import {
@@ -30,15 +31,7 @@ export const pieceKey = pieceCode;
 
 const STORAGE_KEY = 'chess-mcp:piece-theme';
 
-function sortThemes(themes: readonly PieceThemeCatalogEntry[]): PieceThemeCatalogEntry[] {
-  const preferred = themes.find((theme) => theme.id === DEFAULT_PIECE_THEME_ID);
-  const rest = themes
-    .filter((theme) => theme.id !== DEFAULT_PIECE_THEME_ID)
-    .toSorted((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base', numeric: true }));
-  return preferred === undefined ? rest : [preferred, ...rest];
-}
-
-const FALLBACK_THEMES = sortThemes(basePieceThemeCatalog().themes);
+const FALLBACK_THEMES = sortThemesByName(basePieceThemeCatalog().themes);
 
 function fallbackTheme(): PieceThemeCatalogEntry {
   const [theme] = FALLBACK_THEMES;
@@ -175,7 +168,7 @@ export function loadPieceThemeCatalog(): Promise<void> {
       const parsed = parseCatalog(raw);
       if (parsed.length === 0) return;
 
-      const themes = sortThemes(parsed);
+      const themes = sortThemesByName(parsed);
       const changed =
         themes.length !== state.themes.length ||
         themes.some((theme, index) => theme.id !== state.themes[index]?.id);

@@ -86,6 +86,36 @@ describe('the piece-theme picker', { tags: ['component'] }, () => {
     expect(onSelect).toHaveBeenCalledWith('plain');
   });
 
+  it('sorts families and colour variants alphabetically', () => {
+    const themes = [
+      entry('zebra', 'Zebra'),
+      entry('alpha', 'Alpha'),
+      entry('alpha_wood', 'Alpha Wood', 'alpha'),
+      entry('alpha_ink', 'Alpha Ink', 'alpha'),
+      entry('middle', 'Middle')
+    ];
+    render(
+      <PieceThemePicker
+        themes={themes}
+        selectedId="middle"
+        onSelect={() => {}}
+        onHover={() => {}}
+      />
+    );
+
+    expect(screen.getAllByRole('button').map((button) => button.getAttribute('title'))).toEqual([
+      'Alpha',
+      'Middle',
+      'Zebra'
+    ]);
+    fireEvent.click(screen.getByRole('button', { name: 'Alpha — 3 colours' }));
+    expect(screen.getAllByRole('menuitemradio').map((item) => item.getAttribute('title'))).toEqual([
+      'Alpha',
+      'Alpha Ink',
+      'Alpha Wood'
+    ]);
+  });
+
   it('keeps the variant popup inside the picker column', () => {
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect')
       .mockReturnValueOnce(rect(100, 700))

@@ -6,9 +6,22 @@ import type { WsServerMessage } from '../shared/protocol.js';
 import type { ReviewRoutes } from '../review/service.js';
 import type { ProgressRoutes } from '../courses/progress.js';
 import type { CourseRoutes } from '../courses/store.js';
+import { isRecord } from '../shared/guards.js';
 import type { GameStore, StoreEvent } from '../store.js';
 
 const ALLOWED_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
+
+/** The browser sends nothing but its liveness ping, so a small frame cap is plenty. */
+const MAX_CLIENT_MESSAGE_BYTES = 1_024;
+
+function isPing(text: string): boolean {
+  try {
+    const parsed: unknown = JSON.parse(text);
+    return isRecord(parsed) && parsed.type === 'ping';
+  } catch {
+    return false;
+  }
+}
 
 function originAllowed(origin: string | undefined): boolean {
   if (!origin) return true;
@@ -53,7 +66,7 @@ export function attachWebSocket(
   store: Readonly<GameStore>,
   options: WebSocketOptions = {}
 ): WebSocketServer {
-  const wss = new WebSocketServer({ noServer: true });
+  const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_CLIENT_MESSAGE_BYTES });
 
   server.on('upgrade', (req: IncomingMessage, socket, head) => {
     let pathname: string;
@@ -82,6 +95,16 @@ export function attachWebSocket(
   wss.on('connection', (socket) => {
     socket.on('error', () => {
       // The close event cleans up the connection.
+    });
+    socket.on('message', (raw) => {
+      // Answer the client's liveness probe so a hung event loop cannot keep its
+      // connectivity indicator green.
+      const text = Buffer.isBuffer(raw)
+        ? raw.toString('utf8')
+        : Array.isArray(raw)
+          ? Buffer.concat(raw).toString('utf8')
+          : Buffer.from(raw).toString('utf8');
+      if (isPing(text)) send(socket, { type: 'pong' });
     });
     send(socket, { type: 'hello', serverTime: Date.now() });
     send(socket, { type: 'snapshot', games: store.list() });

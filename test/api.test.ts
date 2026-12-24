@@ -539,6 +539,22 @@ describe('HTTP API and WebSocket', { tags: ['integration'] }, () => {
     }
   });
 
+  it('answers a liveness ping with pong on the same socket', async () => {
+    const server = await startServer();
+    try {
+      const socket = await openSocket(server.wsUrl);
+      try {
+        const pong = nextMessage(socket, (message) => message.type === 'pong');
+        socket.send(JSON.stringify({ type: 'ping' }));
+        expect((await pong).type).toBe('pong');
+      } finally {
+        socket.close();
+      }
+    } finally {
+      await server.close();
+    }
+  });
+
   it('creates games with a clock preset and rejects unknown ones', async () => {
     const server = await startServer();
     try {

@@ -1418,7 +1418,7 @@ Guest games still use the per-game seat token returned by create/join.
 | `POST /api/courses/:id/lessons/:lessonId/attempt` | Grade a step move `{ learnerId, ply, move }`; `learnerId` is used only while signed out. Refused while the lesson is locked                                                                                                                                                                                                                          |
 | `POST /api/courses/:id/lessons/:lessonId/read`    | Mark an informational lesson as read or a video lesson as watched `{ learnerId }`; refused for interactive or practice lessons, and for locked lessons                                                                                                                                                                                               |
 | `POST /api/courses/:id/quizzes/:quizId/answer`    | Grade a quiz answer `{ learnerId, answer }`; `learnerId` is used only while signed out. Refused while the lesson, chapter test, or course review is locked                                                                                                                                                                                           |
-| `GET /ws`                                         | WebSocket: `snapshot`, `game`, `deleted`, `review`, `engine`, `courses`, `course`, `course-deleted`, `course-progress`, `hello`                                                                                                                                                                                                                      |
+| `GET /ws`                                         | WebSocket: server sends `snapshot`, `game`, `deleted`, `review`, `engine`, `courses`, `course`, `course-deleted`, `course-progress`, `hello`, `pong`; the client's only message is `ping`                                                                                                                                                            |     |
 
 ## Architecture
 
@@ -1459,6 +1459,13 @@ Key points:
   the Games page URL to the default browser (`cmd /c start` on Windows, `open` on
   macOS, `xdg-open` elsewhere); a headless host only sees the failure logged and
   keeps serving MCP.
+- **The connectivity indicator is event-driven, not polled.** While connected,
+  the browser's WebSocket sends a `ping` every 2 s and expects `pong` within
+  2 s, so a hung server turns the indicator offline instead of leaving it
+  green. While disconnected it probes every 250 ms (every 2 s in a hidden tab)
+  — a refused localhost connect costs nothing — and wakes immediately on
+  `online`, window focus, and tab visibility, so a restarted server shows as
+  connected on the next probe instead of waiting out an exponential backoff.
 - **Courses are a parallel aggregate.** `CourseStore` and `ProgressStore` keep
   lessons, quizzes, and learner progress apart from live games. They are exposed
   to the browser over REST/WebSocket and to the authoring agent only through

@@ -6,6 +6,7 @@ import type {
   EngineStatus,
   PublicGame,
   ReviewState,
+  WsClientMessage,
   WsServerMessage
 } from '../../../src/shared/protocol';
 import { api } from './api';
@@ -36,10 +37,20 @@ let state: LiveState = {
 };
 const listeners = new Set<Listener>();
 
+/** How soon a disconnected tab probes again; a refused localhost connect costs nothing. */
+const PROBE_MS = 250;
+/** Slower probes while the tab is hidden, so a background tab stays quiet. */
+const HIDDEN_PROBE_MS = 2_000;
+/** Liveness ping cadence, and how long a pong may take before the socket is dead. */
+const PING_MS = 2_000;
+const PONG_TIMEOUT_MS = 2_000;
+const PING_MESSAGE = JSON.stringify({ type: 'ping' } satisfies WsClientMessage);
+
 let socket: WebSocket | null = null;
 let started = false;
-let retry = 0;
-let retryTimer: number | undefined;
+let probeTimer: number | undefined;
+let pingTimer: number | undefined;
+let pongTimer: number | undefined;
 
 function emit(): void {
   for (const listener of listeners) listener();
@@ -48,6 +59,12 @@ function emit(): void {
 function setState(next: Readonly<LiveState>): void {
   state = next;
   emit();
+}
+
+/** Only notify subscribers when the indicator actually changes. */
+function setConnected(connected: boolean): void {
+  if (state.connected === connected) return;
+  setState({ ...state, connected });
 }
 
 function toMap(games: readonly PublicGame[]): Record<string, PublicGame> {
@@ -68,6 +85,8 @@ function isWsServerMessage(value: unknown): value is WsServerMessage {
   switch (value.type) {
     case 'hello':
       return typeof value.serverTime === 'number';
+    case 'pong':
+      return true;
     case 'deleted':
       return typeof value.id === 'string';
     case 'game':
@@ -111,7 +130,9 @@ function handleMessage(raw: string): void {
   if (!isWsServerMessage(parsed)) return;
   const message = parsed;
 
-  if (message.type === 'snapshot') {
+  if (message.type === 'pong') {
+    clearPongDeadline();
+  } else if (message.type === 'snapshot') {
     setState({ ...state, games: toMap(message.games), loaded: true });
   } else if (message.type === 'game') {
     setState({
@@ -156,14 +177,30 @@ function handleMessage(raw: string): void {
   }
 }
 
-function scheduleReconnect(): void {
-  if (!started || retryTimer !== undefined) return;
-  const delay = Math.min(1_000 * 2 ** retry, 10_000);
-  retry += 1;
-  retryTimer = window.setTimeout(() => {
-    retryTimer = undefined;
+function probeDelay(): number {
+  return document.hidden ? HIDDEN_PROBE_MS : PROBE_MS;
+}
+
+function scheduleProbe(): void {
+  if (!started || probeTimer !== undefined) return;
+  probeTimer = window.setTimeout(() => {
+    probeTimer = undefined;
     connect();
-  }, delay);
+  }, probeDelay());
+}
+
+function clearPongDeadline(): void {
+  if (pongTimer === undefined) return;
+  window.clearTimeout(pongTimer);
+  pongTimer = undefined;
+}
+
+function stopHeartbeat(): void {
+  if (pingTimer !== undefined) {
+    window.clearInterval(pingTimer);
+    pingTimer = undefined;
+  }
+  clearPongDeadline();
 }
 
 function connect(): void {
@@ -176,26 +213,73 @@ function connect(): void {
   }
 
   const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-  socket = new WebSocket(`${protocol}//${window.location.host}/ws`);
+  const ws = new WebSocket(`${protocol}//${window.location.host}/ws`);
+  socket = ws;
 
-  socket.addEventListener('open', () => {
-    retry = 0;
-    setState({ ...state, connected: true });
+  /**
+   * Drop a socket the server stopped answering on: mark the client offline at
+   * once and probe again, instead of waiting for a close a hung server may
+   * never send.
+   */
+  const drop = (): void => {
+    if (socket !== ws) return;
+    socket = null;
+    stopHeartbeat();
+    setConnected(false);
+    ws.close();
+    scheduleProbe();
+  };
+
+  /** One liveness ping; a missing pong within PONG_TIMEOUT_MS means the socket is dead. */
+  const ping = (): void => {
+    if (ws.readyState !== WebSocket.OPEN) return;
+    ws.send(PING_MESSAGE);
+    pongTimer ??= window.setTimeout(drop, PONG_TIMEOUT_MS);
+  };
+
+  const startHeartbeat = (): void => {
+    stopHeartbeat();
+    ping();
+    pingTimer = window.setInterval(ping, PING_MS);
+  };
+
+  ws.addEventListener('open', () => {
+    if (socket !== ws) return;
+    setConnected(true);
+    startHeartbeat();
   });
 
-  socket.addEventListener('message', (event) => {
+  ws.addEventListener('message', (event) => {
+    if (socket !== ws) return;
     if (typeof event.data === 'string') handleMessage(event.data);
   });
 
-  socket.addEventListener('close', () => {
-    setState({ ...state, connected: false });
+  ws.addEventListener('close', () => {
+    // A socket replaced by a newer attempt must not touch the shared state.
+    if (socket !== ws) return;
     socket = null;
-    scheduleReconnect();
+    stopHeartbeat();
+    setConnected(false);
+    scheduleProbe();
   });
 
-  socket.addEventListener('error', () => {
-    socket?.close();
+  ws.addEventListener('error', () => {
+    ws.close();
   });
+}
+
+/** Probe at once: the browser regained its network, or the tab got the user's focus. */
+function reconnectNow(): void {
+  if (!started) return;
+  if (probeTimer !== undefined) {
+    window.clearTimeout(probeTimer);
+    probeTimer = undefined;
+  }
+  connect();
+}
+
+function reconnectWhenVisible(): void {
+  if (!document.hidden) reconnectNow();
 }
 
 function sameLearner(learnerId: string): boolean {
@@ -255,6 +339,10 @@ export function refreshCourses(): void {
 export function startLive(): void {
   if (started) return;
   started = true;
+  // Wake the probe loop on the events that usually mean the server is back.
+  window.addEventListener('online', reconnectNow);
+  window.addEventListener('focus', reconnectNow);
+  document.addEventListener('visibilitychange', reconnectWhenVisible);
   connect();
 
   // The WebSocket snapshot is the primary source, but this keeps the lobby
@@ -278,6 +366,23 @@ export function startLive(): void {
       return true;
     })
     .catch(() => {});
+}
+
+/** Stop the live connection, its probes, and its listeners. Used by HMR dispose and tests. */
+export function stopLive(): void {
+  started = false;
+  window.removeEventListener('online', reconnectNow);
+  window.removeEventListener('focus', reconnectNow);
+  document.removeEventListener('visibilitychange', reconnectWhenVisible);
+  if (probeTimer !== undefined) {
+    window.clearTimeout(probeTimer);
+    probeTimer = undefined;
+  }
+  stopHeartbeat();
+  const current = socket;
+  socket = null;
+  current?.close();
+  setConnected(false);
 }
 
 export function mergeGame(game: Readonly<PublicGame>): void {
@@ -342,8 +447,6 @@ export function useLive(): LiveState {
 
 if (import.meta.hot) {
   import.meta.hot.dispose(() => {
-    started = false;
-    if (retryTimer !== undefined) window.clearTimeout(retryTimer);
-    socket?.close();
+    stopLive();
   });
 }

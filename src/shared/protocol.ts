@@ -401,6 +401,8 @@ export interface EngineStatus {
 
 export type WsServerMessage =
   | { readonly type: 'hello'; readonly serverTime: number }
+  /** Answer to the client's liveness ping; a missing pong means the server hung. */
+  | { readonly type: 'pong' }
   | { readonly type: 'snapshot'; readonly games: readonly PublicGame[] }
   | { readonly type: 'game'; readonly game: PublicGame }
   | { readonly type: 'deleted'; readonly id: string }
@@ -410,6 +412,9 @@ export type WsServerMessage =
   | { readonly type: 'course'; readonly course: PublicCourse }
   | { readonly type: 'course-deleted'; readonly id: string }
   | { readonly type: 'course-progress'; readonly progress: CourseProgress };
+
+/** The only message the browser sends: a liveness ping the server answers with `pong`. */
+export type WsClientMessage = { readonly type: 'ping' };
 
 /** Who claims a seat: a person, or an agent playing over HTTP. Never a bot. */
 export type CreatorKind = 'human' | 'llm';

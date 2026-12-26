@@ -45,14 +45,16 @@ function panel(ratings: Ratings = RATINGS, review = reviewSummary()) {
 }
 
 describe('the review panel', { tags: ['component'] }, () => {
-  it('shows each seat rating beside its WHITE or BLACK label', () => {
+  it('shows each seat ELO rating in place of the colour label', () => {
     render(panel());
 
     // The accuracy cards and the quality count rows both carry the side labels.
     expect(screen.getAllByTitle('2300 rating from the imported game')).toHaveLength(2);
     expect(screen.getAllByTitle('2450 rating from the imported game')).toHaveLength(2);
-    expect(screen.getAllByText('white')).toHaveLength(2);
-    expect(screen.getAllByText('black')).toHaveLength(2);
+    expect(screen.getAllByText('2300')).toHaveLength(2);
+    expect(screen.getAllByText('2450')).toHaveLength(2);
+    expect(screen.queryByText('white')).toBeNull();
+    expect(screen.queryByText('black')).toBeNull();
     expect(screen.getByText('90.0%')).toBeTruthy();
     expect(screen.getByText('85.0%')).toBeTruthy();
   });

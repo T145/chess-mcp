@@ -57,14 +57,10 @@ function SideLabel({
 }: Readonly<{ color: Color; rating: SeatRating | null; className?: string }>) {
   return (
     <span
-      className={`flex items-baseline gap-1.5 text-[10px] font-bold uppercase tracking-wider text-muted ${className}`}
+      className={`text-[10px] font-bold uppercase tracking-wider text-muted ${className}`}
+      title={rating?.title}
     >
-      <span>{color}</span>
-      {rating !== null && (
-        <span className="font-semibold tabular-nums tracking-normal" title={rating.title}>
-          {rating.value}
-        </span>
-      )}
+      {rating === null ? color : rating.value}
     </span>
   );
 }
@@ -232,11 +228,7 @@ function QualityCounts({
 
   return (
     <div className="flex flex-wrap items-center gap-1.5">
-      <SideLabel
-        color={color}
-        rating={rating}
-        className={rating === null ? 'w-9 shrink-0' : 'w-20 shrink-0'}
-      />
+      <SideLabel color={color} rating={rating} className="w-10 shrink-0" />
       {shown.length === 0 && <span className="text-[11px] text-muted">No notable moves</span>}
       {shown.map((quality) => {
         const style = QUALITY_STYLES[quality];

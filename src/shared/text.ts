@@ -19,3 +19,8 @@ export function cleanDisplayName(name: string | undefined, fallback: string): st
 export function capitalize(value: string): string {
   return value.charAt(0).toUpperCase() + value.slice(1);
 }
+
+/** Case-insensitive player-name comparison for imported-game matching. */
+export function samePlayerName(left: string, right: string): boolean {
+  return left.trim().toLowerCase() === right.trim().toLowerCase();
+}

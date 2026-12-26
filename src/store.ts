@@ -1,15 +1,14 @@
 import { UserError } from './errors.js';
-import { Game, type SeatState } from './game.js';
+import { Game, type ImportedGameMetadata, type SeatState } from './game.js';
 import { generateGameId } from './ids.js';
 import { Emitter } from './shared/emitter.js';
-import { cleanDisplayName } from './shared/text.js';
+import { cleanDisplayName, samePlayerName } from './shared/text.js';
 import { GameStorage, type GameStorageView } from './storage.js';
 import { hashToken, newToken } from './tokens.js';
 import type {
   ClockConfig,
   Color,
   DrawAction,
-  MoveClocks,
   MoveInput,
   PublicGame,
   PublicProfile,
@@ -63,7 +62,7 @@ interface SwappedSeats {
 }
 
 /** A finished external game, replayed into the same model as local games. */
-interface ImportGameOptions {
+interface ImportGameOptions extends ImportedGameMetadata {
   readonly white: string;
   readonly black: string;
   /** SAN moves, oldest first. */
@@ -76,13 +75,6 @@ interface ImportGameOptions {
   /** Attach this profile to the seat holding `profileColor`. */
   readonly profileId?: string | null;
   readonly profileColor?: Color | null;
-  /** Ratings recorded for each player in the source game, when known. */
-  readonly whiteRating?: number | null;
-  readonly blackRating?: number | null;
-  /** Clock settings from the source PGN, when it was timed. */
-  readonly clock?: ClockConfig | null;
-  /** Remaining-time snapshot after each move, parallel to `moves`. */
-  readonly moveClocks?: readonly (MoveClocks | null)[] | null;
 }
 
 /** Everything the store needs to seat a bot in an open seat. */
@@ -119,11 +111,6 @@ function importedSeat(
       ? { rating }
       : {})
   };
-}
-
-/** Case-insensitive player-name comparison for imported-game dedupe. */
-function samePlayerName(left: string, right: string): boolean {
-  return left.trim().toLowerCase() === right.trim().toLowerCase();
 }
 
 export class GameStore {
@@ -364,6 +351,19 @@ export class GameStore {
     }
 
     this.games.set(id, game);
+    this.publish(game);
+    return this.publicGame(game);
+  }
+
+  /**
+   * Merge freshly parsed metadata into a finished imported game and publish
+   * it so open views update. Returns null when the game is missing, running,
+   * or unchanged.
+   */
+  refreshImportedGame(id: string, metadata: Readonly<ImportedGameMetadata>): PublicGame | null {
+    const game = this.games.get(id.trim().toLowerCase());
+    if (!game || game.isPlaying) return null;
+    if (!game.mergeImportedMetadata(metadata)) return null;
     this.publish(game);
     return this.publicGame(game);
   }

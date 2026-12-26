@@ -5,6 +5,7 @@ import type { FetchLike, FetchResponse } from '../shared/fetch.js';
 import { isFiniteNumber, isRecord } from '../shared/guards.js';
 import { httpFetch } from '../shared/http.js';
 import { PLATFORM_LABELS } from '../shared/platforms.js';
+import type { Game } from '../game.js';
 import type {
   ChessPlatform,
   ClockConfig,
@@ -14,9 +15,10 @@ import type {
   PlatformGameListResponse,
   PlatformGamePreview,
   ProfileLink,
+  PublicGame,
   PublicProfile
 } from '../shared/protocol.js';
-import { cleanDisplayName } from '../shared/text.js';
+import { cleanDisplayName, samePlayerName } from '../shared/text.js';
 import type { GameStore } from '../store.js';
 import type { ProfileRoutes } from './store.js';
 
@@ -106,6 +108,12 @@ export interface PlatformRoutes {
     count?: number,
     games?: readonly string[]
   ): Promise<ImportGamesResponse>;
+  /**
+   * Merge ratings and clocks from the source platform into a finished imported
+   * game saved before those fields were recorded. Returns the updated game or
+   * null when nothing changed or no matching source game was found.
+   */
+  refreshGameMetadata(gameId: string): Promise<PublicGame | null>;
 }
 
 function parseJson(text: string): unknown {
@@ -426,6 +434,33 @@ function profileSeat(parsed: Readonly<ParsedPgn>, username: string): Color | nul
   return null;
 }
 
+/**
+ * Finished imported games are seated straight from a PGN: two humans with no
+ * seat tokens. Games saved before ratings and clocks were recorded have gaps.
+ */
+function isLegacyImport(game: Readonly<Game>): boolean {
+  if (game.isPlaying) return false;
+  const { white, black } = game.seats;
+  if (white.kind !== 'human' || black.kind !== 'human') return false;
+  if (white.tokenHash !== undefined || black.tokenHash !== undefined) return false;
+  const missingRating = white.rating === undefined || black.rating === undefined;
+  return missingRating || game.currentClock === null;
+}
+
+/** True when a parsed platform game is the same game as a local import. */
+function matchesImportedGame(game: Readonly<Game>, parsed: Readonly<ParsedPgn>): boolean {
+  if (
+    !samePlayerName(game.seats.white.name, parsed.white) ||
+    !samePlayerName(game.seats.black.name, parsed.black)
+  ) {
+    return false;
+  }
+  const moves = game.sanMoves;
+  return (
+    moves.length === parsed.moves.length && moves.every((san, index) => san === parsed.moves[index])
+  );
+}
+
 /** Build the selection-menu entry, including the final position for the board. */
 function previewGame(
   source: Readonly<GameSource>,
@@ -478,6 +513,8 @@ export class PlatformService implements PlatformRoutes {
   private readonly avatarCache = new Map<string, string | null>();
   /** In-flight avatar lookups, so duplicate players in one listing fetch once. */
   private readonly avatarLookups = new Map<string, Promise<string | null>>();
+  /** Imported games whose metadata refresh was already attempted this session. */
+  private readonly refreshAttempts = new Set<string>();
 
   constructor(options: Readonly<PlatformServiceOptions>) {
     this.profiles = options.profiles;
@@ -591,6 +628,47 @@ export class PlatformService implements PlatformRoutes {
    * player and cached for the process, so a refresh costs no extra requests.
    * Lichess publishes no avatars; its rows keep the UI fallback.
    */
+  async refreshGameMetadata(gameId: string): Promise<PublicGame | null> {
+    let game: Game;
+    try {
+      game = this.store.get(gameId);
+    } catch {
+      return null;
+    }
+    if (!isLegacyImport(game)) return null;
+    if (this.refreshAttempts.has(game.id)) return null;
+    this.refreshAttempts.add(game.id);
+
+    const profileId = game.seats.white.profileId ?? game.seats.black.profileId;
+    if (!profileId) return null;
+
+    const listings = await Promise.all(
+      this.profiles.links(profileId).map(async (link) => {
+        try {
+          return await this.fetchGames(link.platform, link.username, MAX_GAME_COUNT);
+        } catch {
+          return null;
+        }
+      })
+    );
+    let fetched = false;
+    for (const sources of listings) {
+      if (sources === null) continue;
+      fetched = true;
+      for (const source of sources) {
+        const parsed = parsePgn(source.pgn, source.playedAt);
+        if (!parsed || !matchesImportedGame(game, parsed)) continue;
+        return this.store.refreshImportedGame(game.id, {
+          ...sourceRatings(source, parsed),
+          clock: parsed.clock,
+          moveClocks: parsed.moveClocks
+        });
+      }
+    }
+    if (!fetched) this.refreshAttempts.delete(game.id);
+    return null;
+  }
+
   private async withAvatars(
     games: readonly PlatformGamePreview[],
     platform: ChessPlatform

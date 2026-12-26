@@ -29,6 +29,17 @@ export interface SeatState {
   readonly bot?: BotSeatInfo;
 }
 
+/** Metadata captured from a platform PGN beyond the move list itself. */
+export interface ImportedGameMetadata {
+  /** Ratings recorded for each player in the source game, when known. */
+  readonly whiteRating?: number | null;
+  readonly blackRating?: number | null;
+  /** Clock settings from the source PGN, when it was timed. */
+  readonly clock?: ClockConfig | null;
+  /** Remaining-time snapshot after each move, parallel to the game's moves. */
+  readonly moveClocks?: readonly (MoveClocks | null)[] | null;
+}
+
 interface GameInit {
   readonly id: string;
   readonly seats: Readonly<Record<Color, SeatState>>;
@@ -369,6 +380,53 @@ export class Game implements GameView {
       turn: this.turn,
       turnStartedAt: null
     };
+  }
+
+  /**
+   * Merge metadata from a platform PGN into a finished imported game, filling
+   * only what is missing (used to upgrade games imported before ratings and
+   * clocks were stored). Returns true when anything changed.
+   */
+  mergeImportedMetadata(metadata: Readonly<ImportedGameMetadata>): boolean {
+    let changed = false;
+    const applyRating = (color: Color, value: number | null | undefined): void => {
+      if (value === undefined || value === null || !Number.isFinite(value) || value <= 0) return;
+      if (this.seats[color].rating !== undefined) return;
+      this.seats[color] = { ...this.seats[color], rating: value };
+      changed = true;
+    };
+    applyRating('white', metadata.whiteRating);
+    applyRating('black', metadata.blackRating);
+
+    const moveClocks = metadata.moveClocks ?? null;
+    if (moveClocks !== null && moveClocks.length === this.moves.length) {
+      let clocksChanged = false;
+      for (let index = 0; index < this.moves.length; index += 1) {
+        const move = this.moves[index];
+        const clocks = moveClocks[index] ?? null;
+        if (!move || clocks === null || move.clocks !== undefined) continue;
+        this.moves[index] = { ...move, clocks: { ...clocks } };
+        clocksChanged = true;
+      }
+      if (clocksChanged) {
+        this.lastMove = this.moves.at(-1) ?? null;
+        changed = true;
+      }
+    }
+
+    const finalClocks = moveClocks?.at(-1) ?? null;
+    if (
+      this.clock === null &&
+      metadata.clock !== undefined &&
+      metadata.clock !== null &&
+      finalClocks !== null
+    ) {
+      this.attachClock(metadata.clock, finalClocks);
+      changed = true;
+    }
+
+    if (changed) this.syncPgnHeaders();
+    return changed;
   }
 
   /**

@@ -230,6 +230,51 @@ describe('Game rules', { tags: ['unit'] }, () => {
     expect(restored.toPublic().pgn).toContain('[WhiteElo "2300"]');
   });
 
+  it('merges missing metadata into a legacy imported game without overwriting', () => {
+    const game = new Game({
+      id: 'legacyimport',
+      seats: {
+        white: { kind: 'human', name: 'Alice' },
+        black: { kind: 'human', name: 'Bob' }
+      }
+    });
+    game.applyMove('e4', 0);
+    game.applyMove('e5', 0);
+    game.applyResult('1-0');
+
+    expect(
+      game.mergeImportedMetadata({
+        whiteRating: 2300,
+        blackRating: 2450,
+        clock: { category: 'blitz', label: '3 + 2', baseMs: 180_000, incrementMs: 2_000 },
+        moveClocks: [
+          { whiteMs: 178_000, blackMs: 180_000 },
+          { whiteMs: 178_000, blackMs: 176_000 }
+        ]
+      })
+    ).toBe(true);
+    const published = game.toPublic();
+    expect(published.seats.white.rating).toBe(2300);
+    expect(published.seats.black.rating).toBe(2450);
+    expect(published.clock).toMatchObject({ whiteMs: 178_000, blackMs: 176_000 });
+    expect(published.moves[0]?.clocks).toEqual({ whiteMs: 178_000, blackMs: 180_000 });
+    expect(published.pgn).toContain('[WhiteElo "2300"]');
+
+    // Recorded values win, so another merge over them is a no-op.
+    expect(
+      game.mergeImportedMetadata({
+        whiteRating: 9999,
+        blackRating: 9999,
+        moveClocks: [
+          { whiteMs: 1, blackMs: 1 },
+          { whiteMs: 1, blackMs: 1 }
+        ]
+      })
+    ).toBe(false);
+    expect(game.toPublic().seats.white.rating).toBe(2300);
+    expect(game.toPublic().moves[0]?.clocks).toEqual({ whiteMs: 178_000, blackMs: 180_000 });
+  });
+
   it('records an imported clock and per-move snapshots across a snapshot round trip', () => {
     const game = new Game({
       id: 'importedclock',

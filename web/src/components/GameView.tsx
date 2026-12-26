@@ -192,6 +192,23 @@ function GameSession({
   const canSwapColors =
     identity !== null && game.status.phase === 'playing' && game.moves.length === 0;
 
+  // Older imported games were saved before ratings and clocks were recorded;
+  // ask the server to merge them from the linked platform when the game opens.
+  useEffect(() => {
+    if (game.status.phase === 'playing') return () => {};
+    let active = true;
+    void api
+      .refreshGameMetadata(game.id)
+      .then(({ game: refreshed }) => {
+        if (active) mergeGame(refreshed);
+        return true;
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [game.id, game.status.phase]);
+
   // Load a saved review when the finished game page opens, and keep the engine
   // status fresh even if the WebSocket is not available.
   useEffect(() => {

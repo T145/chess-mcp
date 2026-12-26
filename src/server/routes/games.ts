@@ -192,6 +192,17 @@ export function registerGameRoutes(app: Express, ctx: Readonly<ServerContext>): 
     res.json({ game });
   });
 
+  app.post('/api/games/:id/refresh', (req, res, next) => {
+    void (async () => {
+      try {
+        const game = await ctx.platforms.refreshGameMetadata(req.params.id);
+        res.json({ game: game ?? store.getPublic(req.params.id) });
+      } catch (error) {
+        next(error);
+      }
+    })();
+  });
+
   app.get('/api/games/:id/review', (req, res) => {
     if (!review) {
       const game = store.getPublic(req.params.id);

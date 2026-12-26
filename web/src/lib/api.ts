@@ -126,6 +126,11 @@ export const api = {
     return request(`/api/games/${encodeURIComponent(id)}`);
   },
 
+  /** Fill in ratings and clocks for a legacy imported game from its platform listing. */
+  refreshGameMetadata(id: string): Promise<{ game: PublicGame }> {
+    return request(`/api/games/${encodeURIComponent(id)}/refresh`, { method: 'POST' });
+  },
+
   createGame(
     body: Readonly<{
       name: string;

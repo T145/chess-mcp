@@ -1,7 +1,7 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { GameClock } from '../../src/shared/protocol';
+import type { GameClock, PublicGame } from '../../src/shared/protocol';
 import { publicGame, record, reviewSummary, seat } from '../../test/web/fixtures.js';
 import { GameView } from '../src/components/GameView';
 
@@ -20,12 +20,14 @@ const mocks = vi.hoisted(() => ({
     connected: true,
     loaded: true,
     coursesLoaded: true
-  }
+  },
+  refreshGameMetadata: vi.fn<(id: string) => Promise<{ game: PublicGame }>>(),
+  mergeGame: vi.fn<(game: PublicGame) => void>()
 }));
 
 vi.mock('../src/lib/live', () => ({
   useLive: () => mocks.state,
-  mergeGame: () => {},
+  mergeGame: mocks.mergeGame,
   mergeReview: () => {},
   mergeEngine: () => {},
   mergeCourse: () => {},
@@ -35,7 +37,8 @@ vi.mock('../src/lib/live', () => ({
 vi.mock('../src/lib/api', () => ({
   api: {
     getReview: () => Promise.resolve({ review: null }),
-    getEngine: () => Promise.resolve({ engine: null })
+    getEngine: () => Promise.resolve({ engine: null }),
+    refreshGameMetadata: mocks.refreshGameMetadata
   }
 }));
 
@@ -60,10 +63,13 @@ const CLOCK: GameClock = {
 };
 
 beforeEach(() => {
+  vi.clearAllMocks();
   localStorage.clear();
   window.history.replaceState(null, '', '/');
-  mocks.state.games = { 'game-1': publicGame({ clock: CLOCK }) };
+  const game = publicGame({ clock: CLOCK });
+  mocks.state.games = { 'game-1': game };
   mocks.state.reviews = { 'game-1': { review: reviewSummary() } };
+  mocks.refreshGameMetadata.mockResolvedValue({ game });
 });
 
 describe('game view layout', { tags: ['component'] }, () => {
@@ -78,6 +84,8 @@ describe('game view layout', { tags: ['component'] }, () => {
     expect(screen.getByText('3 + 2')).toBeTruthy();
     expect(screen.getByText('2:30')).toBeTruthy();
     expect(screen.getByText('2:00')).toBeTruthy();
+    // Live games have nothing to backfill from a platform listing.
+    expect(mocks.refreshGameMetadata).not.toHaveBeenCalled();
   });
 
   it('shows the game settings on the info tab', () => {
@@ -154,5 +162,26 @@ describe('game view layout', { tags: ['component'] }, () => {
     fireEvent.click(screen.getByRole('button', { name: 'e4' }));
     expect(screen.getByLabelText('2:58 remaining')).toBeTruthy();
     expect(screen.getByLabelText('3:00 remaining')).toBeTruthy();
+  });
+
+  it('asks the server to refresh metadata when a finished imported game opens', async () => {
+    mocks.state.games = {
+      'game-1': publicGame({
+        status: { phase: 'resigned', winner: 'white', reason: 'imported result' }
+      })
+    };
+    const refreshed = publicGame({
+      status: { phase: 'resigned', winner: 'white', reason: 'imported result' },
+      clock: CLOCK,
+      seats: { white: seat('human', 'Alice', 2300), black: seat('human', 'Bob', 2450) }
+    });
+    mocks.refreshGameMetadata.mockResolvedValue({ game: refreshed });
+
+    render(<GameView gameId="game-1" account={null} />);
+
+    await waitFor(() => {
+      expect(mocks.refreshGameMetadata).toHaveBeenCalledWith('game-1');
+    });
+    expect(mocks.mergeGame).toHaveBeenCalledWith(refreshed);
   });
 });

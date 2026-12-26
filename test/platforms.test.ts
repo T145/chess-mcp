@@ -65,6 +65,8 @@ const TIMED_PGN = `[Event "Test"]
 [Variant "Standard"]
 [TimeControl "180+2"]
 [Termination "Normal"]
+[WhiteElo "2400"]
+[BlackElo "2500"]
 
 1. e4 {[%clk 0:02:58]} e5 {[%clk 0:02:56]} 2. Nf3 {[%clk 0:02:57]} Nc6 {[%clk 0:02:55]} 3. Bb5 {[%clk 0:02:56]} 1-0`;
 
@@ -505,6 +507,8 @@ describe('platform game import', { tags: ['unit'] }, () => {
       expect(requested.some((url) => url.includes('clocks=true'))).toBe(true);
 
       const game = store.getPublic(summary.gameIds[0] ?? '');
+      expect(game.seats.white.rating).toBe(2400);
+      expect(game.seats.black.rating).toBe(2500);
       expect(game.clock).toMatchObject({
         category: 'blitz',
         label: '3 + 2',
@@ -522,6 +526,122 @@ describe('platform game import', { tags: ['unit'] }, () => {
         { whiteMs: 177_000, blackMs: 175_000 },
         { whiteMs: 176_000, blackMs: 175_000 }
       ]);
+    } finally {
+      store.dispose();
+      profiles.dispose();
+    }
+  });
+
+  it('refreshes a legacy imported game with ratings and clocks from its platform listing', async () => {
+    const profiles = new ProfileStore();
+    const store = new GameStore({ profiles, autoTick: false });
+    const requested: string[] = [];
+    try {
+      const fetchImpl: FetchLike = (url) => {
+        requested.push(url);
+        if (url.includes('/api/games/user/')) {
+          return Promise.resolve(
+            textResponse(
+              `${JSON.stringify({
+                id: 'timed1',
+                pgn: TIMED_PGN,
+                status: 'resign',
+                variant: 'standard',
+                speed: 'blitz',
+                createdAt: 1_767_528_000_000
+              })}\n`
+            )
+          );
+        }
+        if (url.includes('/api/user/')) {
+          return Promise.resolve(
+            jsonResponse({
+              username: 'Alice',
+              perfs: { blitz: { games: 10, rating: 2400 } }
+            })
+          );
+        }
+        return Promise.resolve(jsonResponse({}, 404));
+      };
+
+      const service = new PlatformService({ profiles, store, fetchImpl });
+      const alice = profiles.signup({ username: 'alice', password: 'correct horse' });
+      await service.link(alice.profile.id, 'lichess', 'Alice');
+
+      // Saved before ratings and clocks were captured on import.
+      const legacy = store.importGame({
+        white: 'Alice',
+        black: 'Bob',
+        moves: ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5'],
+        result: '1-0',
+        profileId: alice.profile.id,
+        profileColor: 'white'
+      });
+      const gameId = legacy?.id ?? '';
+      expect(legacy?.seats.white.rating).toBeUndefined();
+      expect(legacy?.clock).toBeNull();
+      requested.length = 0;
+
+      const events: string[] = [];
+      const unsubscribe = store.subscribe((event) => {
+        if (event.type === 'game') events.push(event.game.id);
+      });
+      const refreshed = await service.refreshGameMetadata(gameId);
+      unsubscribe();
+
+      expect(refreshed?.seats.white.rating).toBe(2400);
+      expect(refreshed?.seats.black.rating).toBe(2500);
+      expect(refreshed?.clock).toMatchObject({
+        category: 'blitz',
+        whiteMs: 176_000,
+        blackMs: 175_000,
+        turnStartedAt: null
+      });
+      expect(refreshed?.moves.map((move) => move.clocks)).toEqual([
+        { whiteMs: 178_000, blackMs: 180_000 },
+        { whiteMs: 178_000, blackMs: 176_000 },
+        { whiteMs: 177_000, blackMs: 176_000 },
+        { whiteMs: 177_000, blackMs: 175_000 },
+        { whiteMs: 176_000, blackMs: 175_000 }
+      ]);
+      expect(events).toContain(gameId);
+
+      // Once refreshed, the game is complete and the platform stays untouched.
+      const calls = requested.length;
+      expect(await service.refreshGameMetadata(gameId)).toBeNull();
+      expect(requested).toHaveLength(calls);
+    } finally {
+      store.dispose();
+      profiles.dispose();
+    }
+  });
+
+  it('skips metadata refresh for local games seated with tokens', async () => {
+    const profiles = new ProfileStore();
+    const store = new GameStore({ profiles, autoTick: false });
+    let calls = 0;
+    try {
+      const service = new PlatformService({
+        profiles,
+        store,
+        fetchImpl: () => {
+          calls += 1;
+          return Promise.resolve(jsonResponse({}, 404));
+        }
+      });
+      const alice = profiles.signup({ username: 'alice', password: 'correct horse' });
+      const created = store.create({
+        as: 'white',
+        name: 'Alice',
+        kind: 'human',
+        profileId: alice.profile.id
+      });
+      store.join(created.game.id, 'black', 'Bob', 'human');
+      store.move(created.game.id, 'e4', created.token ?? '');
+      store.resign(created.game.id, created.token ?? undefined);
+
+      expect(await service.refreshGameMetadata(created.game.id)).toBeNull();
+      expect(calls).toBe(0);
     } finally {
       store.dispose();
       profiles.dispose();

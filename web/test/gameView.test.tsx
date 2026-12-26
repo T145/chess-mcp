@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { GameClock } from '../../src/shared/protocol';
-import { publicGame, reviewSummary, seat } from '../../test/web/fixtures.js';
+import { publicGame, record, reviewSummary, seat } from '../../test/web/fixtures.js';
 import { GameView } from '../src/components/GameView';
 
 /**
@@ -120,5 +120,39 @@ describe('game view layout', { tags: ['component'] }, () => {
     // One player card and two review labels (accuracy + quality rows) per side.
     expect(screen.getAllByTitle('2300 rating from the imported game')).toHaveLength(3);
     expect(screen.getAllByTitle('2450 rating from the imported game')).toHaveLength(3);
+  });
+
+  it('shows imported clocks on the player cards and steps them with the moves', () => {
+    mocks.state.reviews = {};
+    mocks.state.games = {
+      'game-1': publicGame({
+        seats: { white: seat('human', 'Alice', 2300), black: seat('human', 'Bob', 2450) },
+        status: { phase: 'resigned', winner: 'white', reason: 'imported result' },
+        clock: {
+          category: 'blitz',
+          label: '3 + 2',
+          baseMs: 180_000,
+          incrementMs: 2_000,
+          whiteMs: 176_000,
+          blackMs: 175_000,
+          turn: 'black',
+          turnStartedAt: null
+        },
+        moves: [
+          { ...record('e4', 'e2', 'e4', 'white'), clocks: { whiteMs: 178_000, blackMs: 180_000 } },
+          { ...record('e5', 'e7', 'e5', 'black'), clocks: { whiteMs: 178_000, blackMs: 176_000 } }
+        ]
+      })
+    };
+    render(<GameView gameId="game-1" account={null} />);
+
+    // The final position shows the banks recorded after the last move.
+    expect(screen.getByText('2:56')).toBeTruthy();
+    expect(screen.getByText('2:55')).toBeTruthy();
+
+    // Selecting a move shows the clocks as they stood right after that move.
+    fireEvent.click(screen.getByRole('button', { name: 'e4' }));
+    expect(screen.getByText('2:58')).toBeTruthy();
+    expect(screen.getByText('3:00')).toBeTruthy();
   });
 });

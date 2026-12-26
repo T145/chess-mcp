@@ -185,6 +185,35 @@ describe('GameStorage', { tags: ['integration'] }, () => {
     expect(parseSnapshot(bad)).toBeNull();
   });
 
+  it('persists an imported clock and per-move snapshots', () => {
+    const dir = tempDir();
+    const store = gameStore(dir);
+    const imported = store.importGame({
+      white: 'Alice',
+      black: 'Bob',
+      moves: ['e4', 'e5'],
+      result: '1-0',
+      clock: { category: 'blitz', label: '3 + 2', baseMs: 180_000, incrementMs: 2_000 },
+      moveClocks: [
+        { whiteMs: 178_000, blackMs: 180_000 },
+        { whiteMs: 178_000, blackMs: 176_000 }
+      ]
+    });
+    const gameId = imported?.id ?? '';
+
+    const restored = gameStore(dir).getPublic(gameId);
+    expect(restored.clock).toMatchObject({
+      category: 'blitz',
+      whiteMs: 178_000,
+      blackMs: 176_000,
+      turnStartedAt: null
+    });
+    expect(restored.moves.map((move) => move.clocks)).toEqual([
+      { whiteMs: 178_000, blackMs: 180_000 },
+      { whiteMs: 178_000, blackMs: 176_000 }
+    ]);
+  });
+
   it('persists draw offers and finished games', () => {
     const dir = tempDir();
     const store = gameStore(dir);

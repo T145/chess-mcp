@@ -1,4 +1,4 @@
-import { Chess } from 'chess.js';
+import { Chess, type Move } from 'chess.js';
 
 import { UserError } from '../errors.js';
 import type { FetchLike, FetchResponse } from '../shared/fetch.js';
@@ -7,8 +7,10 @@ import { httpFetch } from '../shared/http.js';
 import { PLATFORM_LABELS } from '../shared/platforms.js';
 import type {
   ChessPlatform,
+  ClockConfig,
   Color,
   ImportGamesResponse,
+  MoveClocks,
   PlatformGameListResponse,
   PlatformGamePreview,
   ProfileLink,
@@ -76,6 +78,8 @@ interface ParsedPgn {
   readonly blackRatingDiff: number | null;
   readonly whiteElo: number | null;
   readonly blackElo: number | null;
+  readonly clock: ClockConfig | null;
+  readonly moveClocks: readonly MoveClocks[] | null;
 }
 
 interface PlatformServiceOptions {
@@ -263,6 +267,93 @@ function pgnPlayedAt(headers: Readonly<Record<string, string>>): number | null {
   return Number.isFinite(millis) ? millis : null;
 }
 
+const LIVE_TIME_CONTROL = /^(\d+)(?:\+(\d+))?$/u;
+const DAILY_TIME_CONTROL = /^(\d+)\/(\d+)$/u;
+const CLOCK_TAG = /\[%clk\s+(\d+):(\d{1,2}):(\d{1,2}(?:\.\d+)?)\]/u;
+const DAY_MS = 86_400_000;
+
+/** Read a PGN `TimeControl` header ("600+0", "180+2", "1/86400") into clock settings. */
+function parseTimeControl(value: string | undefined): ClockConfig | null {
+  const text = value?.trim() ?? '';
+  if (text.length === 0) return null;
+
+  const daily = DAILY_TIME_CONTROL.exec(text);
+  if (daily) {
+    const days = Number(daily[1]);
+    const perMoveMs = Number(daily[2]) * 1_000;
+    if (!Number.isFinite(days) || days <= 0 || !Number.isFinite(perMoveMs) || perMoveMs <= 0) {
+      return null;
+    }
+    const bankMs = Math.max(days * DAY_MS, perMoveMs);
+    return {
+      category: 'daily',
+      label: `${days} day${days === 1 ? '' : 's'}`,
+      baseMs: bankMs,
+      incrementMs: bankMs,
+      bankCapMs: bankMs
+    };
+  }
+
+  const live = LIVE_TIME_CONTROL.exec(text);
+  if (!live) return null;
+  const baseSeconds = Number(live[1]);
+  const incrementSeconds = live[2] === undefined ? 0 : Number(live[2]);
+  if (
+    !Number.isFinite(baseSeconds) ||
+    baseSeconds <= 0 ||
+    !Number.isFinite(incrementSeconds) ||
+    incrementSeconds < 0
+  ) {
+    return null;
+  }
+  const baseMs = baseSeconds * 1_000;
+  const incrementMs = incrementSeconds * 1_000;
+  const category: ClockConfig['category'] =
+    baseMs < 180_000 ? 'bullet' : baseMs < 600_000 ? 'blitz' : 'rapid';
+  const label =
+    incrementSeconds > 0
+      ? `${Math.round(baseSeconds / 60)} + ${incrementSeconds}`
+      : `${Math.round(baseSeconds / 60)} min`;
+  return { category, label, baseMs, incrementMs };
+}
+
+/** Remaining clock time from a `[%clk H:MM:SS]` PGN comment, in milliseconds. */
+function parseClockComment(comment: string): number | null {
+  const match = CLOCK_TAG.exec(comment);
+  if (!match) return null;
+  const hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  const seconds = Number(match[3]);
+  if (!Number.isFinite(hours) || !Number.isFinite(minutes) || !Number.isFinite(seconds)) {
+    return null;
+  }
+  return Math.max(0, Math.round((hours * 3_600 + minutes * 60 + seconds) * 1_000));
+}
+
+/**
+ * Remaining-time snapshots after each move from PGN clock comments. Returns
+ * null unless every move carries a comment and the game has a time control, so
+ * a partial clock never replaces the real timeline.
+ */
+function pgnMoveClocks(
+  moves: readonly Pick<Move, 'color' | 'after'>[],
+  comments: ReadonlyMap<string, string>,
+  clock: Readonly<ClockConfig> | null
+): MoveClocks[] | null {
+  if (clock === null || moves.length === 0) return null;
+  let whiteMs = clock.baseMs;
+  let blackMs = clock.baseMs;
+  const snapshots: MoveClocks[] = [];
+  for (const move of moves) {
+    const remaining = parseClockComment(comments.get(move.after) ?? '');
+    if (remaining === null) return null;
+    if (move.color === 'w') whiteMs = remaining;
+    else blackMs = remaining;
+    snapshots.push({ whiteMs, blackMs });
+  }
+  return snapshots;
+}
+
 /**
  * Convert a PGN into the pieces the local game model needs. Unsupported
  * variants (Chess960, atomic, …) and unfinished games return null.
@@ -289,8 +380,12 @@ function parsePgn(pgn: string, fallbackPlayedAt: number | null): ParsedPgn | nul
     return null;
   }
 
-  const moves = chess.history({ verbose: true }).map((move) => move.san);
+  const history = chess.history({ verbose: true });
+  const moves = history.map((move) => move.san);
   if (moves.length === 0) return null;
+  const clock = parseTimeControl(headers.TimeControl);
+  const comments = new Map(chess.getComments().map((entry) => [entry.fen, entry.comment] as const));
+  const moveClocks = pgnMoveClocks(history, comments, clock);
 
   const initialFen =
     headers.SetUp === '1' && typeof headers.FEN === 'string' && headers.FEN.length > 0
@@ -316,7 +411,9 @@ function parsePgn(pgn: string, fallbackPlayedAt: number | null): ParsedPgn | nul
     whiteRatingDiff: pgnNumber(headers.WhiteRatingDiff),
     blackRatingDiff: pgnNumber(headers.BlackRatingDiff),
     whiteElo: pgnElo(headers.WhiteElo),
-    blackElo: pgnElo(headers.BlackElo)
+    blackElo: pgnElo(headers.BlackElo),
+    clock,
+    moveClocks
   };
 }
 
@@ -473,7 +570,9 @@ export class PlatformService implements PlatformRoutes {
         playedAt: parsed.playedAt ?? undefined,
         profileId,
         profileColor: profileSeat(parsed, link.username),
-        ...sourceRatings(source, parsed)
+        ...sourceRatings(source, parsed),
+        clock: parsed.clock,
+        moveClocks: parsed.moveClocks
       });
       if (game) {
         imported += 1;
@@ -640,7 +739,7 @@ export class PlatformService implements PlatformRoutes {
     const query = new URLSearchParams({
       max: String(limit),
       pgnInJson: 'true',
-      clocks: 'false',
+      clocks: 'true',
       evals: 'false',
       opening: 'true',
       rated: 'true'

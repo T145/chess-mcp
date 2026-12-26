@@ -8,6 +8,7 @@ import type {
   Color,
   GameClock,
   GameStatus,
+  MoveClocks,
   MoveInput,
   MoveRecord,
   PublicGame,
@@ -352,6 +353,25 @@ export class Game implements GameView {
   }
 
   /**
+   * Record a finished game's clock, such as an imported PGN's TimeControl and
+   * per-move clock annotations. The clock is stopped because the game is over;
+   * its banks are the final recorded remaining times.
+   */
+  attachClock(config: Readonly<ClockConfig>, banks: Readonly<MoveClocks>): void {
+    this.clock = {
+      category: config.category,
+      label: config.label,
+      baseMs: config.baseMs,
+      incrementMs: config.incrementMs,
+      ...(config.bankCapMs === undefined ? {} : { bankCapMs: config.bankCapMs }),
+      whiteMs: Math.max(0, banks.whiteMs),
+      blackMs: Math.max(0, banks.blackMs),
+      turn: this.turn,
+      turnStartedAt: null
+    };
+  }
+
+  /**
    * Charge the side to move for the time spent so far. When the bank is empty
    * the game ends on time. Returns true when this call ended the game.
    */
@@ -426,7 +446,12 @@ export class Game implements GameView {
     this.updatedAt = Date.now();
   }
 
-  applyMove(input: Readonly<MoveInput>, now: number = Date.now(), note?: string): MoveRecord {
+  applyMove(
+    input: Readonly<MoveInput>,
+    now: number = Date.now(),
+    note?: string,
+    recordedClocks?: Readonly<MoveClocks>
+  ): MoveRecord {
     this.settleClock(now);
     this.startClock(now);
     if (!this.isPlaying) {
@@ -458,9 +483,12 @@ export class Game implements GameView {
     this.drawOffer = null;
     this.status = statusFromPosition(this.chess);
     this.settleTurnClock(record.color, now);
-    const stored: MoveRecord = this.clock
-      ? { ...record, clocks: { whiteMs: this.clock.whiteMs, blackMs: this.clock.blackMs } }
-      : record;
+    const stored: MoveRecord =
+      recordedClocks === undefined
+        ? this.clock
+          ? { ...record, clocks: { whiteMs: this.clock.whiteMs, blackMs: this.clock.blackMs } }
+          : record
+        : { ...record, clocks: { ...recordedClocks } };
     this.moves.push(stored);
     this.lastMove = stored;
     this.syncPgnHeaders();

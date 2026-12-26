@@ -54,6 +54,20 @@ const SECOND_PGN = `[Event "Test"]
 
 1. d4 d5 2. c4 e6 0-1`;
 
+const TIMED_PGN = `[Event "Test"]
+[Site "https://lichess.org/timed"]
+[Date "2026.01.04"]
+[White "Alice"]
+[Black "Bob"]
+[Result "1-0"]
+[UTCDate "2026.01.04"]
+[UTCTime "12:00:00"]
+[Variant "Standard"]
+[TimeControl "180+2"]
+[Termination "Normal"]
+
+1. e4 {[%clk 0:02:58]} e5 {[%clk 0:02:56]} 2. Nf3 {[%clk 0:02:57]} Nc6 {[%clk 0:02:55]} 3. Bb5 {[%clk 0:02:56]} 1-0`;
+
 const RESIGNED_PGN = `[Event "Live Chess"]
 [Site "Chess.com"]
 [Date "2026.01.02"]
@@ -440,8 +454,74 @@ describe('platform game import', { tags: ['unit'] }, () => {
       expect(game.seats.black.rating).toBe(2900);
       expect(game.pgn).toContain('[WhiteElo "2800"]');
       expect(game.pgn).toContain('[BlackElo "2900"]');
+      // RESIGNED_PGN has no TimeControl or clock comments, so it stays untimed.
+      expect(game.clock).toBeNull();
       expect(game.status).toMatchObject({ phase: 'resigned', winner: 'black' });
       expect(game.moves.map((move) => move.san)).toEqual(['e4', 'e5', 'Nf3', 'Nc6']);
+    } finally {
+      store.dispose();
+      profiles.dispose();
+    }
+  });
+
+  it('imports PGN time controls and per-move clocks for timed games', async () => {
+    const profiles = new ProfileStore();
+    const store = new GameStore({ profiles, autoTick: false });
+    const requested: string[] = [];
+    try {
+      const fetchImpl: FetchLike = (url) => {
+        requested.push(url);
+        if (url.includes('/api/games/user/')) {
+          return Promise.resolve(
+            textResponse(
+              `${JSON.stringify({
+                id: 'timed1',
+                pgn: TIMED_PGN,
+                status: 'resign',
+                variant: 'standard',
+                speed: 'blitz',
+                createdAt: 1_767_528_000_000
+              })}\n`
+            )
+          );
+        }
+        if (url.includes('/api/user/')) {
+          return Promise.resolve(
+            jsonResponse({
+              username: 'DrNykterstein',
+              perfs: { blitz: { games: 10, rating: 3000 } }
+            })
+          );
+        }
+        return Promise.resolve(jsonResponse({}, 404));
+      };
+
+      const service = new PlatformService({ profiles, store, fetchImpl });
+      const alice = profiles.signup({ username: 'alice', password: 'correct horse' });
+      await service.link(alice.profile.id, 'lichess', 'DrNykterstein');
+
+      const summary = await service.importGames(alice.profile.id, 'lichess', 5);
+      expect(summary.imported).toBe(1);
+      expect(requested.some((url) => url.includes('clocks=true'))).toBe(true);
+
+      const game = store.getPublic(summary.gameIds[0] ?? '');
+      expect(game.clock).toMatchObject({
+        category: 'blitz',
+        label: '3 + 2',
+        baseMs: 180_000,
+        incrementMs: 2_000,
+        whiteMs: 176_000,
+        blackMs: 175_000,
+        turn: 'black',
+        turnStartedAt: null
+      });
+      expect(game.moves.map((move) => move.clocks)).toEqual([
+        { whiteMs: 178_000, blackMs: 180_000 },
+        { whiteMs: 178_000, blackMs: 176_000 },
+        { whiteMs: 177_000, blackMs: 176_000 },
+        { whiteMs: 177_000, blackMs: 175_000 },
+        { whiteMs: 176_000, blackMs: 175_000 }
+      ]);
     } finally {
       store.dispose();
       profiles.dispose();

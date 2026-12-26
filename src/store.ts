@@ -9,6 +9,7 @@ import type {
   ClockConfig,
   Color,
   DrawAction,
+  MoveClocks,
   MoveInput,
   PublicGame,
   PublicProfile,
@@ -78,6 +79,10 @@ interface ImportGameOptions {
   /** Ratings recorded for each player in the source game, when known. */
   readonly whiteRating?: number | null;
   readonly blackRating?: number | null;
+  /** Clock settings from the source PGN, when it was timed. */
+  readonly clock?: ClockConfig | null;
+  /** Remaining-time snapshot after each move, parallel to `moves`. */
+  readonly moveClocks?: readonly (MoveClocks | null)[] | null;
 }
 
 /** Everything the store needs to seat a bot in an open seat. */
@@ -343,13 +348,20 @@ export class GameStore {
       ...(options.initialFen ? { fen: options.initialFen } : {}),
       now: playedAt
     });
+    const moveClocks = options.moveClocks ?? null;
     try {
-      for (const san of options.moves) game.applyMove(san, playedAt);
+      options.moves.forEach((san, index) => {
+        game.applyMove(san, playedAt, undefined, moveClocks?.[index] ?? undefined);
+      });
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);
       throw new UserError(`Imported game could not be replayed: ${detail}`);
     }
     game.applyResult(options.result);
+    const finalClocks = moveClocks?.at(-1) ?? null;
+    if (options.clock !== undefined && options.clock !== null && finalClocks !== null) {
+      game.attachClock(options.clock, finalClocks);
+    }
 
     this.games.set(id, game);
     this.publish(game);

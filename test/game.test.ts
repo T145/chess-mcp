@@ -229,6 +229,41 @@ describe('Game rules', { tags: ['unit'] }, () => {
     expect(restored.toPublic().seats.black.rating).toBe(2450);
     expect(restored.toPublic().pgn).toContain('[WhiteElo "2300"]');
   });
+
+  it('records an imported clock and per-move snapshots across a snapshot round trip', () => {
+    const game = new Game({
+      id: 'importedclock',
+      seats: {
+        white: { kind: 'human', name: 'Alice' },
+        black: { kind: 'human', name: 'Bob' }
+      }
+    });
+    game.applyMove('e4', 0, undefined, { whiteMs: 58_000, blackMs: 60_000 });
+    game.applyMove('e5', 0, undefined, { whiteMs: 58_000, blackMs: 57_000 });
+    game.applyResult('1-0');
+    game.attachClock(
+      { category: 'blitz', label: '1 min', baseMs: 60_000, incrementMs: 0 },
+      { whiteMs: 58_000, blackMs: 57_000 }
+    );
+
+    const published = game.toPublic();
+    expect(published.clock).toMatchObject({
+      category: 'blitz',
+      baseMs: 60_000,
+      whiteMs: 58_000,
+      blackMs: 57_000,
+      turn: 'white',
+      turnStartedAt: null
+    });
+    expect(published.moves.map((move) => move.clocks)).toEqual([
+      { whiteMs: 58_000, blackMs: 60_000 },
+      { whiteMs: 58_000, blackMs: 57_000 }
+    ]);
+
+    const restored = Game.fromSnapshot(game.toSnapshot());
+    expect(restored.toPublic().clock).toMatchObject({ whiteMs: 58_000, blackMs: 57_000 });
+    expect(restored.toPublic().moves[1]?.clocks).toEqual({ whiteMs: 58_000, blackMs: 57_000 });
+  });
 });
 
 describe('Game clock', { tags: ['unit'] }, () => {

@@ -147,12 +147,12 @@ describe('game view layout', { tags: ['component'] }, () => {
     render(<GameView gameId="game-1" account={null} />);
 
     // The final position shows the banks recorded after the last move.
-    expect(screen.getByText('2:56')).toBeTruthy();
-    expect(screen.getByText('2:55')).toBeTruthy();
+    expect(screen.getByLabelText('2:56 remaining')).toBeTruthy();
+    expect(screen.getByLabelText('2:55 remaining')).toBeTruthy();
 
     // Selecting a move shows the clocks as they stood right after that move.
     fireEvent.click(screen.getByRole('button', { name: 'e4' }));
-    expect(screen.getByText('2:58')).toBeTruthy();
-    expect(screen.getByText('3:00')).toBeTruthy();
+    expect(screen.getByLabelText('2:58 remaining')).toBeTruthy();
+    expect(screen.getByLabelText('3:00 remaining')).toBeTruthy();
   });
 });

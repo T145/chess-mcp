@@ -66,4 +66,33 @@ describe('the move list', { tags: ['component'] }, () => {
 
     expect(screen.getByLabelText('e4: Only move').textContent).toContain('e4');
   });
+
+  it('prints each move clock timestamp to the right of the move', () => {
+    const timed = publicGame({
+      clock: {
+        category: 'blitz',
+        label: '3 + 2',
+        baseMs: 180_000,
+        incrementMs: 2_000,
+        whiteMs: 176_000,
+        blackMs: 175_000,
+        turn: 'black',
+        turnStartedAt: null
+      },
+      moves: [
+        { ...record('e4', 'e2', 'e4', 'white'), clocks: { whiteMs: 178_000, blackMs: 180_000 } },
+        { ...record('e5', 'e7', 'e5', 'black'), clocks: { whiteMs: 178_000, blackMs: 176_000 } }
+      ]
+    });
+    render(<MoveList game={timed} />);
+
+    expect(screen.getByTitle('Clock 2:58').textContent).toBe('2:58');
+    expect(screen.getByTitle('Clock 2:56').textContent).toBe('2:56');
+  });
+
+  it('omits move timestamps for an untimed game', () => {
+    render(<MoveList game={PLAYED} />);
+
+    expect(screen.queryByTitle(/^Clock /u)).toBeNull();
+  });
 });

@@ -1,6 +1,12 @@
 import { useEffect, useRef } from 'react';
 
-import type { MoveQuality, MoveRecord, PublicGame } from '../../../src/shared/protocol';
+import { formatClockTime } from '../../../src/shared/timeControl';
+import type {
+  MoveQuality,
+  MoveRecord,
+  PublicGame,
+  TimeControlCategory
+} from '../../../src/shared/protocol';
 import { QUALITY_STYLES } from '../lib/review';
 import { movePairs } from '../lib/status';
 import { MoveBadge } from './MoveBadge';
@@ -10,29 +16,40 @@ interface MoveCellProps {
   ply: number;
   quality: MoveQuality | undefined;
   selected: boolean;
+  timestamp: string | null;
   onSelect: ((ply: number) => void) | undefined;
 }
 
-function MoveCell({ move, ply, quality, selected, onSelect }: Readonly<MoveCellProps>) {
+function MoveCell({ move, ply, quality, selected, timestamp, onSelect }: Readonly<MoveCellProps>) {
   if (!move) return <span />;
 
   const content = (
     <>
-      {quality && <MoveBadge quality={quality} size={13} className="mr-1 align-[-2px]" />}
-      <span
-        className={
-          move.note
-            ? 'border-b border-dotted border-accent/60 text-ink'
-            : selected
-              ? 'font-semibold text-accent-strong'
-              : 'text-ink'
-        }
-      >
-        {move.san}
+      <span className="flex min-w-0 items-center">
+        {quality && <MoveBadge quality={quality} size={13} className="mr-1 align-[-2px]" />}
+        <span
+          className={
+            move.note
+              ? 'border-b border-dotted border-accent/60 text-ink'
+              : selected
+                ? 'font-semibold text-accent-strong'
+                : 'text-ink'
+          }
+        >
+          {move.san}
+        </span>
+        {move.note && (
+          <span className="ml-0.5 text-accent-strong" aria-hidden>
+            •
+          </span>
+        )}
       </span>
-      {move.note && (
-        <span className="ml-0.5 text-accent-strong" aria-hidden>
-          •
+      {timestamp !== null && (
+        <span
+          className="ml-auto shrink-0 pl-1 text-[10px] tabular-nums text-muted"
+          title={`Clock ${timestamp}`}
+        >
+          {timestamp}
         </span>
       )}
     </>
@@ -43,7 +60,7 @@ function MoveCell({ move, ply, quality, selected, onSelect }: Readonly<MoveCellP
   if (!onSelect) {
     return (
       <span
-        className="cursor-help"
+        className="flex cursor-help items-center"
         title={move.note}
         aria-label={move.note ? `${label}: ${move.note}` : label}
       >
@@ -55,7 +72,7 @@ function MoveCell({ move, ply, quality, selected, onSelect }: Readonly<MoveCellP
   return (
     <button
       type="button"
-      className={`-mx-1 rounded px-1 text-left transition-colors hover:bg-white/10 ${
+      className={`-mx-1 flex items-center rounded px-1 text-left transition-colors hover:bg-white/10 ${
         selected ? 'bg-accent/15' : ''
       }`}
       title={move.note}
@@ -69,6 +86,17 @@ function MoveCell({ move, ply, quality, selected, onSelect }: Readonly<MoveCellP
   );
 }
 
+/** Remaining clock time after a move, as a compact timestamp, when recorded. */
+function moveTimestamp(
+  move: MoveRecord | null,
+  category: TimeControlCategory | null
+): string | null {
+  if (move === null || category === null) return null;
+  const { clocks } = move;
+  if (clocks === undefined) return null;
+  return formatClockTime(move.color === 'white' ? clocks.whiteMs : clocks.blackMs, category);
+}
+
 interface MoveListProps {
   readonly game: PublicGame;
   /** Move quality keyed by 1-based ply. */
@@ -79,6 +107,7 @@ interface MoveListProps {
 
 export function MoveList({ game, qualities, selectedPly, onSelectPly }: MoveListProps) {
   const rows = movePairs(game.moves);
+  const clockCategory = game.clock?.category ?? null;
   const listRef = useRef<HTMLDivElement>(null);
   const hasAgent = game.seats.white.kind === 'llm' || game.seats.black.kind === 'llm';
   // The server withholds move notes until the game is over; say so instead of
@@ -118,6 +147,7 @@ export function MoveList({ game, qualities, selectedPly, onSelectPly }: MoveList
                 ply={index * 2 + 1}
                 quality={qualities?.[index * 2 + 1]}
                 selected={selectedPly === index * 2 + 1}
+                timestamp={moveTimestamp(row.white, clockCategory)}
                 onSelect={onSelectPly}
               />
               <MoveCell
@@ -125,6 +155,7 @@ export function MoveList({ game, qualities, selectedPly, onSelectPly }: MoveList
                 ply={index * 2 + 2}
                 quality={qualities?.[index * 2 + 2]}
                 selected={selectedPly === index * 2 + 2}
+                timestamp={moveTimestamp(row.black, clockCategory)}
                 onSelect={onSelectPly}
               />
             </div>

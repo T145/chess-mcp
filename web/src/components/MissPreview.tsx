@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react';
 
-import { formatEval, MATE_CP } from '../../../src/shared/eval';
+import { formatEval, isWinningMate } from '../../../src/shared/eval';
 import type { MoveReview, PublicGame } from '../../../src/shared/protocol';
 import { fenAtPly } from '../lib/gameView';
 import { bestLineRows } from '../lib/review';
@@ -9,7 +9,7 @@ import { MoveBadge } from './MoveBadge';
 /** One-line explanation of what a missed opportunity would have won. */
 function missReason(move: Readonly<MoveReview>): string {
   const beforeForMover = move.color === 'white' ? move.evalBeforeCp : -move.evalBeforeCp;
-  if (beforeForMover >= MATE_CP - 100) return 'A forced mate was available.';
+  if (isWinningMate(beforeForMover)) return 'A forced mate was available.';
   if (move.winBefore >= 80) return 'A winning advantage was available.';
   return 'The engine preferred a different continuation.';
 }

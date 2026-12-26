@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { buildReview, lineCpWhite, REVIEW_THRESHOLDS } from '../src/review/classify.js';
 import type { PositionEval, RawEngineLine } from '../src/engine/uci.js';
 import type { Color, GameStatus, MoveRecord } from '../src/shared/protocol.js';
-import { MATE_CP, winProbability } from '../src/shared/eval.js';
+import { MATE_CP, mateDistance, mateScore, winProbability } from '../src/shared/eval.js';
 import { normalizeFen } from '../src/shared/openings.js';
 import { SAMPLE_GAMES, moverOf, type SampleGame } from './sampleGames.js';
 
@@ -342,10 +342,10 @@ describe('review classification', { tags: ['unit'] }, () => {
     const whiteToMove = '4k3/8/8/8/8/8/8/4K3 w - - 0 1';
     const blackToMove = '4k3/8/8/8/8/8/8/4K3 b - - 1 1';
 
-    expect(lineCpWhite(mateLine(3), whiteToMove)).toBe(MATE_CP);
-    expect(lineCpWhite(mateLine(-3), whiteToMove)).toBe(-MATE_CP);
-    expect(lineCpWhite(mateLine(-3), blackToMove)).toBe(MATE_CP);
-    expect(lineCpWhite(mateLine(3), blackToMove)).toBe(-MATE_CP);
+    expect(lineCpWhite(mateLine(3), whiteToMove)).toBe(mateScore(3, true));
+    expect(lineCpWhite(mateLine(-3), whiteToMove)).toBe(mateScore(3, false));
+    expect(lineCpWhite(mateLine(-3), blackToMove)).toBe(mateScore(3, true));
+    expect(lineCpWhite(mateLine(3), blackToMove)).toBe(mateScore(3, false));
   });
 
   it('keeps a mate for the mover on the same side of the graph after the turn flips', () => {
@@ -366,7 +366,8 @@ describe('review classification', { tags: ['unit'] }, () => {
       now: 1
     });
 
-    expect(review.evalGraph).toEqual([MATE_CP, MATE_CP]);
+    expect(review.evalGraph).toEqual([mateScore(2, true), mateScore(1, true)]);
+    expect(review.evalGraph.map((cp) => mateDistance(cp))).toEqual([2, 1]);
     expect(review.moves[0]?.quality).not.toBe('mistake');
     expect(review.moves[0]?.quality).not.toBe('blunder');
   });

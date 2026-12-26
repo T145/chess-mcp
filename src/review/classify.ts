@@ -1,7 +1,13 @@
 import { Chess, SQUARES } from 'chess.js';
 import type { PieceSymbol, Square } from 'chess.js';
 
-import { MATE_CP, accuracyFromWinDrop, winProbability } from '../shared/eval.js';
+import {
+  MATE_CP,
+  accuracyFromWinDrop,
+  isWinningMate,
+  mateScore,
+  winProbability
+} from '../shared/eval.js';
 import { materialOffer } from '../shared/exchange.js';
 import {
   MATERIAL_VALUES,
@@ -40,11 +46,12 @@ interface ReviewInput {
 }
 
 /**
- * Version of the review classification heuristic. Stored on every review so a
- * stale cache (for example, one produced before the sacrifice check was fixed)
- * is re-analysed instead of being shown with superseded labels.
+ * Version of the review computation. Stored on every review so a stale cache
+ * (for example, one produced before the sacrifice check was fixed or before
+ * mate scores carried their distance) is re-analysed instead of being shown
+ * with superseded data.
  */
-export const REVIEW_CLASSIFIER_VERSION = 4;
+export const REVIEW_CLASSIFIER_VERSION = 5;
 
 export const REVIEW_THRESHOLDS = {
   /** Win-probability drop thresholds, in percentage points. */
@@ -110,9 +117,14 @@ function lineAt(analysis: PositionEval | undefined, multipv: number): RawEngineL
  * is being mated.
  */
 export function lineCpWhite(line: RawEngineLine, fen: string): number {
-  const sign = turnOf(fen) === 'white' ? 1 : -1;
-  if (line.mate !== null) return sign * (line.mate > 0 ? MATE_CP : -MATE_CP);
-  return sign * (line.cp ?? 0);
+  const whiteToMove = turnOf(fen) === 'white';
+  if (line.mate !== null) {
+    // Positive mate scores mean the side to move delivers mate; negative ones
+    // mean it is being mated. The distance is in moves for the mating side.
+    const whiteMates = line.mate > 0 ? whiteToMove : !whiteToMove;
+    return mateScore(Math.abs(line.mate), whiteMates);
+  }
+  return (whiteToMove ? 1 : -1) * (line.cp ?? 0);
 }
 
 function evalCpWhite(analysis: PositionEval | undefined, fen: string): number {
@@ -391,7 +403,7 @@ export function buildReview(input: ReviewInput): ReviewSummary {
       winAfter >= REVIEW_THRESHOLDS.brilliantWinFloor;
     const brilliant = sacrificeFrame && isSacrifice(input, index);
     const ingenious = sacrificeFrame && isIngenious(input, index);
-    const missedMate = beforeMover >= MATE_CP - 100 && afterMover < MATE_CP - 100;
+    const missedMate = isWinningMate(beforeMover) && !isWinningMate(afterMover);
 
     const afterLine = lineAt(analyses[index + 1], 1) ?? analyses[index + 1]?.lines[0];
     const mateBeforePlies = matePliesForMover(bestLine, fen, move.color);

@@ -307,9 +307,15 @@ export interface MoveReview {
   readonly san: string;
   readonly uci: string;
   readonly quality: MoveQuality;
-  /** Evaluation before the move, in centipawns from White's point of view. */
+  /**
+   * Evaluation before the move, in centipawns from White's point of view. Mate
+   * scores encode the distance in moves below ±MATE_CP.
+   */
   readonly evalBeforeCp: number;
-  /** Evaluation after the move, in centipawns from White's point of view. */
+  /**
+   * Evaluation after the move, in centipawns from White's point of view. Mate
+   * scores encode the distance in moves below ±MATE_CP.
+   */
   readonly evalAfterCp: number;
   /** Centipawns lost by the mover (never negative). */
   readonly cpLoss: number;
@@ -335,9 +341,9 @@ export interface MoveReview {
 export interface ReviewSummary {
   readonly version: 1;
   /**
-   * Version of the move-classification heuristic that produced the labels.
-   * Reviews without it (or an older value) are re-analysed on demand, because a
-   * label such as "brilliant" cannot be recomputed from the stored engine data.
+   * Version of the review computation that produced this summary. Reviews
+   * without it (or an older value) are re-analysed on demand, because labels
+   * and mate distances cannot be recomputed from the stored engine data.
    */
   readonly classifier?: number;
   readonly gameId: string;
@@ -348,7 +354,11 @@ export interface ReviewSummary {
   readonly durationMs: number;
   readonly accuracy: Readonly<Record<Color, number>>;
   readonly counts: Readonly<Record<Color, Record<MoveQuality, number>>>;
-  /** White-POV centipawn evaluation after 0..n plies (index 0 is the start). */
+  /**
+   * White-POV centipawn evaluation after 0..n plies (index 0 is the start).
+   * Mate scores sit in the ±MATE_CP window with the distance in moves below
+   * the sentinel, so closer mates score higher and the eval bar can name them.
+   */
   readonly evalGraph: readonly number[];
   readonly moves: readonly MoveReview[];
   /** Deepest opening named by the book, or null when the game left theory early. */

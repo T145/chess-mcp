@@ -1,7 +1,8 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
-import { publicGame, reviewSummary, seat } from '../../test/web/fixtures.js';
+import { mateScore } from '../../src/shared/eval.js';
+import { moveReview, publicGame, reviewSummary, seat } from '../../test/web/fixtures.js';
 import { ReviewPanel } from '../src/components/ReviewPanel';
 
 interface Ratings {
@@ -14,7 +15,7 @@ const RATINGS: Ratings = {
   black: { value: 2450, title: '2450 rating from the imported game' }
 };
 
-function panel(ratings: Ratings = RATINGS) {
+function panel(ratings: Ratings = RATINGS, review = reviewSummary()) {
   const game = publicGame({
     seats: { white: seat('human', 'Alice', 2300), black: seat('human', 'Bob', 2450) },
     status: { phase: 'checkmate', winner: 'white', reason: 'checkmate' }
@@ -27,7 +28,7 @@ function panel(ratings: Ratings = RATINGS) {
         phase: 'complete',
         done: 2,
         total: 2,
-        review: reviewSummary(),
+        review,
         error: null
       }}
       engine={null}
@@ -62,5 +63,24 @@ describe('the review panel', { tags: ['component'] }, () => {
     expect(screen.queryByTitle(/rating from the imported game/u)).toBeNull();
     expect(screen.getAllByText('white')).toHaveLength(2);
     expect(screen.getAllByText('black')).toHaveLength(2);
+  });
+
+  it('names the moves to mate in the move details', () => {
+    render(
+      panel(
+        RATINGS,
+        reviewSummary({
+          evalGraph: [mateScore(3, true), mateScore(2, true)],
+          moves: [
+            moveReview({
+              evalBeforeCp: mateScore(3, true),
+              evalAfterCp: mateScore(2, true)
+            })
+          ]
+        })
+      )
+    );
+
+    expect(screen.getByTitle(/\+M3 → \+M2/u)).toBeTruthy();
   });
 });

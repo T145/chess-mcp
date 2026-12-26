@@ -1,6 +1,7 @@
 import { render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
+import { mateScore } from '../../src/shared/eval.js';
 import { EvalBar, EVAL_BAR_WIDTH } from '../src/components/EvalBar';
 
 /** The percentage a bar paints, read back from its inline style. */
@@ -15,6 +16,18 @@ describe('the evaluation bar', { tags: ['component'] }, () => {
 
     expect(container.textContent).toBe('+1.20');
     expect(container.firstElementChild?.getAttribute('title')).toBe('Evaluation +1.20');
+  });
+
+  it('names the moves to mate in its label and title', () => {
+    const { container, rerender } = render(
+      <EvalBar cp={mateScore(3, true)} orientation="white" height={100} />
+    );
+    expect(container.textContent).toBe('+M3');
+    expect(container.firstElementChild?.getAttribute('title')).toBe('Evaluation +M3');
+
+    rerender(<EvalBar cp={mateScore(5, false)} orientation="white" height={100} />);
+    expect(container.textContent).toBe('-M5');
+    expect(container.firstElementChild?.getAttribute('title')).toBe('Evaluation -M5');
   });
 
   it('keeps one width whatever the label says', () => {

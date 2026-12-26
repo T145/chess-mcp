@@ -29,6 +29,13 @@ const MATED_PGN = `[Event "Test"]
 [UTCDate "2026.01.02"]
 [UTCTime "12:00:00"]
 [Variant "Standard"]
+[ECO "C20"]
+[Opening "King's Pawn Game"]
+[Termination "Normal"]
+[WhiteRatingDiff "+8"]
+[BlackRatingDiff "-8"]
+[WhiteElo "2301"]
+[BlackElo "3196"]
 
 1. e4 e5 2. Qh5 Nc6 3. Bc4 Nf6 4. Qxf7# 1-0`;
 
@@ -41,6 +48,9 @@ const SECOND_PGN = `[Event "Test"]
 [UTCDate "2026.01.03"]
 [UTCTime "12:00:00"]
 [Variant "Standard"]
+[ECO "D06"]
+[WhiteElo "2400"]
+[BlackElo "2500"]
 
 1. d4 d5 2. c4 e6 0-1`;
 
@@ -173,8 +183,8 @@ describe('platform game import', { tags: ['unit'] }, () => {
                 speed: 'blitz',
                 createdAt: 1_767_355_200_000,
                 players: {
-                  white: { rating: 2300 },
-                  black: { rating: 3195 }
+                  white: { rating: 2300, ratingDiff: 8 },
+                  black: { rating: 3195, ratingDiff: -8 }
                 }
               })}\n`
             )
@@ -208,6 +218,11 @@ describe('platform game import', { tags: ['unit'] }, () => {
         blackRating: 3195,
         result: '1-0',
         timeClass: 'blitz',
+        opening: "King's Pawn Game",
+        moveCount: 4,
+        termination: 'Checkmate',
+        whiteRatingDiff: 8,
+        blackRatingDiff: -8,
         url: 'https://lichess.org/L07dBpjM',
         importedGameId: null
       });
@@ -221,6 +236,11 @@ describe('platform game import', { tags: ['unit'] }, () => {
       expect(game.seats.white.name).toBe('Alice');
       expect(game.seats.black.name).toBe('DrNykterstein');
       expect(game.seats.black.profileId).toBe(alice.profile.id);
+      // The platform listing's ratings beat the PGN fallback headers.
+      expect(game.seats.white.rating).toBe(2300);
+      expect(game.seats.black.rating).toBe(3195);
+      expect(game.pgn).toContain('[WhiteElo "2300"]');
+      expect(game.pgn).toContain('[BlackElo "3195"]');
       expect(game.status).toMatchObject({ phase: 'checkmate', winner: 'white' });
       expect(game.moves.map((move) => move.san)).toEqual([
         'e4',
@@ -279,6 +299,12 @@ describe('platform game import', { tags: ['unit'] }, () => {
       // The server may stream more games than were asked for, so the reader stops at the count.
       const listed = await service.listGames(alice.profile.id, 'lichess', 2);
       expect(listed.games.map((game) => game.id)).toEqual(['g1', 'g2']);
+      // Without an Opening header the ECO code still labels the game.
+      expect(listed.games[1]?.opening).toBe('ECO D06');
+      expect(listed.games[1]?.termination).toBe('Resignation');
+      // With no platform ratings in the payload, the PGN Elo headers stand in.
+      expect(listed.games[1]?.whiteRating).toBe(2400);
+      expect(listed.games[1]?.blackRating).toBe(2500);
     } finally {
       store.dispose();
       profiles.dispose();
@@ -337,6 +363,8 @@ describe('platform game import', { tags: ['unit'] }, () => {
       const saved = store.getPublic(selected.gameIds[0] ?? '');
       expect(saved.seats.white.name).toBe('DrNykterstein');
       expect(saved.seats.black.name).toBe('Bob');
+      expect(saved.seats.white.rating).toBe(2400);
+      expect(saved.seats.black.rating).toBe(2500);
       expect(saved.status).toMatchObject({ phase: 'resigned', winner: 'black' });
 
       // A selection mixing one new game with one already saved imports just the new one.
@@ -362,7 +390,14 @@ describe('platform game import', { tags: ['unit'] }, () => {
           return Promise.resolve(
             jsonResponse({
               games: [
-                { rules: 'chess', pgn: RESIGNED_PGN, end_time: 1_767_355_200 },
+                {
+                  rules: 'chess',
+                  pgn: RESIGNED_PGN,
+                  end_time: 1_767_355_200,
+                  url: 'https://www.chess.com/game/live/1',
+                  white: { rating: 2800, result: 'resigned' },
+                  black: { rating: 2900, result: 'win' }
+                },
                 // Unsupported variants are ignored by the archive reader.
                 { rules: 'chess960', pgn: RESIGNED_PGN, end_time: 1_767_355_200 }
               ]
@@ -380,14 +415,87 @@ describe('platform game import', { tags: ['unit'] }, () => {
       const alice = profiles.signup({ username: 'alice', password: 'correct horse' });
       await service.link(alice.profile.id, 'chesscom', 'hikaru');
 
+      const listed = await service.listGames(alice.profile.id, 'chesscom', 5);
+      expect(listed.games[0]).toMatchObject({
+        white: 'Alice',
+        black: 'Hikaru',
+        whiteRating: 2800,
+        blackRating: 2900,
+        whiteAvatarUrl: CHESSCOM_AVATAR,
+        blackAvatarUrl: CHESSCOM_AVATAR,
+        moveCount: 2,
+        termination: 'Resignation',
+        whiteRatingDiff: null,
+        blackRatingDiff: null,
+        url: 'https://www.chess.com/game/live/1'
+      });
+
       const summary = await service.importGames(alice.profile.id, 'chesscom', 5);
       expect(summary).toMatchObject({ platform: 'chesscom', imported: 1, skipped: 0 });
 
       const game = store.getPublic(summary.gameIds[0] ?? '');
       expect(game.seats.black.name).toBe('Hikaru');
       expect(game.seats.black.profileId).toBe(alice.profile.id);
+      expect(game.seats.white.rating).toBe(2800);
+      expect(game.seats.black.rating).toBe(2900);
+      expect(game.pgn).toContain('[WhiteElo "2800"]');
+      expect(game.pgn).toContain('[BlackElo "2900"]');
       expect(game.status).toMatchObject({ phase: 'resigned', winner: 'black' });
       expect(game.moves.map((move) => move.san)).toEqual(['e4', 'e5', 'Nf3', 'Nc6']);
+    } finally {
+      store.dispose();
+      profiles.dispose();
+    }
+  });
+
+  it('resolves Chess.com player avatars once per player and caches them', async () => {
+    const profiles = new ProfileStore();
+    const store = new GameStore({ profiles, autoTick: false });
+    const january = 'https://api.chess.com/pub/player/hikaru/games/2026/01';
+    const playerCalls: string[] = [];
+    try {
+      const fetchImpl: FetchLike = (url) => {
+        if (url.toLowerCase().endsWith('/games/archives')) {
+          return Promise.resolve(jsonResponse({ archives: [january] }));
+        }
+        if (url.toLowerCase().endsWith('/games/2026/01')) {
+          return Promise.resolve(
+            jsonResponse({
+              games: [{ rules: 'chess', pgn: RESIGNED_PGN, end_time: 1_767_355_200 }]
+            })
+          );
+        }
+        if (url.endsWith('/stats')) return Promise.resolve(jsonResponse({}));
+        if (url.includes('/pub/player/')) {
+          playerCalls.push(url);
+          if (url.endsWith('/Alice')) {
+            return Promise.resolve(jsonResponse({ username: 'Alice', avatar: CHESSCOM_AVATAR }));
+          }
+          if (url.toLowerCase().endsWith('/hikaru')) {
+            // The linked player has no avatar of their own.
+            return Promise.resolve(jsonResponse({ username: 'Hikaru' }));
+          }
+          return Promise.resolve(jsonResponse({}, 404));
+        }
+        return Promise.resolve(jsonResponse({}, 404));
+      };
+
+      const service = new PlatformService({ profiles, store, fetchImpl });
+      const alice = profiles.signup({ username: 'alice', password: 'correct horse' });
+      await service.link(alice.profile.id, 'chesscom', 'hikaru');
+      playerCalls.length = 0;
+
+      const listed = await service.listGames(alice.profile.id, 'chesscom', 5);
+      expect(listed.games[0]).toMatchObject({
+        whiteAvatarUrl: CHESSCOM_AVATAR,
+        blackAvatarUrl: null
+      });
+      // Only the opponent needed a lookup; the linked player came from the link cache.
+      expect(playerCalls).toEqual(['https://api.chess.com/pub/player/Alice']);
+
+      // A second listing reuses both cached answers.
+      await service.listGames(alice.profile.id, 'chesscom', 5);
+      expect(playerCalls).toHaveLength(1);
     } finally {
       store.dispose();
       profiles.dispose();

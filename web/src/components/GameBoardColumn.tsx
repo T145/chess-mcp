@@ -10,7 +10,7 @@ import type {
 } from '../../../src/shared/protocol';
 import type { StoredAccount } from '../lib/account';
 import { opposite } from '../lib/gameView';
-import type { SeatProfiles } from '../lib/seatProfiles';
+import { seatProfile, type SeatProfiles } from '../lib/seatProfiles';
 import { activeColor } from '../lib/status';
 import { useFitSquare, useMeasuredHeight } from '../lib/useFitSquare';
 import { useMediaQuery } from '../lib/useMediaQuery';
@@ -90,15 +90,6 @@ export function GameBoardColumn({
     pinnedToViewport ? topCardHeight + bottomCardHeight : 0
   );
 
-  /** The account card data for a seat, falling back to the signed-in cache. */
-  const profileFor = (color: Color) => {
-    const id = game.seats[color].profileId;
-    if (!id) return null;
-    const loaded = seatProfiles[id];
-    if (loaded) return loaded;
-    return account?.id === id ? account : null;
-  };
-
   // Before the first measurement the board simply fills the column; afterwards
   // the player bars and board share one exact square so they line up. The eval
   // bar is reserved in review mode, and the whole group spans the extra width.
@@ -116,7 +107,7 @@ export function GameBoardColumn({
             <PlayerCard
               color={topColor}
               game={game}
-              profile={profileFor(topColor)}
+              profile={seatProfile(game, topColor, seatProfiles, account)}
               captured={material[topColor].captured}
               advantage={topColor === 'white' ? material.advantage : -material.advantage}
               clockMs={clockMsFor(topColor)}
@@ -149,7 +140,7 @@ export function GameBoardColumn({
             <PlayerCard
               color={bottomColor}
               game={game}
-              profile={profileFor(bottomColor)}
+              profile={seatProfile(game, bottomColor, seatProfiles, account)}
               captured={material[bottomColor].captured}
               advantage={bottomColor === 'white' ? material.advantage : -material.advantage}
               clockMs={clockMsFor(bottomColor)}

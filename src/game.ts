@@ -22,6 +22,8 @@ export interface SeatState {
   readonly tokenHash?: string;
   /** Profile that claimed this seat, when a profile token was used. */
   readonly profileId?: string;
+  /** Rating recorded for the player in the game, e.g. from an imported PGN. */
+  readonly rating?: number;
   /** Present when a bot holds the seat; `seed` stays private to the server. */
   readonly bot?: BotSeatInfo;
 }
@@ -166,12 +168,13 @@ function maySeeNote(move: Readonly<MoveRecord>, revealNotes: NoteVisibility): bo
   return move.color === revealNotes;
 }
 
-/** Strip the seat's token hash, keeping the public profile and bot labels. */
+/** Strip the seat's token hash, keeping the public profile, rating, and bot labels. */
 function publicSeat(seat: Readonly<SeatState>): PublicSeat {
   return {
     kind: seat.kind,
     name: seat.name,
     ...(seat.profileId ? { profileId: seat.profileId } : {}),
+    ...(seat.rating === undefined ? {} : { rating: seat.rating }),
     ...(seat.bot ? { bot: { presetId: seat.bot.presetId, rating: seat.bot.rating } } : {})
   };
 }
@@ -394,6 +397,13 @@ export class Game implements GameView {
     this.chess.setHeader('White', this.seats.white.name);
     this.chess.setHeader('Black', this.seats.black.name);
     this.chess.setHeader('Result', pgnResult(this.status));
+    this.syncEloHeader('WhiteElo', this.seats.white.rating);
+    this.syncEloHeader('BlackElo', this.seats.black.rating);
+  }
+
+  private syncEloHeader(tag: 'WhiteElo' | 'BlackElo', rating: number | undefined): void {
+    if (rating === undefined) this.chess.removeHeader(tag);
+    else this.chess.setHeader(tag, String(rating));
   }
 
   /**

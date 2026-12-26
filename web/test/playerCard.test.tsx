@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { ProfileLink } from '../../src/shared/protocol';
-import { publicGame } from '../../test/web/fixtures.js';
+import { publicGame, seat } from '../../test/web/fixtures.js';
 import { PlayerCard } from '../src/components/PlayerCard';
 
 // The theme catalogs auto-load through the API module when imported; an empty
@@ -105,5 +105,26 @@ describe('the game player card', { tags: ['component'] }, () => {
 
     expect(screen.getByText('white')).toBeTruthy();
     expect(screen.queryByText('3450')).toBeNull();
+  });
+
+  it('shows the imported game rating in place of the colour label', () => {
+    render(
+      <PlayerCard
+        color="black"
+        game={publicGame({ seats: { black: seat('human', 'Bob', 1610) } })}
+        profile={null}
+        captured={[]}
+        advantage={0}
+        clockMs={null}
+        clockCategory={null}
+        clockActive={false}
+        isActive={false}
+        isYou={false}
+      />
+    );
+
+    expect(screen.getByText('1610')).toBeTruthy();
+    expect(screen.getByTitle('1610 rating from the imported game')).toBeTruthy();
+    expect(screen.queryByText('black')).toBeNull();
   });
 });

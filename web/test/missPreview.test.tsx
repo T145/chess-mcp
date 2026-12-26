@@ -46,6 +46,7 @@ describe('the miss explanation', { tags: ['component'] }, () => {
         state={STATE}
         engine={null}
         busy={false}
+        ratings={{ white: null, black: null }}
         selectedPly={1}
         selectedPreviewStep={null}
         onSelectPreviewStep={onSelectPreviewStep}

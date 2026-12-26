@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef } from 'react';
 
 import type {
+  Color,
   EngineStatus,
   MoveQuality,
   MoveReview,
@@ -12,6 +13,7 @@ import { MOVE_QUALITIES } from '../../../src/shared/protocol';
 import { formatEval, winProbability } from '../../../src/shared/eval';
 import { fenAfterPly, lastBookPly } from '../../../src/shared/openings';
 import { EVAL_MARKER_COLORS, isEvalMarkerQuality, QUALITY_STYLES } from '../lib/review';
+import type { SeatRating } from '../lib/seatRating';
 import { MissPreview } from './MissPreview';
 import { MoveBadge } from './MoveBadge';
 import { OpeningLabel } from './OpeningLabel';
@@ -21,6 +23,8 @@ interface ReviewPanelProps {
   state: ReviewState | null;
   engine: EngineStatus | null;
   busy: boolean;
+  /** Rating shown beside each side's label, when the seat has one. */
+  ratings: Readonly<Record<Color, SeatRating | null>>;
   selectedPly: number | null;
   selectedPreviewStep: number | null;
   onSelectPreviewStep: (step: number) => void;
@@ -46,10 +50,33 @@ function ProgressBar({ percent, label }: Readonly<{ percent: number; label: stri
   );
 }
 
-function AccuracyCard({ color, value }: Readonly<{ color: 'white' | 'black'; value: number }>) {
+function SideLabel({
+  color,
+  rating,
+  className = ''
+}: Readonly<{ color: Color; rating: SeatRating | null; className?: string }>) {
+  return (
+    <span
+      className={`flex items-baseline gap-1.5 text-[10px] font-bold uppercase tracking-wider text-muted ${className}`}
+    >
+      <span>{color}</span>
+      {rating !== null && (
+        <span className="font-semibold tabular-nums tracking-normal" title={rating.title}>
+          {rating.value}
+        </span>
+      )}
+    </span>
+  );
+}
+
+function AccuracyCard({
+  color,
+  rating,
+  value
+}: Readonly<{ color: Color; rating: SeatRating | null; value: number }>) {
   return (
     <div className="rounded-lg border border-line bg-panel-2 px-3 py-2">
-      <p className="text-[10px] font-bold uppercase tracking-wider text-muted">{color}</p>
+      <SideLabel color={color} rating={rating} />
       <p className="mt-0.5 font-mono text-xl font-semibold text-ink">{value.toFixed(1)}%</p>
       <p className="text-[10px] text-muted">accuracy</p>
     </div>
@@ -195,8 +222,9 @@ function EvalGraph({
 
 function QualityCounts({
   review,
-  color
-}: Readonly<{ review: ReviewSummary; color: 'white' | 'black' }>) {
+  color,
+  rating
+}: Readonly<{ review: ReviewSummary; color: Color; rating: SeatRating | null }>) {
   const counts = review.counts[color];
   const shown = MOVE_QUALITIES.filter(
     (quality: MoveQuality) => quality !== 'forced' && counts[quality] > 0
@@ -204,7 +232,11 @@ function QualityCounts({
 
   return (
     <div className="flex flex-wrap items-center gap-1.5">
-      <span className="w-9 text-[10px] font-bold uppercase tracking-wider text-muted">{color}</span>
+      <SideLabel
+        color={color}
+        rating={rating}
+        className={rating === null ? 'w-9 shrink-0' : 'w-20 shrink-0'}
+      />
       {shown.length === 0 && <span className="text-[11px] text-muted">No notable moves</span>}
       {shown.map((quality) => {
         const style = QUALITY_STYLES[quality];
@@ -344,6 +376,7 @@ export function ReviewPanel({
   state,
   engine,
   busy,
+  ratings,
   selectedPly,
   selectedPreviewStep,
   onSelectPreviewStep,
@@ -364,13 +397,13 @@ export function ReviewPanel({
     return (
       <div className="scroll-thin min-h-0 space-y-3 overflow-y-auto p-3 lg:flex-1">
         <div className="grid grid-cols-2 gap-2">
-          <AccuracyCard color="white" value={review.accuracy.white} />
-          <AccuracyCard color="black" value={review.accuracy.black} />
+          <AccuracyCard color="white" rating={ratings.white} value={review.accuracy.white} />
+          <AccuracyCard color="black" rating={ratings.black} value={review.accuracy.black} />
         </div>
 
         <div className="space-y-1.5">
-          <QualityCounts review={review} color="white" />
-          <QualityCounts review={review} color="black" />
+          <QualityCounts review={review} color="white" rating={ratings.white} />
+          <QualityCounts review={review} color="black" rating={ratings.black} />
         </div>
 
         {review.opening && (

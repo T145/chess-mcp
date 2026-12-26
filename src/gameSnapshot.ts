@@ -74,12 +74,13 @@ function parseBotSeat(value: unknown): BotSeatInfo | null {
 
 function parseSeat(value: unknown): SeatState | null {
   if (!isRecord(value)) return null;
-  const { kind, name, tokenHash, profileId, bot } = value;
+  const { kind, name, tokenHash, profileId, rating, bot } = value;
   if (!isSeatKind(kind) || typeof name !== 'string') return null;
   if (tokenHash !== undefined && typeof tokenHash !== 'string') return null;
   if (profileId !== undefined && (typeof profileId !== 'string' || !ID_PATTERN.test(profileId))) {
     return null;
   }
+  if (rating !== undefined && (!isFiniteNumber(rating) || rating <= 0)) return null;
 
   const parsedBot = bot === undefined ? null : parseBotSeat(bot);
   if (bot !== undefined && parsedBot === null) return null;
@@ -89,6 +90,7 @@ function parseSeat(value: unknown): SeatState | null {
     name,
     ...(typeof tokenHash === 'string' ? { tokenHash } : {}),
     ...(typeof profileId === 'string' ? { profileId } : {}),
+    ...(isFiniteNumber(rating) ? { rating } : {}),
     ...(parsedBot ? { bot: parsedBot } : {})
   };
 }

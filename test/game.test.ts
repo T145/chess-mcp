@@ -211,6 +211,24 @@ describe('Game rules', { tags: ['unit'] }, () => {
     expect(restored.toPublic().pgn).toContain('[Result "0-1"]');
     expect(restored.toPublic().pgn.trimEnd()).toMatch(/0-1$/u);
   });
+
+  it('keeps seat ratings in the public view, PGN headers, and snapshots', () => {
+    const game = new Game({
+      id: 'ratedgame',
+      seats: {
+        white: { kind: 'human', name: 'Alice', rating: 2300 },
+        black: { kind: 'human', name: 'Bob', rating: 2450 }
+      }
+    });
+
+    expect(game.toPublic().seats.white.rating).toBe(2300);
+    expect(game.toPublic().pgn).toContain('[WhiteElo "2300"]');
+    expect(game.toPublic().pgn).toContain('[BlackElo "2450"]');
+
+    const restored = Game.fromSnapshot(game.toSnapshot());
+    expect(restored.toPublic().seats.black.rating).toBe(2450);
+    expect(restored.toPublic().pgn).toContain('[WhiteElo "2300"]');
+  });
 });
 
 describe('Game clock', { tags: ['unit'] }, () => {

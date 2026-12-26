@@ -1,13 +1,21 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import type { ChessPlatform, PlatformGamePreview } from '../../../src/shared/protocol';
 import type { StoredAccount } from '../lib/account';
 import { api } from '../lib/api';
 import { errorMessage } from '../lib/errors';
+import {
+  favoriteKey,
+  filterImportGames,
+  readFavoriteGames,
+  saveFavoriteGames,
+  type ImportFilter,
+  type ImportSort
+} from '../lib/importGames';
 import { PLATFORMS, platformLabel } from '../lib/platforms';
-import { Link } from '../lib/router';
 import { Dialog } from './Dialog';
-import { MiniBoard } from './MiniBoard';
+import { ImportGameRow } from './ImportGameRow';
+import { ChevronDownIcon, SearchIcon } from './Icons';
 
 interface ImportGamesDialogProps {
   readonly open: boolean;
@@ -15,19 +23,6 @@ interface ImportGamesDialogProps {
   readonly onClose: () => void;
   /** Open the account dialog when the visitor must sign in or link first. */
   readonly onOpenAccount: () => void;
-}
-
-function formatDate(playedAt: number | null): string {
-  if (playedAt === null) return 'Unknown date';
-  return new Date(playedAt).toLocaleDateString([], {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric'
-  });
-}
-
-function ratingText(rating: number | null): string {
-  return rating === null ? '—' : String(rating);
 }
 
 async function fetchCandidates(
@@ -39,123 +34,11 @@ async function fetchCandidates(
   return result.games;
 }
 
-function matchesSearch(game: Readonly<PlatformGamePreview>, needle: string): boolean {
-  if (needle.length === 0) return true;
-  const haystack = [
-    game.white,
-    game.black,
-    game.result,
-    game.timeClass ?? '',
-    ratingText(game.whiteRating),
-    ratingText(game.blackRating),
-    formatDate(game.playedAt)
-  ]
-    .join(' ')
-    .toLowerCase();
-  return haystack.includes(needle);
-}
-
-interface GameChoiceProps {
-  readonly game: PlatformGamePreview;
-  readonly selected: boolean;
-  readonly onToggle: (id: string) => void;
-}
-
-function GameChoice({ game, selected, onToggle }: Readonly<GameChoiceProps>) {
-  const importedGameId = game.importedGameId;
-
-  return (
-    <article
-      className={`panel flex items-stretch gap-3 p-3 transition-shadow ${
-        selected ? 'ring-2 ring-accent/70' : ''
-      } ${importedGameId ? 'opacity-80' : ''}`}
-    >
-      <div className="flex w-8 shrink-0 items-center justify-center border-r border-line">
-        <input
-          type="checkbox"
-          className="h-4 w-4 shrink-0"
-          style={{ accentColor: 'var(--color-accent)' }}
-          checked={selected}
-          disabled={importedGameId !== null}
-          aria-label={`Select ${game.white} vs ${game.black}`}
-          onChange={() => {
-            onToggle(game.id);
-          }}
-        />
-      </div>
-
-      <div className="flex min-w-0 flex-1 items-start gap-3">
-        <button
-          type="button"
-          className="shrink-0 cursor-pointer rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent/70"
-          aria-pressed={selected}
-          aria-label={`Select board: ${game.white} vs ${game.black}`}
-          title={importedGameId ? 'Already in your library' : 'Select this game'}
-          disabled={importedGameId !== null}
-          onClick={() => {
-            onToggle(game.id);
-          }}
-        >
-          <MiniBoard fen={game.fen} className="w-28 sm:w-48" />
-        </button>
-
-        <div className="min-w-0 flex-1 space-y-1.5">
-          <div className="flex items-center justify-between gap-2 text-[11px] text-muted">
-            <span className="font-semibold text-ink">{game.result}</span>
-            <span>
-              {game.timeClass ?? 'game'} · {formatDate(game.playedAt)}
-            </span>
-          </div>
-
-          <div className="space-y-1 text-xs">
-            <div className="flex items-center gap-2">
-              <span
-                className="h-2 w-2 shrink-0 rounded-full border border-slate-300 bg-slate-100"
-                aria-hidden
-              />
-              <span className="min-w-0 flex-1 truncate font-medium">{game.white}</span>
-              <span className="shrink-0 text-muted">{ratingText(game.whiteRating)}</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <span
-                className="h-2 w-2 shrink-0 rounded-full border border-slate-500 bg-slate-700"
-                aria-hidden
-              />
-              <span className="min-w-0 flex-1 truncate font-medium">{game.black}</span>
-              <span className="shrink-0 text-muted">{ratingText(game.blackRating)}</span>
-            </div>
-          </div>
-
-          <div className="flex items-center justify-between gap-2 border-t border-line pt-2">
-            {game.url ? (
-              <a
-                href={game.url}
-                target="_blank"
-                rel="noreferrer"
-                className="truncate text-[11px] text-muted underline-offset-2 hover:text-ink hover:underline"
-              >
-                View on {platformLabel(game.platform)}
-              </a>
-            ) : (
-              <span className="text-[11px] text-muted">{platformLabel(game.platform)}</span>
-            )}
-
-            {importedGameId ? (
-              <Link to={`/game/${importedGameId}`} className="chip chip-llm shrink-0">
-                In library
-              </Link>
-            ) : null}
-          </div>
-        </div>
-      </div>
-    </article>
-  );
-}
-
 /**
- * The import menu: list finished games from a linked platform, preview each
- * final position, search and reveal more, then import everything shown or only
- * the selected games.
+ * The import menu: list finished games from a linked platform in the archive
+ * style (board preview, time control, players, opening, result, date), with
+ * search, filters, favorites and selection, then import everything shown or
+ * only the selected games.
  */
 export function ImportGamesDialog({
   open,
@@ -167,11 +50,15 @@ export function ImportGamesDialog({
   const [limit, setLimit] = useState(10);
   const [games, setGames] = useState<readonly PlatformGamePreview[]>([]);
   const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState<ImportFilter>('all');
+  const [sort, setSort] = useState<ImportSort>('latest');
+  const [favorites, setFavorites] = useState<ReadonlySet<string>>(() => readFavoriteGames());
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const selectAllRef = useRef<HTMLInputElement>(null);
 
   const linked = account?.links ?? [];
   const linkedPlatforms = PLATFORMS.filter((entry) =>
@@ -181,21 +68,23 @@ export function ImportGamesDialog({
     platform !== null && linkedPlatforms.some((entry) => entry.id === platform)
       ? platform
       : (linkedPlatforms[0]?.id ?? null);
+  const activeLink =
+    activePlatform === null
+      ? null
+      : (linked.find((link) => link.platform === activePlatform) ?? null);
+  const linkedUsername = activeLink?.username ?? null;
+  const accountImageUrl = account?.imageUrl ?? null;
 
-  /** Re-read the list after an import so entries become "In library". */
-  const refresh = async (): Promise<void> => {
-    if (!account || activePlatform === null) return;
-    setLoading(true);
-    setError(null);
-    try {
-      setGames(await fetchCandidates(account.id, activePlatform, limit));
-      setSelected(new Set());
-    } catch (cause) {
-      setError(errorMessage(cause));
-    } finally {
-      setLoading(false);
-    }
-  };
+  const availableCount = games.filter((game) => game.importedGameId === null).length;
+  const importedCount = games.length - availableCount;
+  const favoriteCount = games.filter((game) =>
+    favorites.has(favoriteKey(game.platform, game.id))
+  ).length;
+  const shown = filterImportGames(games, { filter, sort, query, favorites });
+  const availableShown = shown.filter((game) => game.importedGameId === null);
+  const allSelected =
+    availableShown.length > 0 && availableShown.every((game) => selected.has(game.id));
+  const someSelected = availableShown.some((game) => selected.has(game.id));
 
   // The candidate list comes from the platform API, so it cannot be derived
   // during render; the effect owns its own in-flight flag.
@@ -221,15 +110,51 @@ export function ImportGamesDialog({
     };
   }, [open, account, activePlatform, limit]);
 
-  const needle = query.trim().toLowerCase();
-  const shown = games.filter((game) => matchesSearch(game, needle));
-  const availableShown = shown.filter((game) => game.importedGameId === null);
+  // `indeterminate` is a DOM property, not an attribute, so it needs a ref.
+  useEffect(() => {
+    const checkbox = selectAllRef.current;
+    if (checkbox !== null) checkbox.indeterminate = someSelected && !allSelected;
+  }, [someSelected, allSelected, selectAllRef]);
+
+  /** Re-read the list after an import so entries become "In library". */
+  const refresh = async (): Promise<void> => {
+    if (!account || activePlatform === null) return;
+    setLoading(true);
+    setError(null);
+    try {
+      setGames(await fetchCandidates(account.id, activePlatform, limit));
+      setSelected(new Set());
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const toggle = (id: string): void => {
     setSelected((current) => {
       const next = new Set(current);
       if (next.has(id)) next.delete(id);
       else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleFavorite = (key: string): void => {
+    const next = new Set(favorites);
+    if (next.has(key)) next.delete(key);
+    else next.add(key);
+    setFavorites(next);
+    saveFavoriteGames(next);
+  };
+
+  const toggleAll = (): void => {
+    setSelected((current) => {
+      const next = new Set(current);
+      for (const game of availableShown) {
+        if (allSelected) next.delete(game.id);
+        else next.add(game.id);
+      }
       return next;
     });
   };
@@ -261,6 +186,10 @@ export function ImportGamesDialog({
     } finally {
       setBusy(false);
     }
+  };
+
+  const importOne = (game: Readonly<PlatformGamePreview>): void => {
+    void importGames([game.id], `${game.white} vs ${game.black}`);
   };
 
   if (!account) {
@@ -296,62 +225,128 @@ export function ImportGamesDialog({
 
   const selectedCount = selected.size;
   const revealOptions = [10, 20, 50];
+  const emptyText =
+    query.trim().length > 0 ? 'No games match that search.' : 'No games match that filter.';
 
   return (
-    <Dialog open={open} onClose={onClose} title="Import games" closeButton widthClass="max-w-4xl">
+    <Dialog open={open} onClose={onClose} title="Import games" closeButton widthClass="max-w-5xl">
       <div className="space-y-4">
-        <div className="flex flex-wrap items-center gap-2">
-          {linkedPlatforms.map((entry) => (
-            <button
-              key={entry.id}
-              type="button"
-              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
-                activePlatform === entry.id
-                  ? 'bg-accent/15 text-ink'
-                  : 'text-muted hover:bg-white/5 hover:text-ink'
-              }`}
-              aria-pressed={activePlatform === entry.id}
-              onClick={() => {
-                setPlatform(entry.id);
-                setGames([]);
-                setSelected(new Set());
-                setNotice(null);
-              }}
-            >
-              {entry.label}
-            </button>
-          ))}
-          <label className="ml-auto flex items-center gap-1.5 text-[11px] text-muted">
-            Show up to
-            <select
-              className="input px-1.5 py-0.5 text-[11px]"
-              value={limit}
-              aria-label="Games to reveal"
-              onChange={(event) => {
-                setLimit(Number(event.target.value));
-                setGames([]);
-                setSelected(new Set());
-                setNotice(null);
-              }}
-            >
-              {revealOptions.map((count) => (
-                <option key={count} value={count}>
-                  {count} games
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line pb-3">
+          <div className="flex items-center gap-1">
+            {linkedPlatforms.map((entry) => (
+              <button
+                key={entry.id}
+                type="button"
+                className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                  activePlatform === entry.id
+                    ? 'bg-accent/15 text-ink'
+                    : 'text-muted hover:bg-white/5 hover:text-ink'
+                }`}
+                aria-pressed={activePlatform === entry.id}
+                onClick={() => {
+                  setPlatform(entry.id);
+                  setGames([]);
+                  setSelected(new Set());
+                  setNotice(null);
+                  setFilter('all');
+                }}
+              >
+                {entry.label}
+              </button>
+            ))}
+          </div>
 
-        <input
-          className="input"
-          value={query}
-          onChange={(event) => {
-            setQuery(event.target.value);
-          }}
-          placeholder="Search player, result, rating, or date"
-          aria-label="Search platform games"
-        />
+          <label className="relative flex items-center">
+            <select
+              aria-label="Filter games"
+              className="cursor-pointer appearance-none rounded-md bg-transparent py-1 pl-1 pr-6 text-[13px] font-semibold text-ink outline-none transition-colors hover:bg-white/5 focus-visible:ring-2 focus-visible:ring-accent/70"
+              value={filter}
+              onChange={(event) => {
+                const value = event.target.value;
+                if (
+                  value === 'all' ||
+                  value === 'available' ||
+                  value === 'imported' ||
+                  value === 'favorites'
+                ) {
+                  setFilter(value);
+                }
+              }}
+            >
+              <option value="all">All Games ({games.length})</option>
+              <option value="available">Not imported ({availableCount})</option>
+              <option value="imported">In library ({importedCount})</option>
+              <option value="favorites">Favorites ({favoriteCount})</option>
+            </select>
+            <ChevronDownIcon className="pointer-events-none absolute right-1.5 h-3.5 w-3.5 text-muted" />
+          </label>
+
+          <label className="relative flex items-center">
+            <select
+              aria-label="Sort games"
+              className="cursor-pointer appearance-none rounded-md bg-transparent py-1 pl-1 pr-6 text-[13px] font-semibold text-ink outline-none transition-colors hover:bg-white/5 focus-visible:ring-2 focus-visible:ring-accent/70"
+              value={sort}
+              onChange={(event) => {
+                const value = event.target.value;
+                if (value === 'latest' || value === 'oldest') setSort(value);
+              }}
+            >
+              <option value="latest">Date: Latest First</option>
+              <option value="oldest">Date: Oldest First</option>
+            </select>
+            <ChevronDownIcon className="pointer-events-none absolute right-1.5 h-3.5 w-3.5 text-muted" />
+          </label>
+
+          <div className="ml-auto flex flex-wrap items-center gap-3">
+            <label className="relative flex items-center">
+              <SearchIcon className="pointer-events-none absolute left-2.5 h-4 w-4 text-muted" />
+              <input
+                className="input w-44 py-1.5 pl-8 text-xs sm:w-56"
+                value={query}
+                onChange={(event) => {
+                  setQuery(event.target.value);
+                }}
+                placeholder="Search player, opening, or date"
+                aria-label="Search platform games"
+              />
+            </label>
+            <label
+              className="flex items-center gap-1.5 text-[11px] text-muted"
+              title="Select every importable game shown"
+            >
+              <input
+                ref={selectAllRef}
+                type="checkbox"
+                className="h-4 w-4 shrink-0"
+                style={{ accentColor: 'var(--color-accent)' }}
+                checked={allSelected}
+                disabled={availableShown.length === 0}
+                aria-label="Select all shown games"
+                onChange={toggleAll}
+              />
+            </label>
+            <label className="flex items-center gap-1.5 text-[11px] text-muted">
+              Show up to
+              <select
+                className="input px-1.5 py-0.5 text-[11px]"
+                value={limit}
+                aria-label="Games to reveal"
+                onChange={(event) => {
+                  setLimit(Number(event.target.value));
+                  setGames([]);
+                  setSelected(new Set());
+                  setNotice(null);
+                }}
+              >
+                {revealOptions.map((count) => (
+                  <option key={count} value={count}>
+                    {count} games
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+        </div>
 
         {error && (
           <p className="rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-red-200">
@@ -370,18 +365,22 @@ export function ImportGamesDialog({
           </p>
         ) : shown.length === 0 ? (
           <p className="py-6 text-center text-sm text-muted">
-            {games.length === 0
-              ? 'No finished games were published for this account.'
-              : 'No games match that search.'}
+            {games.length === 0 ? 'No finished games were published for this account.' : emptyText}
           </p>
         ) : (
-          <div className="flex flex-col gap-3">
+          <div className="flex flex-col gap-2">
             {shown.map((game) => (
-              <GameChoice
+              <ImportGameRow
                 key={game.id}
                 game={game}
                 selected={selected.has(game.id)}
+                favorite={favorites.has(favoriteKey(game.platform, game.id))}
+                busy={busy}
+                linkedUsername={linkedUsername}
+                accountImageUrl={accountImageUrl}
                 onToggle={toggle}
+                onToggleFavorite={toggleFavorite}
+                onImport={importOne}
               />
             ))}
           </div>

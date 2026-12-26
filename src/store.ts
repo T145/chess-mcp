@@ -75,6 +75,9 @@ interface ImportGameOptions {
   /** Attach this profile to the seat holding `profileColor`. */
   readonly profileId?: string | null;
   readonly profileColor?: Color | null;
+  /** Ratings recorded for each player in the source game, when known. */
+  readonly whiteRating?: number | null;
+  readonly blackRating?: number | null;
 }
 
 /** Everything the store needs to seat a bot in an open seat. */
@@ -95,6 +98,22 @@ const MAX_GAMES = 200;
 
 function openSeat(): SeatState {
   return { kind: 'open', name: 'Open' };
+}
+
+/** A seat from an imported game, keeping its source rating when one was published. */
+function importedSeat(
+  name: string,
+  profileId: string | null,
+  rating: number | null | undefined
+): SeatState {
+  return {
+    kind: 'human',
+    name,
+    ...(profileId ? { profileId } : {}),
+    ...(rating !== undefined && rating !== null && Number.isFinite(rating) && rating > 0
+      ? { rating }
+      : {})
+  };
 }
 
 /** Case-insensitive player-name comparison for imported-game dedupe. */
@@ -314,16 +333,8 @@ export class GameStore {
     const profileId = profile?.id ?? null;
     const profileColor = profileId ? (options.profileColor ?? null) : null;
     const seats: Record<Color, SeatState> = {
-      white: {
-        kind: 'human',
-        name: white,
-        ...(profileColor === 'white' && profileId ? { profileId } : {})
-      },
-      black: {
-        kind: 'human',
-        name: black,
-        ...(profileColor === 'black' && profileId ? { profileId } : {})
-      }
+      white: importedSeat(white, profileColor === 'white' ? profileId : null, options.whiteRating),
+      black: importedSeat(black, profileColor === 'black' ? profileId : null, options.blackRating)
     };
 
     const game = new Game({

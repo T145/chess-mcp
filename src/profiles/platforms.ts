@@ -57,6 +57,9 @@ interface GameSource {
   readonly whiteRating: number | null;
   readonly blackRating: number | null;
   readonly timeClass: string | null;
+  readonly termination: string | null;
+  readonly whiteRatingDiff: number | null;
+  readonly blackRatingDiff: number | null;
   readonly url: string | null;
 }
 
@@ -67,6 +70,12 @@ interface ParsedPgn {
   readonly initialFen: string;
   readonly result: '1-0' | '0-1' | '1/2-1/2';
   readonly playedAt: number | null;
+  readonly opening: string | null;
+  readonly termination: string | null;
+  readonly whiteRatingDiff: number | null;
+  readonly blackRatingDiff: number | null;
+  readonly whiteElo: number | null;
+  readonly blackElo: number | null;
 }
 
 interface PlatformServiceOptions {
@@ -131,6 +140,108 @@ function pickRating(candidates: readonly RatingCandidate[]): {
 function normalizeResult(value: unknown): ParsedPgn['result'] | null {
   if (value === '1-0' || value === '0-1' || value === '1/2-1/2') return value;
   return null;
+}
+
+/** Lichess game statuses mapped to the labels the selection menu shows. */
+const LICHESS_TERMINATIONS: Readonly<Record<string, string>> = {
+  mate: 'Checkmate',
+  resign: 'Resignation',
+  stalemate: 'Stalemate',
+  timeout: 'Timeout',
+  outoftime: 'Timeout',
+  draw: 'Draw',
+  abandoned: 'Abandoned',
+  cheat: 'Cheat'
+};
+
+/** Chess.com's per-side result words mapped to the same labels. */
+const CHESSCOM_TERMINATIONS: Readonly<Record<string, string>> = {
+  checkmated: 'Checkmate',
+  resigned: 'Resignation',
+  timeout: 'Timeout',
+  abandoned: 'Abandoned',
+  stalemate: 'Stalemate',
+  agreed: 'Draw',
+  repetition: 'Repetition',
+  insufficient: 'Insufficient material',
+  '50move': '50-move rule',
+  timevsinsufficient: 'Timeout vs insufficient material'
+};
+
+/** PGN Termination header values that name the ending outright. */
+const PGN_TERMINATIONS: Readonly<Record<string, string>> = {
+  'time forfeit': 'Timeout',
+  abandoned: 'Abandoned',
+  'rules infraction': 'Rules infraction'
+};
+
+function lichessTermination(status: string): string | null {
+  return LICHESS_TERMINATIONS[status.trim().toLowerCase()] ?? null;
+}
+
+/** The decisive side's result is "win"; the loser says how the game ended. */
+function chessComTermination(whiteResult: unknown, blackResult: unknown): string | null {
+  for (const value of [whiteResult, blackResult]) {
+    if (typeof value !== 'string') continue;
+    const label = CHESSCOM_TERMINATIONS[value.trim().toLowerCase()];
+    if (label !== undefined) return label;
+  }
+  return null;
+}
+
+/** Infer the ending from the final position when neither source named one. */
+function boardTermination(board: Readonly<Chess>, result: ParsedPgn['result']): string {
+  if (board.isCheckmate()) return 'Checkmate';
+  if (board.isStalemate()) return 'Stalemate';
+  return result === '1/2-1/2' ? 'Draw' : 'Resignation';
+}
+
+function terminationFor(
+  sourceTermination: string | null,
+  headerTermination: string | null,
+  board: Readonly<Chess>,
+  result: ParsedPgn['result']
+): string {
+  if (sourceTermination !== null) return sourceTermination;
+  if (headerTermination !== null) {
+    const key = headerTermination.trim().toLowerCase();
+    if (key === 'normal') return boardTermination(board, result);
+    const mapped = PGN_TERMINATIONS[key];
+    if (mapped !== undefined) return mapped;
+  }
+  return boardTermination(board, result);
+}
+
+/** Parse a numeric PGN tag such as "+8" or "2300"; null when absent or not a number. */
+function pgnNumber(value: string | undefined): number | null {
+  const text = value?.trim() ?? '';
+  if (text.length === 0) return null;
+  const parsed = Math.trunc(Number(text.replace('\u2212', '-')));
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+/** A rating published as a PGN tag (WhiteElo / BlackElo), or null when unrated. */
+function pgnElo(value: string | undefined): number | null {
+  const elo = pgnNumber(value);
+  return elo !== null && elo > 0 ? elo : null;
+}
+
+/** The player ratings to show, preferring the platform payload over the PGN headers. */
+function sourceRatings(
+  source: Readonly<GameSource>,
+  parsed: Readonly<ParsedPgn>
+): { whiteRating: number | null; blackRating: number | null } {
+  return {
+    whiteRating: source.whiteRating ?? parsed.whiteElo,
+    blackRating: source.blackRating ?? parsed.blackElo
+  };
+}
+
+function openingFromHeaders(headers: Readonly<Record<string, string | undefined>>): string | null {
+  const opening = headers.Opening?.trim() ?? '';
+  if (opening.length > 0) return opening;
+  const eco = headers.ECO?.trim() ?? '';
+  return eco.length > 0 ? `ECO ${eco}` : null;
 }
 
 function pgnPlayedAt(headers: Readonly<Record<string, string>>): number | null {
@@ -199,7 +310,13 @@ function parsePgn(pgn: string, fallbackPlayedAt: number | null): ParsedPgn | nul
     moves,
     initialFen,
     result,
-    playedAt: pgnPlayedAt(headers) ?? fallbackPlayedAt
+    playedAt: pgnPlayedAt(headers) ?? fallbackPlayedAt,
+    opening: openingFromHeaders(headers),
+    termination: headers.Termination?.trim() ?? null,
+    whiteRatingDiff: pgnNumber(headers.WhiteRatingDiff),
+    blackRatingDiff: pgnNumber(headers.BlackRatingDiff),
+    whiteElo: pgnElo(headers.WhiteElo),
+    blackElo: pgnElo(headers.BlackElo)
   };
 }
 
@@ -233,11 +350,18 @@ function previewGame(
     platform,
     white: parsed.white,
     black: parsed.black,
-    whiteRating: source.whiteRating,
-    blackRating: source.blackRating,
+    ...sourceRatings(source, parsed),
+    // Filled in by withAvatars when the listing is returned.
+    whiteAvatarUrl: null,
+    blackAvatarUrl: null,
     result: parsed.result,
     playedAt: parsed.playedAt,
     timeClass: source.timeClass,
+    opening: parsed.opening,
+    moveCount: Math.ceil(parsed.moves.length / 2),
+    termination: terminationFor(source.termination, parsed.termination, board, parsed.result),
+    whiteRatingDiff: source.whiteRatingDiff ?? parsed.whiteRatingDiff,
+    blackRatingDiff: source.blackRatingDiff ?? parsed.blackRatingDiff,
     url: source.url,
     fen: board.fen(),
     importedGameId: store.findEquivalentGame(parsed.white, parsed.black, parsed.moves)
@@ -253,6 +377,10 @@ export class PlatformService implements PlatformRoutes {
   private readonly profiles: ProfileRoutes;
   private readonly store: Readonly<GameStore>;
   private readonly fetchImpl: FetchLike;
+  /** Chess.com avatars by lowercase username; null means the player has none. */
+  private readonly avatarCache = new Map<string, string | null>();
+  /** In-flight avatar lookups, so duplicate players in one listing fetch once. */
+  private readonly avatarLookups = new Map<string, Promise<string | null>>();
 
   constructor(options: Readonly<PlatformServiceOptions>) {
     this.profiles = options.profiles;
@@ -270,6 +398,12 @@ export class PlatformService implements PlatformRoutes {
     }
 
     const account = await this.lookup(platform, cleaned);
+    if (platform === 'chesscom') {
+      // The link lookup already knows this player's avatar; seed the cache so
+      // their games do not trigger a second profile request.
+      this.avatarCache.set(account.username.trim().toLowerCase(), account.avatarUrl);
+      this.avatarCache.set(cleaned.toLowerCase(), account.avatarUrl);
+    }
     const now = Date.now();
     const link: ProfileLink = {
       platform,
@@ -298,7 +432,8 @@ export class PlatformService implements PlatformRoutes {
     const games = sources
       .map((source) => previewGame(source, platform, this.store))
       .filter((game): game is PlatformGamePreview => game !== null);
-    return { platform, username: link.username, games };
+    const withAvatars = await this.withAvatars(games, platform);
+    return { platform, username: link.username, games: withAvatars };
   }
 
   async importGames(
@@ -337,7 +472,8 @@ export class PlatformService implements PlatformRoutes {
         initialFen: parsed.initialFen,
         playedAt: parsed.playedAt ?? undefined,
         profileId,
-        profileColor: profileSeat(parsed, link.username)
+        profileColor: profileSeat(parsed, link.username),
+        ...sourceRatings(source, parsed)
       });
       if (game) {
         imported += 1;
@@ -349,6 +485,57 @@ export class PlatformService implements PlatformRoutes {
     }
 
     return { platform, imported, skipped, gameIds };
+  }
+
+  /**
+   * Add Chess.com player avatars to a listing. Lookups are deduplicated per
+   * player and cached for the process, so a refresh costs no extra requests.
+   * Lichess publishes no avatars; its rows keep the UI fallback.
+   */
+  private async withAvatars(
+    games: readonly PlatformGamePreview[],
+    platform: ChessPlatform
+  ): Promise<readonly PlatformGamePreview[]> {
+    if (platform !== 'chesscom' || games.length === 0) return games;
+
+    const names = new Set<string>();
+    for (const game of games) {
+      names.add(game.white);
+      names.add(game.black);
+    }
+    await Promise.all([...names].map((name) => this.chessComAvatar(name)));
+
+    return games.map((game) => ({
+      ...game,
+      whiteAvatarUrl: this.avatarCache.get(game.white.trim().toLowerCase()) ?? null,
+      blackAvatarUrl: this.avatarCache.get(game.black.trim().toLowerCase()) ?? null
+    }));
+  }
+
+  private chessComAvatar(username: string): Promise<string | null> {
+    const name = username.trim();
+    const key = name.toLowerCase();
+    if (key.length === 0) return Promise.resolve(null);
+    if (this.avatarCache.has(key)) return Promise.resolve(this.avatarCache.get(key) ?? null);
+    const pending = this.avatarLookups.get(key);
+    if (pending !== undefined) return pending;
+
+    const lookup = (async (): Promise<string | null> => {
+      try {
+        const player = await this.json(`${CHESSCOM_API}/${encodeURIComponent(name)}`, true);
+        const avatar = isRecord(player) ? isHttpUrl(player.avatar) : null;
+        this.avatarCache.set(key, avatar);
+        return avatar;
+      } catch {
+        // A failed lookup keeps the initial fallback and retries next listing
+        // instead of caching the failure.
+        return null;
+      } finally {
+        this.avatarLookups.delete(key);
+      }
+    })();
+    this.avatarLookups.set(key, lookup);
+    return lookup;
   }
 
   private requireLink(profileId: string, platform: ChessPlatform): ProfileLink {
@@ -455,7 +642,7 @@ export class PlatformService implements PlatformRoutes {
       pgnInJson: 'true',
       clocks: 'false',
       evals: 'false',
-      opening: 'false',
+      opening: 'true',
       rated: 'true'
     });
     const response = await this.request(
@@ -488,6 +675,10 @@ export class PlatformService implements PlatformRoutes {
       const black = isRecord(players) ? players.black : null;
       const whiteRating = isRecord(white) && isFiniteNumber(white.rating) ? white.rating : null;
       const blackRating = isRecord(black) && isFiniteNumber(black.rating) ? black.rating : null;
+      const whiteRatingDiff =
+        isRecord(white) && isFiniteNumber(white.ratingDiff) ? white.ratingDiff : null;
+      const blackRatingDiff =
+        isRecord(black) && isFiniteNumber(black.ratingDiff) ? black.ratingDiff : null;
       const timeClass =
         typeof parsed.speed === 'string'
           ? parsed.speed
@@ -502,6 +693,9 @@ export class PlatformService implements PlatformRoutes {
         whiteRating,
         blackRating,
         timeClass,
+        termination: lichessTermination(status),
+        whiteRatingDiff,
+        blackRatingDiff,
         url: id.length > 0 ? `https://lichess.org/${id}` : null
       });
       if (sources.length >= limit) break;
@@ -554,6 +748,12 @@ export class PlatformService implements PlatformRoutes {
           id: typeof entry.uuid === 'string' ? entry.uuid : (url ?? ''),
           whiteRating,
           blackRating,
+          termination: chessComTermination(
+            isRecord(white) ? white.result : null,
+            isRecord(black) ? black.result : null
+          ),
+          whiteRatingDiff: null,
+          blackRatingDiff: null,
           timeClass: typeof entry.time_class === 'string' ? entry.time_class : null,
           url
         });

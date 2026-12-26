@@ -1,16 +1,12 @@
 import type { CSSProperties } from 'react';
 
-import type {
-  Color,
-  ProfileLink,
-  PublicGame,
-  TimeControlCategory
-} from '../../../src/shared/protocol';
+import type { Color, PublicGame, TimeControlCategory } from '../../../src/shared/protocol';
 import type { MaterialPiece } from '../../../src/shared/material';
 import { formatClockTime } from '../../../src/shared/timeControl';
-import { bestLinkedRating, platformRatingTitle } from '../lib/platforms';
 import { PieceImage } from '../lib/pieceRenderers';
 import { usePieceTheme } from '../lib/pieceThemes';
+import { seatRating } from '../lib/seatRating';
+import type { SeatProfile } from '../lib/seatProfiles';
 import { seatKindLabel, seatLabel } from '../lib/status';
 import { ProfileAvatar } from './ProfileAvatar';
 
@@ -66,16 +62,11 @@ function capturedGroups(pieces: readonly MaterialPiece[]): CapturedGroup[] {
   }));
 }
 
-interface PlayerProfile {
-  readonly imageUrl: string | null;
-  readonly links?: readonly ProfileLink[];
-}
-
 interface PlayerCardProps {
   color: Color;
   game: PublicGame;
   /** The account behind this seat, used for its picture and linked ELO. */
-  profile?: PlayerProfile | null;
+  profile?: SeatProfile | null;
   /** Pieces this player has captured, most valuable first. */
   captured: readonly MaterialPiece[];
   /** This player's net material lead in pawns; only shown when positive. */
@@ -103,8 +94,7 @@ export function PlayerCard({
   const seat = game.seats[color];
   const theme = usePieceTheme();
   const initial = seatLabel(seat).charAt(0).toUpperCase();
-  const ratingLink = profile ? bestLinkedRating(profile.links ?? []) : null;
-  const rating = ratingLink?.rating ?? seat.bot?.rating ?? null;
+  const rating = seatRating(seat, profile);
   const chipClass =
     seat.kind === 'llm' ? 'chip chip-llm' : seat.kind === 'open' ? 'chip chip-open' : 'chip';
   const capturedColor: Color = color === 'white' ? 'black' : 'white';
@@ -160,11 +150,8 @@ export function PlayerCard({
               {color}
             </span>
           ) : (
-            <span
-              className="shrink-0 text-[10px] font-semibold text-muted"
-              title={ratingLink ? platformRatingTitle(ratingLink) : `${rating} bot rating`}
-            >
-              {rating}
+            <span className="shrink-0 text-[10px] font-semibold text-muted" title={rating.title}>
+              {rating.value}
             </span>
           )}
           <span className={`${chipClass} shrink-0`}>{seatKindLabel(seat)}</span>

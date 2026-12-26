@@ -12,6 +12,7 @@ import type {
   MoveQuality,
   MoveRecord,
   MoveReview,
+  PlatformGamePreview,
   PublicGame,
   PublicSeat,
   ReviewSummary
@@ -22,8 +23,8 @@ export const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0
 /** The FEN after 1. e4 e5 2. Nf3, computed with chess.js rather than by hand. */
 export const E4_E5_NF3_FEN = 'rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2';
 
-export function seat(kind: PublicSeat['kind'], name: string): PublicSeat {
-  return { kind, name };
+export function seat(kind: PublicSeat['kind'], name: string, rating?: number): PublicSeat {
+  return { kind, name, ...(rating === undefined ? {} : { rating }) };
 }
 
 export function record(san: string, from: string, to: string, color: Color): MoveRecord {
@@ -57,6 +58,34 @@ export function publicGame(overrides: Readonly<GameOverrides> = {}): PublicGame 
     createdAt: 0,
     updatedAt: 0,
     ...rest
+  };
+}
+
+/** One finished Lichess game in the import menu, with its PGN-derived details. */
+export function platformGame(
+  overrides: Readonly<Partial<PlatformGamePreview>> = {}
+): PlatformGamePreview {
+  return {
+    id: 'remote-1',
+    platform: 'lichess',
+    white: 'Alice',
+    black: 'DrNykterstein',
+    whiteRating: 2300,
+    blackRating: 3195,
+    whiteAvatarUrl: null,
+    blackAvatarUrl: null,
+    result: '0-1',
+    playedAt: 1_767_355_200_000,
+    timeClass: 'blitz',
+    opening: "King's Pawn Game",
+    moveCount: 4,
+    termination: 'Resignation',
+    whiteRatingDiff: 8,
+    blackRatingDiff: -8,
+    url: 'https://lichess.org/remote-1',
+    fen: 'r1bqkb1r/pppp1Qpp/2n2n2/4p3/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 0 4',
+    importedGameId: null,
+    ...overrides
   };
 }
 

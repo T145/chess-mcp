@@ -106,4 +106,19 @@ describe('game view layout', { tags: ['component'] }, () => {
 
     expect(screen.getByText('Review')).toBeTruthy();
   });
+
+  it('shows imported ELO ratings in the player cards and the review panel', () => {
+    mocks.state.games = {
+      'game-1': publicGame({
+        seats: { white: seat('human', 'Alice', 2300), black: seat('human', 'Bob', 2450) },
+        status: { phase: 'checkmate', winner: 'white', reason: 'checkmate' }
+      })
+    };
+    render(<GameView gameId="game-1" account={null} />);
+    fireEvent.click(screen.getByText('Review'));
+
+    // One player card and two review labels (accuracy + quality rows) per side.
+    expect(screen.getAllByTitle('2300 rating from the imported game')).toHaveLength(3);
+    expect(screen.getAllByTitle('2450 rating from the imported game')).toHaveLength(3);
+  });
 });

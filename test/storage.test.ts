@@ -158,6 +158,33 @@ describe('GameStorage', { tags: ['integration'] }, () => {
     expect(gameStore(dir).list()).toEqual([]);
   });
 
+  it('persists seat ratings from imported games and rejects non-positive ones', () => {
+    const dir = tempDir();
+    const store = gameStore(dir);
+    const imported = store.importGame({
+      white: 'Alice',
+      black: 'Bob',
+      moves: ['e4', 'e5'],
+      result: '1-0',
+      whiteRating: 2300,
+      blackRating: 2450
+    });
+    const gameId = imported?.id ?? '';
+    expect(imported?.seats.white.rating).toBe(2300);
+
+    const restored = gameStore(dir).getPublic(gameId);
+    expect(restored.seats.white.rating).toBe(2300);
+    expect(restored.seats.black.rating).toBe(2450);
+    expect(restored.pgn).toContain('[WhiteElo "2300"]');
+
+    const snapshot = store.get(gameId).toSnapshot();
+    const bad = {
+      ...snapshot,
+      seats: { ...snapshot.seats, white: { ...snapshot.seats.white, rating: 0 } }
+    };
+    expect(parseSnapshot(bad)).toBeNull();
+  });
+
   it('persists draw offers and finished games', () => {
     const dir = tempDir();
     const store = gameStore(dir);

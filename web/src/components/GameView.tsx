@@ -31,7 +31,8 @@ import { mergeCourse, mergeEngine, mergeGame, mergeReview, removeGame, useLive }
 import { loadOpeningsBook, useOpeningBook } from '../lib/openings';
 import { clockMsFor, drawSeatFor, fenAtPly, seatIdentity, statusHint } from '../lib/gameView';
 import { getPlayerName, saveIdentity, type PlayerIdentity } from '../lib/player';
-import { useSeatProfiles } from '../lib/seatProfiles';
+import { seatProfile, useSeatProfiles } from '../lib/seatProfiles';
+import { seatRating, type SeatRating } from '../lib/seatRating';
 import { useAsyncAction } from '../lib/useAsyncAction';
 import { useBoardOrientation } from '../lib/useBoardOrientation';
 import { useCopyToClipboard } from '../lib/useCopyToClipboard';
@@ -86,6 +87,10 @@ function GameSession({
   const { reviews, engine } = useLive();
   const openingBook = useOpeningBook();
   const seatProfiles = useSeatProfiles(game);
+  const seatRatings: Readonly<Record<Color, SeatRating | null>> = {
+    white: seatRating(game.seats.white, seatProfile(game, 'white', seatProfiles, account)),
+    black: seatRating(game.seats.black, seatProfile(game, 'black', seatProfiles, account))
+  };
   const reviewState = reviews[gameId] ?? null;
   const review = reviewState?.review ?? null;
   const [selectedPly, setSelectedPly] = useState<number | null>(null);
@@ -564,6 +569,7 @@ function GameSession({
                 state={reviewState}
                 engine={engine}
                 busy={reviewBusy}
+                ratings={seatRatings}
                 selectedPly={selectedPly}
                 selectedPreviewStep={previewStep}
                 onSelectPreviewStep={selectPreviewStep}

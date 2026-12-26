@@ -35,6 +35,8 @@ export interface PublicSeat {
   readonly name: string;
   /** Profile that holds this seat, when it was claimed with a profile token. */
   readonly profileId?: string;
+  /** Rating recorded for the player in the game, e.g. from an imported PGN. */
+  readonly rating?: number;
   /** Present when a bot holds the seat. The seed stays on the server. */
   readonly bot?: PublicBotSeat;
 }
@@ -112,10 +114,22 @@ export interface PlatformGamePreview {
   readonly black: string;
   readonly whiteRating: number | null;
   readonly blackRating: number | null;
+  /** Platform avatar URL for each player; null when the platform publishes none. */
+  readonly whiteAvatarUrl: string | null;
+  readonly blackAvatarUrl: string | null;
   readonly result: '1-0' | '0-1' | '1/2-1/2';
   readonly playedAt: number | null;
   /** Platform time class, e.g. "blitz". */
   readonly timeClass: string | null;
+  /** Opening name (or ECO code) from the game's PGN headers, when published. */
+  readonly opening: string | null;
+  /** Full moves in the game (half-moves rounded up). */
+  readonly moveCount: number;
+  /** How the game ended, e.g. "Resignation", "Checkmate", or "Timeout". */
+  readonly termination: string | null;
+  /** Rating change published for each player; null when unrated or unavailable. */
+  readonly whiteRatingDiff: number | null;
+  readonly blackRatingDiff: number | null;
   readonly url: string | null;
   /** Final-position FEN, for the selection menu's board preview. */
   readonly fen: string;

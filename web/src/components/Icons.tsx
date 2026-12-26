@@ -262,6 +262,34 @@ export function ChevronDownIcon(props: IconProps) {
   );
 }
 
+export function SearchIcon(props: IconProps) {
+  return (
+    <svg {...base(props)}>
+      <circle cx="11" cy="11" r="6.5" />
+      <path d="m16 16 4 4" />
+    </svg>
+  );
+}
+
+/** Stopwatch: the time-control column in the import game list. */
+export function StopwatchIcon(props: IconProps) {
+  return (
+    <svg {...base(props)}>
+      <circle cx="12" cy="13.5" r="7" />
+      <path d="M12 9.5v4l2.5 1.5M9.5 3h5M12 3v3.5M18.6 7.4l1.4-1.4" />
+    </svg>
+  );
+}
+
+/** Outlined heart that fills in for a favorite game. */
+export function HeartIcon({ filled = false, ...props }: IconProps & { readonly filled?: boolean }) {
+  return (
+    <svg {...base(props)} fill={filled ? 'currentColor' : 'none'}>
+      <path d="M12 20.5 4.9 13.4a4.8 4.8 0 0 1 0-6.8 4.8 4.8 0 0 1 6.8 0l.3.3.3-.3a4.8 4.8 0 0 1 6.8 0 4.8 4.8 0 0 1 0 6.8Z" />
+    </svg>
+  );
+}
+
 export function UserIcon(props: IconProps) {
   return (
     <svg {...base(props)}>

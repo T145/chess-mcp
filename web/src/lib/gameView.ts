@@ -86,3 +86,23 @@ export function clockMsFor(
   if (!snapshot) return remainingMs(gameClock, color, now);
   return color === 'white' ? snapshot.whiteMs : snapshot.blackMs;
 }
+
+/**
+ * Time spent on each move, derived from the remaining-time snapshots: a
+ * player's clock starts at the base time, so the move took the previous bank
+ * plus the increment minus the bank recorded after the move. Capped (daily)
+ * clocks and moves without snapshots report null.
+ */
+export function moveDurations(game: Readonly<PublicGame>): (number | null)[] {
+  const clock = game.clock;
+  if (!clock || clock.bankCapMs !== undefined) return game.moves.map(() => null);
+  const banks: Record<Color, number> = { white: clock.baseMs, black: clock.baseMs };
+  return game.moves.map((move) => {
+    const clocks = move.clocks;
+    if (!clocks) return null;
+    const after = move.color === 'white' ? clocks.whiteMs : clocks.blackMs;
+    const spent = Math.max(0, banks[move.color] + clock.incrementMs - after);
+    banks[move.color] = after;
+    return spent;
+  });
+}

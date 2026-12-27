@@ -1,26 +1,32 @@
 import { useEffect, useRef } from 'react';
 
-import { formatClockTime } from '../../../src/shared/timeControl';
+import { formatClockTime, formatMoveDuration } from '../../../src/shared/timeControl';
 import type {
   MoveQuality,
   MoveRecord,
   PublicGame,
   TimeControlCategory
 } from '../../../src/shared/protocol';
+import { moveDurations } from '../lib/gameView';
 import { QUALITY_STYLES } from '../lib/review';
 import { movePairs } from '../lib/status';
 import { MoveBadge } from './MoveBadge';
+
+interface MoveTiming {
+  readonly label: string;
+  readonly title: string;
+}
 
 interface MoveCellProps {
   move: MoveRecord | null;
   ply: number;
   quality: MoveQuality | undefined;
   selected: boolean;
-  timestamp: string | null;
+  timing: MoveTiming | null;
   onSelect: ((ply: number) => void) | undefined;
 }
 
-function MoveCell({ move, ply, quality, selected, timestamp, onSelect }: Readonly<MoveCellProps>) {
+function MoveCell({ move, ply, quality, selected, timing, onSelect }: Readonly<MoveCellProps>) {
   if (!move) return <span />;
 
   const content = (
@@ -44,12 +50,12 @@ function MoveCell({ move, ply, quality, selected, timestamp, onSelect }: Readonl
           </span>
         )}
       </span>
-      {timestamp !== null && (
+      {timing !== null && (
         <span
           className="ml-auto shrink-0 pl-1 text-[10px] tabular-nums text-muted"
-          title={`Clock ${timestamp}`}
+          title={timing.title}
         >
-          {timestamp}
+          {timing.label}
         </span>
       )}
     </>
@@ -86,15 +92,23 @@ function MoveCell({ move, ply, quality, selected, timestamp, onSelect }: Readonl
   );
 }
 
-/** Remaining clock time after a move, as a compact timestamp, when recorded. */
-function moveTimestamp(
+/** How long a move took, with the clock it left, when both are recorded. */
+function moveTiming(
   move: MoveRecord | null,
+  durationMs: number | null,
   category: TimeControlCategory | null
-): string | null {
-  if (move === null || category === null) return null;
-  const { clocks } = move;
-  if (clocks === undefined) return null;
-  return formatClockTime(move.color === 'white' ? clocks.whiteMs : clocks.blackMs, category);
+): MoveTiming | null {
+  if (move === null || durationMs === null) return null;
+  const label = formatMoveDuration(durationMs);
+  const clocks = move.clocks;
+  const remainingMs =
+    clocks === undefined ? null : move.color === 'white' ? clocks.whiteMs : clocks.blackMs;
+  const remaining =
+    remainingMs === null || category === null ? null : formatClockTime(remainingMs, category);
+  return {
+    label,
+    title: remaining === null ? `Took ${label}` : `Took ${label} · ${remaining} left`
+  };
 }
 
 interface MoveListProps {
@@ -108,6 +122,7 @@ interface MoveListProps {
 export function MoveList({ game, qualities, selectedPly, onSelectPly }: MoveListProps) {
   const rows = movePairs(game.moves);
   const clockCategory = game.clock?.category ?? null;
+  const durations = moveDurations(game);
   const listRef = useRef<HTMLDivElement>(null);
   const hasAgent = game.seats.white.kind === 'llm' || game.seats.black.kind === 'llm';
   // The server withholds move notes until the game is over; say so instead of
@@ -147,7 +162,7 @@ export function MoveList({ game, qualities, selectedPly, onSelectPly }: MoveList
                 ply={index * 2 + 1}
                 quality={qualities?.[index * 2 + 1]}
                 selected={selectedPly === index * 2 + 1}
-                timestamp={moveTimestamp(row.white, clockCategory)}
+                timing={moveTiming(row.white, durations[index * 2] ?? null, clockCategory)}
                 onSelect={onSelectPly}
               />
               <MoveCell
@@ -155,7 +170,7 @@ export function MoveList({ game, qualities, selectedPly, onSelectPly }: MoveList
                 ply={index * 2 + 2}
                 quality={qualities?.[index * 2 + 2]}
                 selected={selectedPly === index * 2 + 2}
-                timestamp={moveTimestamp(row.black, clockCategory)}
+                timing={moveTiming(row.black, durations[index * 2 + 1] ?? null, clockCategory)}
                 onSelect={onSelectPly}
               />
             </div>

@@ -6,6 +6,7 @@ import {
   clockMsFor,
   drawSeatFor,
   fenAtPly,
+  moveDurations,
   opposite,
   seatIdentity,
   statusHint
@@ -189,5 +190,48 @@ describe('clock shown for a seat', { tags: ['unit'] }, () => {
 
   it('falls back to the live countdown when a move saved no clocks', () => {
     expect(clockMsFor(timed, 'white', 3_000, true, 2)).toBe(148_000);
+  });
+});
+
+describe('move durations from clock snapshots', { tags: ['unit'] }, () => {
+  const clock: GameClock = {
+    category: 'blitz',
+    label: '3 + 2',
+    baseMs: 180_000,
+    incrementMs: 2_000,
+    whiteMs: 180_600,
+    blackMs: 57_000,
+    turn: 'white',
+    turnStartedAt: null
+  };
+  const game = publicGame({
+    clock,
+    moves: [
+      {
+        ...record('e4', 'e2', 'e4', 'white'),
+        clocks: { whiteMs: 180_600, blackMs: 180_000 }
+      },
+      {
+        ...record('e5', 'e7', 'e5', 'black'),
+        clocks: { whiteMs: 180_600, blackMs: 57_000 }
+      },
+      record('Nf3', 'g1', 'f3', 'white')
+    ]
+  });
+
+  it('measures each mover from their previous bank plus the increment', () => {
+    // White: 180 s + 2 s - 180.6 s = 1.4 s. Black: 180 s + 2 s - 57 s = 125 s.
+    expect(moveDurations(game)).toEqual([1_400, 125_000, null]);
+  });
+
+  it('reports nothing for untimed or capped daily clocks', () => {
+    expect(moveDurations(publicGame({ moves: [record('e4', 'e2', 'e4', 'white')] }))).toEqual([
+      null
+    ]);
+    const daily = publicGame({
+      clock: { ...clock, category: 'daily', bankCapMs: 180_000 },
+      moves: game.moves
+    });
+    expect(moveDurations(daily)).toEqual([null, null, null]);
   });
 });

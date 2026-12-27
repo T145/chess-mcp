@@ -67,32 +67,32 @@ describe('the move list', { tags: ['component'] }, () => {
     expect(screen.getByLabelText('e4: Only move').textContent).toContain('e4');
   });
 
-  it('prints each move clock timestamp to the right of the move', () => {
+  it('prints how long each move took to the right of the move', () => {
     const timed = publicGame({
       clock: {
         category: 'blitz',
         label: '3 + 2',
         baseMs: 180_000,
         incrementMs: 2_000,
-        whiteMs: 176_000,
-        blackMs: 175_000,
-        turn: 'black',
+        whiteMs: 180_600,
+        blackMs: 57_000,
+        turn: 'white',
         turnStartedAt: null
       },
       moves: [
-        { ...record('e4', 'e2', 'e4', 'white'), clocks: { whiteMs: 178_000, blackMs: 180_000 } },
-        { ...record('e5', 'e7', 'e5', 'black'), clocks: { whiteMs: 178_000, blackMs: 176_000 } }
+        { ...record('e4', 'e2', 'e4', 'white'), clocks: { whiteMs: 180_600, blackMs: 180_000 } },
+        { ...record('e5', 'e7', 'e5', 'black'), clocks: { whiteMs: 180_600, blackMs: 57_000 } }
       ]
     });
     render(<MoveList game={timed} />);
 
-    expect(screen.getByTitle('Clock 2:58').textContent).toBe('2:58');
-    expect(screen.getByTitle('Clock 2:56').textContent).toBe('2:56');
+    expect(screen.getByTitle('Took 1.4s · 3:00 left').textContent).toBe('1.4s');
+    expect(screen.getByTitle('Took 2m 5s · 0:57 left').textContent).toBe('2m 5s');
   });
 
-  it('omits move timestamps for an untimed game', () => {
+  it('omits move timings for an untimed game', () => {
     render(<MoveList game={PLAYED} />);
 
-    expect(screen.queryByTitle(/^Clock /u)).toBeNull();
+    expect(screen.queryByTitle(/^Took /u)).toBeNull();
   });
 });

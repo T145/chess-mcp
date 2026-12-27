@@ -8,6 +8,7 @@ import {
   findTimeControlPreset,
   formatClockLine,
   formatClockTime,
+  formatMoveDuration,
   remainingMs,
   timeControlIds,
   toClockConfig
@@ -116,6 +117,15 @@ describe('clock helpers', { tags: ['unit'] }, () => {
     // A daily clock under an hour reports minutes, never hours.
     expect(formatClockTime(59_999, 'daily')).toBe('0m');
     expect(formatClockTime(120_000, 'daily')).toBe('2m');
+  });
+
+  it('formats a move duration in seconds, then minutes and seconds', () => {
+    expect(formatMoveDuration(0)).toBe('0.0s');
+    expect(formatMoveDuration(1_400)).toBe('1.4s');
+    expect(formatMoveDuration(59_960)).toBe('1m');
+    expect(formatMoveDuration(60_000)).toBe('1m');
+    expect(formatMoveDuration(125_000)).toBe('2m 5s');
+    expect(formatMoveDuration(-50)).toBe('0.0s');
   });
 
   it('summarises both clocks and names the side to move', () => {

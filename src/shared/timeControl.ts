@@ -129,6 +129,16 @@ export function formatClockTime(ms: number, category: TimeControlCategory): stri
   return `${minutes}:${pad(seconds)}`;
 }
 
+/** How long a move took, e.g. "1.4s" under a minute or "2m 5s" beyond it. */
+export function formatMoveDuration(ms: number): string {
+  const tenths = Math.round(Math.max(0, ms) / 100) * 100;
+  if (tenths < 60_000) return `${(tenths / 1_000).toFixed(1)}s`;
+  const totalSeconds = Math.round(tenths / 1_000);
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return seconds === 0 ? `${minutes}m` : `${minutes}m ${seconds}s`;
+}
+
 /** One-line summary used in MCP tool output. */
 export function formatClockLine(clock: Readonly<GameClock>, turn: Color, now: number): string {
   const increment = clock.incrementMs > 0 ? ` (+${Math.round(clock.incrementMs / 1_000)}s)` : '';

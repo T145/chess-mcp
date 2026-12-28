@@ -1,10 +1,11 @@
-import { lazy, Suspense, useState } from 'react';
+import { Suspense, useState } from 'react';
 
 import type { Color, PublicGame } from '../../../src/shared/protocol';
 import type { StoredAccount } from '../lib/account';
 import { api } from '../lib/api';
 import { BRAND_MARK } from '../lib/brand';
 import { errorMessage } from '../lib/errors';
+import { lazyPage } from '../lib/lazyPage';
 import { mergeGame, useLive } from '../lib/live';
 import { getIdentity, getPlayerName, saveIdentity, type PlayerIdentity } from '../lib/player';
 import { Link, navigate } from '../lib/router';
@@ -13,7 +14,7 @@ import { describeTimeControl } from '../../../src/shared/timeControl';
 import { ChevronRightIcon, CrownIcon, HistoryIcon, PlusIcon, SwapIcon } from './Icons';
 
 /** The import dialog is the only lobby surface that draws a board, so it waits. */
-const ImportGamesDialog = lazy(() =>
+const ImportGamesDialog = lazyPage(() =>
   import('./ImportGamesDialog').then((module) => ({ default: module.ImportGamesDialog }))
 );
 

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 
 import { Games } from './components/Games';
 import { MenuIcon } from './components/Icons';
@@ -7,6 +7,7 @@ import { ViewSkeleton } from './components/ViewState';
 import { api } from './lib/api';
 import { clearAccount, getAccount, saveAccount, type StoredAccount } from './lib/account';
 import { refreshCourses, startLive, useLive } from './lib/live';
+import { lazyPage } from './lib/lazyPage';
 import { setBoardBackgroundInGame, syncBoardWithAccount } from './lib/boardThemes';
 import { syncPieceThemeWithAccount } from './lib/pieceThemes';
 import { Link, usePathname } from './lib/router';
@@ -16,28 +17,28 @@ import { Link, usePathname } from './lib/router';
  * carry the board, the engine review or the course player and load on first
  * visit instead.
  */
-const GameView = lazy(() =>
+const GameView = lazyPage(() =>
   import('./components/GameView').then((module) => ({ default: module.GameView }))
 );
-const CourseView = lazy(() =>
+const CourseView = lazyPage(() =>
   import('./components/CourseView').then((module) => ({ default: module.CourseView }))
 );
-const Classroom = lazy(() =>
+const Classroom = lazyPage(() =>
   import('./components/Classroom').then((module) => ({ default: module.Classroom }))
 );
-const ThemesPage = lazy(() =>
+const ThemesPage = lazyPage(() =>
   import('./components/ThemesPage').then((module) => ({ default: module.ThemesPage }))
 );
-const PuzzlesPage = lazy(() =>
+const PuzzlesPage = lazyPage(() =>
   import('./components/PuzzlesPage').then((module) => ({ default: module.PuzzlesPage }))
 );
-const NewGameDialog = lazy(() =>
+const NewGameDialog = lazyPage(() =>
   import('./components/NewGameDialog').then((module) => ({ default: module.NewGameDialog }))
 );
-const NewCourseDialog = lazy(() =>
+const NewCourseDialog = lazyPage(() =>
   import('./components/NewCourseDialog').then((module) => ({ default: module.NewCourseDialog }))
 );
-const AccountDialog = lazy(() =>
+const AccountDialog = lazyPage(() =>
   import('./components/AccountDialog').then((module) => ({ default: module.AccountDialog }))
 );
 

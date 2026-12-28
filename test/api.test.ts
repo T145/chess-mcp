@@ -9,6 +9,7 @@ import { createApp } from '../src/server/app.js';
 import type { AppOptions, OpeningsRoutes } from '../src/server/app.js';
 import { attachWebSocket, closeWebSocketServer } from '../src/server/ws.js';
 import { ProfileStore } from '../src/profiles/store.js';
+import type { AnalysisResponse } from '../src/shared/analysis.js';
 import { DEFAULT_BOARD_THEME_ID } from '../src/shared/boardCatalog.js';
 import type {
   CreateGameResponse,
@@ -139,6 +140,51 @@ async function openSocket(url: string): Promise<WebSocket> {
   await once(socket, 'open');
   await snapshot;
   return socket;
+}
+
+/** A ready engine that streams one shallow step, then a deeper verdict. */
+function fakeAnalysisEngine(): NonNullable<AppOptions['engine']> {
+  return {
+    status: () => ({
+      phase: 'available',
+      name: 'Fakefish',
+      version: null,
+      path: null,
+      managed: false,
+      depth: 14,
+      download: null,
+      error: null
+    }),
+    waitForEngine: () =>
+      Promise.resolve({
+        engineName: 'Fakefish',
+        alive: true,
+        analyze: (_fen, options) => {
+          options.onUpdate?.({
+            bestMoveUci: 'd2d4',
+            lines: [
+              {
+                multipv: 1,
+                cp: 12,
+                mate: null,
+                pv: ['d2d4', 'd7d5'],
+                depth: 4,
+                bound: false
+              }
+            ],
+            depth: 4
+          });
+          return Promise.resolve({
+            bestMoveUci: 'e2e4',
+            lines: [
+              { multipv: 1, cp: 31, mate: null, pv: ['e2e4', 'e7e5'], depth: 14, bound: false }
+            ],
+            depth: 14
+          });
+        },
+        dispose: () => Promise.resolve()
+      })
+  };
 }
 
 describe('HTTP API and WebSocket', { tags: ['integration'] }, () => {
@@ -901,6 +947,55 @@ describe('HTTP API and WebSocket', { tags: ['integration'] }, () => {
       expect(summary.profile.id).toBe(profile.id);
       expect(summary.profile.username).toBe('alice');
       expect(summary.games).toBeUndefined();
+    } finally {
+      await server.close();
+    }
+  });
+});
+
+describe('analysis board API', { tags: ['integration'] }, () => {
+  const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+
+  it('analyses a position for the analysis board and degrades without an engine', async () => {
+    const bare = await startServer();
+    try {
+      const denied = await post<{ error: string }>(bare.base, '/api/analysis', { fen: START });
+      expect(denied.status).toBe(503);
+      expect(denied.body.error).toMatch(/not enabled/iu);
+    } finally {
+      await bare.close();
+    }
+
+    const server = await startServer({ engine: fakeAnalysisEngine() });
+    try {
+      // The response is NDJSON: one snapshot per depth step, deepest last.
+      const response = await fetch(`${server.base}/api/analysis`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fen: START })
+      });
+      expect(response.status).toBe(200);
+      expect(response.headers.get('content-type')).toContain('application/x-ndjson');
+      const snapshots = (await response.text())
+        .trim()
+        .split('\n')
+        .map((line) => (JSON.parse(line) as AnalysisResponse).analysis);
+      expect(snapshots).toHaveLength(2);
+      expect(snapshots[0]).toMatchObject({ depth: 4, lines: [{ cp: 12 }] });
+      expect(snapshots[1]).toMatchObject({
+        turn: 'white',
+        engineName: 'Fakefish',
+        depth: 14,
+        finished: null,
+        lines: [{ multipv: 1, cp: 31, pv: ['e2e4', 'e7e5'] }]
+      });
+
+      const invalid = await post<{ error: string }>(server.base, '/api/analysis', { fen: 'nope' });
+      expect(invalid.status).toBe(400);
+      expect(invalid.body.error).toMatch(/valid FEN/iu);
+
+      const missing = await post<{ error: string }>(server.base, '/api/analysis', {});
+      expect(missing.status).toBe(400);
     } finally {
       await server.close();
     }

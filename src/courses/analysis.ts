@@ -1,7 +1,9 @@
 import { Chess } from 'chess.js';
 
-import type { EngineSession, PositionEval, RawEngineLine } from '../engine/uci.js';
+import { awaitEngine } from '../engine/awaitEngine.js';
+import type { EngineSession } from '../engine/uci.js';
 import { UserError } from '../errors.js';
+import type { PositionEval, RawEngineLine } from '../shared/analysis.js';
 import { illegalPositionReason, parseAlgebraic } from '../shared/moves.js';
 import { formatSanLine } from '../shared/openings.js';
 import type { EngineStatus } from '../shared/protocol.js';
@@ -133,29 +135,7 @@ export async function analyzePosition(
   const multipv = clamp(input.multipv ?? 1, 1, MAX_MULTIPV);
   const waitSeconds = clamp(input.waitSeconds ?? DEFAULT_WAIT_SECONDS, 1, MAX_WAIT_SECONDS);
 
-  let timerId: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<null>((resolve) => {
-    timerId = setTimeout(() => {
-      resolve(null);
-    }, waitSeconds * 1_000);
-  });
-  let session: EngineSession | null;
-  try {
-    session = await Promise.race([engine.waitForEngine(), timeout]);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    throw new UserError(`Stockfish is not available: ${message}`);
-  } finally {
-    clearTimeout(timerId);
-  }
-  if (session === null) {
-    const status = engine.status();
-    throw new UserError(
-      status.phase === 'installing'
-        ? `Stockfish is still installing (${status.download?.percent ?? 0}%). Retry in a moment.`
-        : `Stockfish is not ready (${status.phase}): ${status.error ?? 'no engine configured'}.`
-    );
-  }
+  const session = await awaitEngine(engine, waitSeconds);
 
   const analysed: PositionEval = await session.analyze(fen, { depth, multipv });
   if (analysed.lines.length === 0) {

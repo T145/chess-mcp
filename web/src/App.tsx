@@ -32,6 +32,9 @@ const ThemesPage = lazyPage(() =>
 const PuzzlesPage = lazyPage(() =>
   import('./components/PuzzlesPage').then((module) => ({ default: module.PuzzlesPage }))
 );
+const AnalysisPage = lazyPage(() =>
+  import('./components/AnalysisPage').then((module) => ({ default: module.AnalysisPage }))
+);
 const NewGameDialog = lazyPage(() =>
   import('./components/NewGameDialog').then((module) => ({ default: module.NewGameDialog }))
 );
@@ -102,8 +105,9 @@ export function App() {
   const classroom = pathname === '/classroom';
   const themesPage = pathname === '/themes';
   const puzzlesPage = pathname === '/puzzles';
-  const fixedPage = puzzlesPage || courseId !== null;
-  const inGame = gameId !== null || courseId !== null;
+  const analysisPage = pathname === '/analysis';
+  const fixedPage = puzzlesPage || analysisPage || courseId !== null;
+  const inGame = gameId !== null || courseId !== null || analysisPage;
 
   useEffect(() => {
     setBoardBackgroundInGame(inGame);
@@ -222,6 +226,8 @@ export function App() {
               <ThemesPage />
             ) : puzzlesPage ? (
               <PuzzlesPage account={account} />
+            ) : analysisPage ? (
+              <AnalysisPage />
             ) : (
               <Games
                 account={account}
@@ -236,7 +242,7 @@ export function App() {
           </Suspense>
         </main>
 
-        {!gameId && !courseId && !puzzlesPage && (
+        {!gameId && !courseId && !puzzlesPage && !analysisPage && (
           <footer className="border-t border-line/70 py-4">
             <div className="mx-auto flex max-w-7xl flex-col gap-1 px-4 text-[11px] text-muted sm:flex-row sm:items-center sm:justify-between sm:px-6">
               <span>

@@ -1,4 +1,10 @@
+import type {
+  AnalysisRequest,
+  AnalysisResponse,
+  PositionAnalysis
+} from '../../../src/shared/analysis';
 import type { BoardCatalogResponse } from '../../../src/shared/boardTypes';
+import { isRecord } from '../../../src/shared/guards';
 import type { PieceThemeCatalogResponse } from '../../../src/shared/pieceThemes';
 import type {
   CourseProgressResponse,
@@ -50,6 +56,23 @@ import type {
   PuzzleView
 } from '../../../src/shared/puzzles';
 
+/** Build an Error from a failed response, preferring the API's `{ error }` text. */
+async function responseError(response: Response): Promise<Error> {
+  const text = await response.text();
+  let message = `Request failed (${response.status})`;
+  if (text) {
+    try {
+      const data: unknown = JSON.parse(text);
+      if (isRecord(data) && typeof data.error === 'string' && data.error.length > 0) {
+        message = data.error;
+      }
+    } catch {
+      // Not JSON: keep the status message.
+    }
+  }
+  return new Error(message);
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers);
   const body = init?.body;
@@ -61,6 +84,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     ...init,
     headers
   });
+  if (!response.ok) throw await responseError(response);
 
   const text = await response.text();
   let data: unknown = null;
@@ -72,17 +96,54 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     }
   }
 
-  if (!response.ok) {
-    const message =
-      data !== null && data !== undefined && typeof data === 'object' && 'error' in data
-        ? String(data.error)
-        : `Request failed (${response.status})`;
-    throw new Error(message);
-  }
-
   // The API is same-origin; its response shapes are defined by the server.
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- untyped JSON is the boundary contract
   return data as T;
+}
+
+/** True for one streamed analysis line: enough shape to read as a snapshot. */
+function isAnalysisResponse(value: unknown): value is AnalysisResponse {
+  if (!isRecord(value) || !isRecord(value.analysis)) return false;
+  const { analysis } = value;
+  return (
+    typeof analysis.fen === 'string' &&
+    typeof analysis.turn === 'string' &&
+    typeof analysis.depth === 'number' &&
+    Array.isArray(analysis.lines)
+  );
+}
+
+/** Parse each NDJSON line of a streamed analysis response as it arrives. */
+async function readAnalysisStream(
+  response: Response,
+  onUpdate: (analysis: PositionAnalysis) => void
+): Promise<void> {
+  if (response.body === null) throw new Error('The analysis stream was empty.');
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+
+  const emit = (line: string): void => {
+    const trimmed = line.trim();
+    if (trimmed.length === 0) return;
+    const parsed: unknown = JSON.parse(trimmed);
+    if (isAnalysisResponse(parsed)) onUpdate(parsed.analysis);
+  };
+
+  for (;;) {
+    // oxlint-disable-next-line no-await-in-loop -- the stream is read in order
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let newline = buffer.indexOf('\n');
+    while (newline !== -1) {
+      emit(buffer.slice(0, newline));
+      buffer = buffer.slice(newline + 1);
+      newline = buffer.indexOf('\n');
+    }
+  }
+  buffer += decoder.decode();
+  emit(buffer);
 }
 
 /** Treat the empty token used for account seats as "no token" (cookie auth). */
@@ -264,6 +325,25 @@ export const api = {
 
   getEngine(): Promise<{ engine: EngineStatus }> {
     return request('/api/engine');
+  },
+
+  /**
+   * Search one position on the analysis board's engine. The server streams a
+   * snapshot per depth step through `onUpdate`; abort `signal` stops the search.
+   */
+  async analyzePosition(
+    body: Readonly<AnalysisRequest>,
+    onUpdate: (analysis: PositionAnalysis) => void,
+    signal: Readonly<AbortSignal>
+  ): Promise<void> {
+    const response = await fetch('/api/analysis', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal
+    });
+    if (!response.ok) throw await responseError(response);
+    await readAnalysisStream(response, onUpdate);
   },
 
   getPieceThemes(): Promise<PieceThemeCatalogResponse> {

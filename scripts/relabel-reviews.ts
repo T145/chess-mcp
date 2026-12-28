@@ -7,7 +7,7 @@
  */
 import { OpeningService } from '../src/openings/service.js';
 import { annotateWithBook } from '../src/review/annotate.js';
-import { REVIEW_CLASSIFIER_VERSION } from '../src/review/classify.js';
+import { REVIEW_CLASSIFIER_VERSION } from '../src/shared/classify.js';
 import { GameStorage, resolveDataDir } from '../src/storage.js';
 
 const override = process.argv

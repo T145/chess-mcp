@@ -1214,7 +1214,11 @@ brilliant moves, and static exchange evaluation for ingenious ones) rather than 
 clone of Chess.com's proprietary algorithm. A
 **miss** is a non-best move that lets a winning advantage slip while the mover
 stays clearly better, or that loses a forced mate / delays a quick mate by
-several plies without giving up the win.
+several plies without giving up the win. The **great** label is the only-move
+check: the engine's top move when the second-best line is at least 10
+win-probability points behind. A recapture — a capture on the square the
+opponent just captured on — stays **best**, because the gap there only shows
+that every other reply loses the captured material.
 
 The **brilliant** rule follows the conditions Chess.com publishes: the move must
 be the best (or within 2 win-probability points of it), the mover must not have
@@ -1332,6 +1336,38 @@ Black's outlined), and the glyph inherits the move's text colour. The font stays
 Chess.com's, is not covered by this project's Apache-2.0 license, and is bundled
 for local offline use only — `web/public/fonts/README.md` lists the code points.
 
+## Analysis board
+
+Open **Analysis** in the sidebar to get a free-play board: move either side,
+step back through the line on the move list or the navigation buttons, and copy
+the line as PGN. Each position streams from `POST /api/analysis` (NDJSON, one
+snapshot per depth step): Stockfish starts shallow and deepens toward depth 50
+with up to five MultiPV lines, and the panel shows the current depth, the eval
+bar beside the board, and each line with its white-POV score; click a line to
+expand the full variation. The **Lines** selector beside the depth chooses how
+many lines are shown (1–5, three by default) and is remembered in the browser.
+Moving on aborts the old search. A green arrow on the board points at the best
+move, and the open move list records the line played, replacing the tail when a
+new move is made from an earlier position. A position that is already
+checkmate, stalemate, or drawn is reported without a search.
+
+When a move is made it is classified with the same rules game review uses,
+comparing the streamed evaluation before the move with the new position's
+search: the summary line reads "d4 is a book move" or "e4 is excellent", and
+the badge is pinned on the destination square. Without a classified move the
+summary labels the engine's best move, and calls it a book move when the local
+opening book expects it. The theory label is read from the loaded book, so it
+also appears when the book finishes loading after the verdict. Hovering a move
+in the summary, an engine line, the move list, or the book moves raises a mini
+board preview of the position after it, with the from/to squares tinted.
+
+The **Games** tab lists saved games with moves; loading one replays it onto the
+board and adds a **Review** link to its game page. The **Explore** tab reads the
+local opening book: it names the current opening and lists the book moves from
+the position, each of which plays onto the board. A **Flip** control turns the
+board around. The board and eval bar reuse the same components and styling as
+the game review.
+
 ## MCP tools
 
 The game endpoint is `/mcp`; course authoring tools live separately on
@@ -1403,6 +1439,7 @@ Guest games still use the per-game seat token returned by create/join.
 | `POST /api/games/:id/resign`                      | `{ token?, seat? }`                                                                                                                                                                                                                                                                                                                                  |
 | `GET /api/engine`                                 | Engine status: available / installing / unavailable / failed, download progress, depth                                                                                                                                                                                                                                                               |
 | `POST /api/engine/install`                        | Retry the automatic Stockfish install                                                                                                                                                                                                                                                                                                                |
+| `POST /api/analysis`                              | Stream position analysis for the analysis board `{ fen, depth?, multipv? }` as NDJSON `{ analysis }` snapshots, one per depth step (up to depth 50, three MultiPV lines by default, at most five); closing the request stops the search; `503` without an engine                                                                                     |
 | `GET /api/openings`                               | Opening-book status: phase, position count, data provenance                                                                                                                                                                                                                                                                                          |
 | `GET /api/openings/book`                          | Position index as text (`ETag`/`304` aware); `503` until downloaded                                                                                                                                                                                                                                                                                  |
 | `GET /api/openings/catalog`                       | Named opening lines as text (`ETag`/`304` aware); `503` until built                                                                                                                                                                                                                                                                                  |
@@ -1557,13 +1594,16 @@ src/
   bots/               Bot catalog runtime: cache, UCI client, seed, driver for bot seats
   openings/           Opening dataset download/verify, book build, service
   puzzles/            Lichess puzzle download/import, SQLite index, solution checking, ELO
-  review/             Move classification, accuracy, review queue/persistence
+  review/             Review queue/persistence, accuracy reports, book re-labelling
+  analysis/           Position analysis for the analysis board (streamed MultiPV lines)
+  shared/classify.ts  Move classification rules, shared by game review and the analysis board
+  shared/analysis.ts  Engine-line shapes and analysis snapshots shared by server and web
   shared/protocol.ts  Types shared by server and web
   shared/openings.ts  Position-keyed book lookup, shared by server and web
   shared/courseAccess.ts  Course completion and unlock rules, shared by server and web
   shared/eval.ts      Win-probability/accuracy maths and eval formatting
   shared/http.ts      Outbound HTTP client: pool, retries, timeouts, proxy env
-web/src/              React app: Games, game and course views, board, live store
+web/src/              React app: Games, analysis board, game and course views, board, live store
 scripts/              Maintenance checks (openings, review relabel) + version sync
 scripts/bots/         External-bot catalog, pinned installer, UCI client, play/match CLIs
 test/                 Rules, store, review, engine, MCP/stdio, browser launcher, REST/WebSocket

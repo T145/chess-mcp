@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { EngineSession, PositionEval } from '../src/engine/uci.js';
 import type { ReviewEngine, ReviewBookSource } from '../src/review/service.js';
 import { ReviewService } from '../src/review/service.js';
-import { REVIEW_CLASSIFIER_VERSION } from '../src/review/classify.js';
+import { REVIEW_CLASSIFIER_VERSION } from '../src/shared/classify.js';
 import { GameStorage } from '../src/storage.js';
 import { GameStore } from '../src/store.js';
 import { normalizeFen } from '../src/shared/openings.js';

@@ -7,6 +7,7 @@
  * override the one field it cares about.
  */
 import type { Course, CourseOpening } from '../../src/shared/course.js';
+import type { AnalysisLine, PositionAnalysis } from '../../src/shared/analysis.js';
 import type {
   Color,
   MoveQuality,
@@ -165,4 +166,25 @@ export function courseOpening(
   eco = 'C20'
 ): CourseOpening {
   return { eco, name, moves };
+}
+
+export function analysisLine(overrides: Readonly<Partial<AnalysisLine>> = {}): AnalysisLine {
+  return { multipv: 1, cp: 31, mate: null, pv: ['e2e4'], ...overrides };
+}
+
+export function positionAnalysis(
+  overrides: Readonly<Partial<PositionAnalysis>> = {}
+): PositionAnalysis {
+  return {
+    fen: START_FEN,
+    turn: 'white',
+    engineName: 'Stockfish',
+    depth: 16,
+    finished: null,
+    lines: [
+      analysisLine({ multipv: 1, cp: 31, pv: ['e2e4', 'e7e5', 'g1f3'] }),
+      analysisLine({ multipv: 2, cp: 20, pv: ['d2d4', 'd7d5'] })
+    ],
+    ...overrides
+  };
 }

@@ -1,7 +1,7 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { SessionResponse } from '../../src/shared/protocol';
+import type { EngineStatus, SessionResponse } from '../../src/shared/protocol';
 import type { PuzzleStatus } from '../../src/shared/puzzles';
 import { App } from '../src/App';
 
@@ -39,11 +39,21 @@ vi.mock('../src/lib/boardThemes', () => ({
 vi.mock('../src/lib/live', () => ({
   useLive: () => mocks.state,
   startLive: mocks.startLive,
-  refreshCourses: mocks.refreshCourses
+  refreshCourses: mocks.refreshCourses,
+  mergeEngine: vi.fn<(engine: EngineStatus) => void>()
 }));
 
 vi.mock('../src/lib/api', () => ({
   api: { getSession: mocks.getSession, getPuzzles: mocks.getPuzzles }
+}));
+
+vi.mock('../src/lib/openings', () => ({
+  useOpeningBook: () => null,
+  loadOpeningsBook: () => Promise.resolve()
+}));
+
+vi.mock('../src/components/Board', () => ({
+  Board: () => <div data-testid="board" />
 }));
 
 beforeEach(() => {
@@ -71,6 +81,22 @@ describe('the app shell', { tags: ['component'] }, () => {
     // The page arrives as its own chunk; the sidebar never leaves the shell.
     expect(await screen.findByRole('heading', { name: 'Puzzles' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Games' })).toBeTruthy();
+  });
+
+  it('opens the analysis board from the sidebar menu and pins it to the viewport', async () => {
+    window.history.replaceState(null, '', '/');
+    const { container } = render(<App />);
+    await screen.findByRole('heading', { name: 'No games yet' });
+
+    fireEvent.click(screen.getByRole('link', { name: 'Analysis' }));
+
+    expect(await screen.findByRole('heading', { name: 'Analysis' })).toBeTruthy();
+    expect(window.location.pathname).toBe('/analysis');
+    expect(screen.getByRole('link', { name: 'Analysis' }).getAttribute('aria-current')).toBe(
+      'page'
+    );
+    expect(container.firstElementChild?.className).toContain('h-dvh');
+    expect(screen.getByRole('main').className).toContain('overflow-hidden');
   });
 
   it('pins the course page to the viewport at every width so swiping cannot scroll the page', async () => {

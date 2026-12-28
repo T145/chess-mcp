@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { PositionEval } from '../src/engine/uci.js';
 import { annotateWithBook } from '../src/review/annotate.js';
-import { buildReview } from '../src/review/classify.js';
+import { buildReview } from '../src/shared/classify.js';
 import { normalizeFen, type OpeningBook } from '../src/shared/openings.js';
 import type { GameStatus, MoveRecord, ReviewSummary } from '../src/shared/protocol.js';
 

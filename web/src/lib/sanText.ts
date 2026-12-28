@@ -76,9 +76,24 @@ function playAt(startFen: string, prefix: readonly string[], san: string): Playe
   }
 }
 
-function splitSan(san: string): { readonly piece: PieceKind | null; readonly rest: string } {
+/** Split SAN into the piece letter (as a kind) and the squares that follow it. */
+export function splitSan(san: string): { readonly piece: PieceKind | null; readonly rest: string } {
   const kind = PIECE_LETTERS[san.charAt(0)];
   return kind ? { piece: kind, rest: san.slice(1) } : { piece: null, rest: san };
+}
+
+/** The CSS class of the bundled Chess V3 glyph for a piece and side. */
+const PIECE_CLASSES: Readonly<Record<PieceKind, string>> = {
+  k: 'king',
+  q: 'queen',
+  r: 'rook',
+  b: 'bishop',
+  n: 'knight',
+  p: 'pawn'
+};
+
+export function pieceGlyphClass(piece: PieceKind, side: PieceColor): string {
+  return `move-piece ${PIECE_CLASSES[piece]}-${side}`;
 }
 
 function sameLine(a: readonly string[], b: readonly string[]): boolean {

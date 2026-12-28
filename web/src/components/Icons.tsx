@@ -271,6 +271,21 @@ export function SearchIcon(props: IconProps) {
   );
 }
 
+/** Magnifier with a sparkle: the analysis board. */
+export function AnalysisIcon(props: IconProps) {
+  return (
+    <svg {...base(props)}>
+      <circle cx="10.5" cy="10.5" r="6.5" />
+      <path d="m15.5 15.5 4.5 4.5" />
+      <path
+        d="M10.5 7.2 11.3 9.7 13.8 10.5 11.3 11.3 10.5 13.8 9.7 11.3 7.2 10.5 9.7 9.7Z"
+        fill="currentColor"
+        stroke="none"
+      />
+    </svg>
+  );
+}
+
 /** Stopwatch: the time-control column in the import game list. */
 export function StopwatchIcon(props: IconProps) {
   return (

@@ -4,6 +4,7 @@ import type { StoredAccount } from '../lib/account';
 import { BRAND_MARK } from '../lib/brand';
 import { Link } from '../lib/router';
 import {
+  AnalysisIcon,
   BookIcon,
   ChevronDownIcon,
   ChevronRightIcon,
@@ -103,6 +104,7 @@ export function Sidebar({
   };
 
   const gamesActive = pathname === '/' || pathname.startsWith('/game/');
+  const analysisActive = pathname.startsWith('/analysis');
   const classroomActive = pathname.startsWith('/classroom') || pathname.startsWith('/course/');
   const themesActive = pathname === '/themes';
   const puzzlesActive = pathname.startsWith('/puzzles');
@@ -219,6 +221,15 @@ export function Sidebar({
             onClick={closeAll}
           >
             <HomeIcon className="h-4 w-4" />
+          </SidebarLink>
+          <SidebarLink
+            to="/analysis"
+            label="Analysis"
+            active={analysisActive}
+            compact={compact}
+            onClick={closeAll}
+          >
+            <AnalysisIcon className="h-4 w-4" />
           </SidebarLink>
           <SidebarLink
             to="/classroom"

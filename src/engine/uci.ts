@@ -4,31 +4,33 @@ import { once } from 'node:events';
 import { createInterface } from 'node:readline';
 import type { Interface } from 'node:readline';
 
+import type { PositionEval, RawEngineLine } from '../shared/analysis.js';
 import { trackChild } from '../shared/children.js';
 import { illegalPositionReason } from '../shared/moves.js';
 
-/** A score line reported by the engine, still from the side-to-move's POV. */
-export interface RawEngineLine {
-  readonly multipv: number;
-  readonly cp: number | null;
-  readonly mate: number | null;
-  readonly pv: readonly string[];
-  readonly depth: number;
-  readonly bound: boolean;
-}
+export type { PositionEval, RawEngineLine } from '../shared/analysis.js';
 
-export interface PositionEval {
-  readonly bestMoveUci: string | null;
-  readonly lines: readonly RawEngineLine[];
-  readonly depth: number;
-}
+/** How often a running search reports its latest lines to `onUpdate`. */
+const PROGRESS_INTERVAL_MS = 120;
 
-interface AnalyzeOptions {
+export interface AnalyzeOptions {
   readonly depth: number;
   readonly multipv?: number;
   /** Upper bound for a single search, in milliseconds. */
   readonly movetimeMs?: number;
+  /**
+   * Called with the best lines found so far as the search deepens, at most
+   * once per {@link PROGRESS_INTERVAL_MS}. Lets the board deepen live.
+   */
+  readonly onUpdate?: (result: PositionEval) => void;
+  /**
+   * Aborting stops the search: `stop` goes to the engine and the promise
+   * resolves with the lines gathered so far instead of rejecting.
+   */
+  readonly signal?: AbortSignal;
 }
+
+const EMPTY_EVAL: PositionEval = { bestMoveUci: null, lines: [], depth: 0 };
 
 export interface EngineSession {
   readonly engineName: string;
@@ -147,6 +149,11 @@ interface SearchState {
   reject: (error: Readonly<Error>) => void;
   lines: Map<number, RawEngineLine>;
   timer: NodeJS.Timeout;
+  onUpdate: ((result: PositionEval) => void) | undefined;
+  /** When the search last reported progress, in epoch ms. */
+  lastPublishAt: number;
+  /** Removes the abort listener when the search settles. */
+  cleanup: () => void;
 }
 
 /**
@@ -247,6 +254,8 @@ export class UciEngine implements EngineSession {
     // Thrown before anything is written, so a rejected position costs a failed
     // search and not the process: the caller still has a working session.
     assertSearchableFen(fen);
+    // A search cancelled while it waited its turn never touches the engine.
+    if (options.signal?.aborted === true) return Promise.resolve(EMPTY_EVAL);
 
     const multipv = options.multipv ?? this.multipv;
     if (multipv !== this.multipv) {
@@ -260,7 +269,23 @@ export class UciEngine implements EngineSession {
         this.finishSearch(new Error(`Engine search exceeded ${options.movetimeMs ?? 30_000} ms.`));
       }, options.movetimeMs ?? 30_000);
 
-      this.search = { resolve, reject, lines: new Map(), timer };
+      const signal = options.signal;
+      const onAbort = (): void => {
+        this.write('stop');
+      };
+      signal?.addEventListener('abort', onAbort, { once: true });
+
+      this.search = {
+        resolve,
+        reject,
+        lines: new Map(),
+        timer,
+        onUpdate: options.onUpdate,
+        lastPublishAt: 0,
+        cleanup: () => {
+          signal?.removeEventListener('abort', onAbort);
+        }
+      };
       this.write(`position fen ${fen}`);
       const movetime = options.movetimeMs ? ` movetime ${options.movetimeMs}` : '';
       this.write(`go depth ${options.depth}${movetime}`);
@@ -290,6 +315,28 @@ export class UciEngine implements EngineSession {
       depth: info.depth,
       bound: info.bound
     });
+    this.publishProgress();
+  }
+
+  /** Report the current lines to `onUpdate`, at most once per interval. */
+  private publishProgress(): void {
+    const search = this.search;
+    const onUpdate = search?.onUpdate;
+    if (!search || !onUpdate) return;
+    const now = Date.now();
+    if (now - search.lastPublishAt < PROGRESS_INTERVAL_MS) return;
+    search.lastPublishAt = now;
+    onUpdate(this.snapshot(search.lines));
+  }
+
+  /** The lines gathered so far, ordered by MultiPV rank, with their depth. */
+  private snapshot(lines: ReadonlyMap<number, RawEngineLine>): PositionEval {
+    const ordered = [...lines.values()].toSorted((a, b) => a.multipv - b.multipv);
+    return {
+      bestMoveUci: ordered[0]?.pv[0] ?? null,
+      lines: ordered,
+      depth: ordered.reduce((max, line) => Math.max(max, line.depth), 0)
+    };
   }
 
   private finishSearch(error: Readonly<Error> | null, bestMoveUci: string | null = null): void {
@@ -297,17 +344,18 @@ export class UciEngine implements EngineSession {
     if (!search) return;
     this.search = null;
     clearTimeout(search.timer);
+    search.cleanup();
 
     if (error) {
       search.reject(error);
       return;
     }
 
-    const lines = [...search.lines.values()].toSorted((a, b) => a.multipv - b.multipv);
+    const result = this.snapshot(search.lines);
     search.resolve({
-      bestMoveUci,
-      lines,
-      depth: lines.reduce((max, line) => Math.max(max, line.depth), 0)
+      bestMoveUci: bestMoveUci ?? result.bestMoveUci,
+      lines: result.lines,
+      depth: result.depth
     });
   }
 

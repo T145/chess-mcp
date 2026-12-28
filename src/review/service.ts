@@ -1,13 +1,14 @@
 import { Chess } from 'chess.js';
 
-import type { EngineSession, PositionEval } from '../engine/uci.js';
+import type { EngineSession } from '../engine/uci.js';
 import { UserError } from '../errors.js';
 import type { GameStorage } from '../storage.js';
 import type { GameStore, StoreEvent } from '../store.js';
+import type { PositionEval } from '../shared/analysis.js';
+import { REVIEW_CLASSIFIER_VERSION, buildReview } from '../shared/classify.js';
 import type { OpeningBook, LoadedBook } from '../shared/openings.js';
 import type { EngineStatus, MoveRecord, ReviewState, ReviewSummary } from '../shared/protocol.js';
 import { annotateWithBook } from './annotate.js';
-import { REVIEW_CLASSIFIER_VERSION, buildReview } from './classify.js';
 
 /** The subset of EngineManager the review queue needs (easy to fake in tests). */
 export interface ReviewEngine {

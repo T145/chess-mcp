@@ -11,6 +11,7 @@ import { createMcpServer } from '../mcp.js';
 import { PlatformService } from '../profiles/platforms.js';
 import { ProfileStore } from '../profiles/store.js';
 import type { GameStore } from '../store.js';
+import { registerAnalysisRoutes } from './routes/analysis.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerCourseRoutes } from './routes/courses.js';
 import { registerGameRoutes } from './routes/games.js';
@@ -98,6 +99,7 @@ export function createApp(store: Readonly<GameStore>, options: AppOptions = {}):
   };
 
   registerSystemRoutes(app, ctx);
+  registerAnalysisRoutes(app, ctx);
   registerAuthRoutes(app, ctx);
   registerGameRoutes(app, ctx);
   registerCourseRoutes(app, ctx);

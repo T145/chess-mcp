@@ -6,7 +6,7 @@ import type {
   MoveReview,
   ReviewSummary
 } from '../shared/protocol.js';
-import { emptyCounts } from './classify.js';
+import { emptyCounts } from '../shared/classify.js';
 
 interface BookAnnotationInput {
   review: ReviewSummary;

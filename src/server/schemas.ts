@@ -1,6 +1,7 @@
 import * as z from 'zod/v4';
 
 import { UserError } from '../errors.js';
+import type { AnalysisRequest } from '../shared/analysis.js';
 import type {
   CourseMoveInput,
   CreateCourseRequest,
@@ -183,6 +184,13 @@ export const puzzleStatsSchema = z.object({
   streak: puzzleCounter,
   bestStreak: puzzleCounter
 }) satisfies z.ZodType<PuzzleStats>;
+
+/** A position search for the analysis board; depth and MultiPV clamp in the service. */
+export const analysisRequestSchema = z.object({
+  fen: z.string().min(1).max(200),
+  depth: z.number().int().optional(),
+  multipv: z.number().int().optional()
+}) satisfies z.ZodType<AnalysisRequest>;
 
 /** Parse a request body, turning a schema failure into a 400 `UserError`. */
 export function parseBody<T>(schema: z.ZodType<T>, body: unknown): T {

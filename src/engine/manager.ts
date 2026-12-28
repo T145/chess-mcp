@@ -1,3 +1,5 @@
+import { availableParallelism } from 'node:os';
+
 import type { EngineStatus } from '../shared/protocol.js';
 import { EngineInstaller } from './install.js';
 import type { InstallProgress } from './install.js';
@@ -5,6 +7,20 @@ import { engineCandidates } from './locate.js';
 import { ENGINE_RELEASE } from './releases.js';
 import { UciEngine, probeEngine } from './uci.js';
 import type { EngineSession } from './uci.js';
+
+/** Most cores a search may use: enough to deepen a live board, without owning the PC. */
+const MAX_THREADS = 4;
+/** Transposition table size for the shared session, in MiB. */
+const HASH_MB = 128;
+
+/**
+ * Search threads for the shared session. Each deeper move multiplies the work,
+ * so splitting it over a few cores is what keeps the live analysis climbing
+ * while a review or a classification search also wants a turn.
+ */
+function defaultThreads(): number {
+  return Math.max(1, Math.min(MAX_THREADS, availableParallelism() - 1));
+}
 
 interface EngineManagerOptions {
   readonly dataDir: string | null;
@@ -75,7 +91,9 @@ export class EngineManager {
     this.log = options.log ?? (() => {});
     this.state = initialState(this.depth);
     this.probe = options.probe ?? ((command) => probeEngine(command));
-    this.createSession = options.createSession ?? ((command) => UciEngine.start(command));
+    this.createSession =
+      options.createSession ??
+      ((command) => UciEngine.start(command, { threads: defaultThreads(), hashMb: HASH_MB }));
     this.onInstallStart = options.onInstallStart;
 
     this.candidates = engineCandidates({

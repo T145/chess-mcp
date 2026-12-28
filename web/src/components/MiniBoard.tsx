@@ -1,3 +1,4 @@
+import type { Color } from '../../../src/shared/protocol';
 import type { PieceKind } from '../lib/pieceThemes';
 import { useBoardTheme } from '../lib/boardThemes';
 import { usePieceTheme } from '../lib/pieceThemes';
@@ -46,20 +47,56 @@ function boardSquares(fen: string): (PreviewPiece | null)[] {
   return squares;
 }
 
+interface MiniSquare {
+  readonly square: string;
+  readonly piece: PreviewPiece | null;
+  readonly dark: boolean;
+}
+
+/** The squares in display order for the side shown at the bottom. */
+function displaySquares(fen: string, orientation: Color): MiniSquare[] {
+  const grid = boardSquares(fen);
+  const display: MiniSquare[] = [];
+  for (let index = 0; index < 64; index += 1) {
+    const row = Math.floor(index / 8);
+    const column = index % 8;
+    const file = orientation === 'white' ? column : 7 - column;
+    const rankIndex = orientation === 'white' ? row : 7 - row;
+    const rankFromBottom = 7 - rankIndex;
+    display.push({
+      square: `${String.fromCodePoint(97 + file)}${rankFromBottom + 1}`,
+      piece: grid[rankIndex * 8 + file] ?? null,
+      // a1 is a dark square; file + rank (from the bottom) gives the parity.
+      dark: (file + rankFromBottom) % 2 === 0
+    });
+  }
+  return display;
+}
+
 interface MiniBoardProps {
   readonly fen: string;
+  /** Which side sits at the bottom; defaults to White. */
+  readonly orientation?: Color;
+  /** Squares to tint, e.g. the from/to squares of the move being previewed. */
+  readonly highlight?: readonly string[] | null;
   readonly className?: string;
 }
 
 /**
- * A static board snapshot for game selection menus and previews. It uses the
- * account's chosen piece set and board colours, so an import candidate looks
- * like the board it will open into.
+ * A static board snapshot for game selection menus and hover previews. It uses
+ * the account's chosen piece set and board colours, so an import candidate or
+ * a hovered move looks like the board it belongs to.
  */
-export function MiniBoard({ fen, className = '' }: Readonly<MiniBoardProps>) {
+export function MiniBoard({
+  fen,
+  orientation = 'white',
+  highlight = null,
+  className = ''
+}: Readonly<MiniBoardProps>) {
   const board = useBoardTheme();
   const pieceTheme = usePieceTheme();
-  const squares = boardSquares(fen);
+  const squares = displaySquares(fen, orientation);
+  const highlighted = new Set(highlight ?? []);
 
   return (
     <div
@@ -72,28 +109,29 @@ export function MiniBoard({ fen, className = '' }: Readonly<MiniBoardProps>) {
       }}
       aria-hidden
     >
-      {squares.map((piece, index) => {
-        const file = index % 8;
-        const rank = 7 - Math.floor(index / 8);
-        // a1 is a dark square; file + rank parity gives the same answer anywhere.
-        const dark = (file + rank) % 2 === 0;
-        return (
-          <div
-            key={`${String.fromCodePoint(97 + file)}${rank + 1}`}
-            className="flex min-h-0 min-w-0 items-center justify-center overflow-hidden"
-            style={{ backgroundColor: dark ? board.dark : board.light }}
-          >
-            {piece ? (
-              <PieceImage
-                theme={pieceTheme}
-                color={piece.color}
-                kind={piece.kind}
-                className="h-full w-full drop-shadow-sm"
-              />
-            ) : null}
-          </div>
-        );
-      })}
+      {squares.map(({ square, piece, dark }) => (
+        <div
+          key={square}
+          data-square={square}
+          className="flex min-h-0 min-w-0 items-center justify-center overflow-hidden"
+          style={{
+            backgroundColor: highlighted.has(square)
+              ? 'rgba(255, 213, 79, 0.72)'
+              : dark
+                ? board.dark
+                : board.light
+          }}
+        >
+          {piece ? (
+            <PieceImage
+              theme={pieceTheme}
+              color={piece.color}
+              kind={piece.kind}
+              className="h-full w-full drop-shadow-sm"
+            />
+          ) : null}
+        </div>
+      ))}
     </div>
   );
 }

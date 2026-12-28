@@ -148,10 +148,88 @@ describe.skipIf(process.platform === 'win32')(
   }
 );
 
+/**
+ * A stand-in engine that streams two depth steps on `go` and answers
+ * `bestmove` when told to `stop`, so a test can watch a deepening search and
+ * cancel it the way a new board position does.
+ */
+function streamingEngine(): FakeEngine {
+  const dir = mkdtempSync(path.join(tmpdir(), 'chess-mcp-uci-'));
+  dirs.push(dir);
+  const marker = path.join(dir, 'quit.txt');
+  const command = path.join(dir, 'stream-engine.mjs');
+
+  const script = [
+    `#!${process.execPath}`,
+    "import { writeFileSync } from 'node:fs';",
+    "import { createInterface } from 'node:readline';",
+    `const QUIT_MARKER = ${JSON.stringify(marker)};`,
+    '',
+    "createInterface({ input: process.stdin }).on('line', (line) => {",
+    "  if (line === 'uci') {",
+    "    process.stdout.write('id name Streamfish\\nuciok\\n');",
+    '    return;',
+    '  }',
+    "  if (line === 'isready') {",
+    "    process.stdout.write('readyok\\n');",
+    '    return;',
+    '  }',
+    "  if (line.startsWith('go ')) {",
+    "    process.stdout.write('info depth 2 multipv 1 score cp 20 pv e2e4 e7e5\\n');",
+    '    setTimeout(() => {',
+    "      process.stdout.write('info depth 6 multipv 1 score cp 35 pv d2d4 d7d5\\n');",
+    '    }, 180);',
+    '    return;',
+    '  }',
+    "  if (line === 'stop') {",
+    "    process.stdout.write('bestmove d2d4\\n');",
+    '    return;',
+    '  }',
+    "  if (line !== 'quit') return;",
+    '  writeFileSync(QUIT_MARKER, line);',
+    '  process.exit(0);',
+    '});',
+    ''
+  ].join('\n');
+
+  writeFileSync(command, script);
+  chmodSync(command, 0o755);
+  return {
+    command,
+    quitRecorded: () => (existsSync(marker) ? readFileSync(marker, 'utf8') : null)
+  };
+}
+
 describe.skipIf(process.platform === 'win32')(
   'review engine lifecycle',
   { tags: ['integration'] },
   () => {
+    it('streams depth steps and stops when the search is cancelled', async () => {
+      const fixture = streamingEngine();
+      const engine = await UciEngine.start(fixture.command, { timeoutMs: 15_000 });
+      const updates: number[] = [];
+      const controller = new AbortController();
+
+      const running = engine.analyze(START_FEN, {
+        depth: 50,
+        multipv: 5,
+        movetimeMs: 60_000,
+        signal: controller.signal,
+        onUpdate: (result) => {
+          updates.push(result.depth);
+        }
+      });
+      await until(() => updates.length >= 2);
+      controller.abort();
+      const result = await running;
+
+      expect(updates.slice(0, 2)).toEqual([2, 6]);
+      expect(result.lines[0]?.depth).toBe(6);
+      expect(result.lines[0]?.cp).toBe(35);
+      expect(result.bestMoveUci).toBe('d2d4');
+      await engine.dispose();
+    });
+
     it('says quit so Stockfish stops itself', async () => {
       const fixture = fakeEngine('live');
       const engine = await UciEngine.start(fixture.command, { timeoutMs: 15_000 });

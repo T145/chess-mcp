@@ -1,7 +1,7 @@
 import { Chess, type Move } from 'chess.js';
 import { describe, expect, it } from 'vitest';
 
-import { buildReview, lineCpWhite, REVIEW_THRESHOLDS } from '../src/review/classify.js';
+import { buildReview, lineCpWhite, REVIEW_THRESHOLDS } from '../src/shared/classify.js';
 import type { PositionEval, RawEngineLine } from '../src/engine/uci.js';
 import type { Color, GameStatus, MoveRecord } from '../src/shared/protocol.js';
 import { MATE_CP, mateDistance, mateScore, winProbability } from '../src/shared/eval.js';
@@ -224,6 +224,42 @@ describe('review classification', { tags: ['unit'] }, () => {
     const review = oneMove('e4', 0, 0, 'e2e4', -300);
     expect(winProbability(0) - winProbability(-300)).toBeGreaterThan(REVIEW_THRESHOLDS.greatGap);
     expect(review.moves[0]?.quality).toBe('great');
+  });
+
+  it('keeps an only-move recapture as best', () => {
+    // 1.e4 d5 2.exd5 Qxd5: recapturing is the only move that avoids losing the
+    // pawn and more, so the second line is far behind — but it is still just the
+    // obvious recapture, not a great find.
+    const chess = new Chess();
+    const moves: MoveRecord[] = [];
+    const fens = [chess.fen()];
+    for (const san of ['e4', 'd5', 'exd5', 'Qxd5']) {
+      moves.push(record(chess.move(san)));
+      fens.push(chess.fen());
+    }
+    const beforeRecapture = fens[3] ?? START;
+    const review = buildReview({
+      gameId: 'recapture',
+      initialFen: START,
+      moves,
+      fens,
+      analyses: [
+        evaluation(fens[0] ?? START, 20, 'e2e4'),
+        evaluation(fens[1] ?? START, 20, 'e4d5'),
+        evaluation(fens[2] ?? START, 20, 'e4d5'),
+        evaluation(beforeRecapture, 0, 'd8d5', 900),
+        evaluation(fens[4] ?? START, 0, 'g1f3')
+      ],
+      finalStatus: PLAYING,
+      engineName: 'Fakefish',
+      depth: 14,
+      durationMs: 1,
+      now: 1
+    });
+
+    expect(winProbability(0) - winProbability(-900)).toBeGreaterThan(REVIEW_THRESHOLDS.greatGap);
+    expect(review.moves[3]?.san).toBe('Qxd5');
+    expect(review.moves[3]?.quality).toBe('best');
   });
 
   it('detects a brilliant sacrifice that keeps the mover winning', () => {

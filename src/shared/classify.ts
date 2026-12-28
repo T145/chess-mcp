@@ -24,7 +24,7 @@ import {
   type MoveReview,
   type ReviewSummary
 } from '../shared/protocol.js';
-import type { PositionEval, RawEngineLine } from '../engine/uci.js';
+import type { PositionEval, RawEngineLine } from './analysis.js';
 
 interface ReviewInput {
   readonly gameId: string;
@@ -51,7 +51,7 @@ interface ReviewInput {
  * mate scores carried their distance) is re-analysed instead of being shown
  * with superseded data.
  */
-export const REVIEW_CLASSIFIER_VERSION = 5;
+export const REVIEW_CLASSIFIER_VERSION = 6;
 
 export const REVIEW_THRESHOLDS = {
   /** Win-probability drop thresholds, in percentage points. */
@@ -167,6 +167,20 @@ function moveFrames(input: ReviewInput, index: number): MoveFrames | null {
   const afterFen = input.fens[index + 1];
   if (!move || !beforeFen || !afterFen) return null;
   return { move, beforeFen, afterFen };
+}
+
+/**
+ * True when the move captures on the square the opponent just captured on
+ * (`6...Qxd7` after `6.Nxd7`). A recapture is the obvious reply, so the
+ * only-move gap it produces must not promote it to "great".
+ */
+function isRecapture(input: ReviewInput, index: number): boolean {
+  const frames = moveFrames(input, index);
+  const previous = input.moves[index - 1];
+  if (!frames || !previous) return false;
+  return (
+    previous.san.includes('x') && frames.move.to === previous.to && frames.move.san.includes('x')
+  );
 }
 
 const SQUARE_SET = new Set<string>(SQUARES);
@@ -372,6 +386,7 @@ export function buildReview(input: ReviewInput): ReviewSummary {
     // engine's choice, instead of parsing the FEN and replaying it twice.
     const position = new Chess(fen);
     const forced = position.moves().length <= 1;
+    const recapture = isRecapture(input, index);
     const bestKey = bestMoveUci?.toLowerCase() ?? null;
     const isBest = bestKey !== null && playedUci(move).toLowerCase() === bestKey;
     const bestMoveSan = bestKey ? (moveFromUci(position, bestKey)?.san ?? null) : null;
@@ -445,7 +460,9 @@ export function buildReview(input: ReviewInput): ReviewSummary {
     else if (!isBest && missedMate) quality = afterMover <= 0 ? 'blunder' : 'mistake';
     else if (ingenious) quality = 'ingenious';
     else if (brilliant) quality = 'brilliant';
-    else if (isBest && gap >= REVIEW_THRESHOLDS.greatGap) quality = 'great';
+    // Only-move detection: the best move is "great" when the second line is
+    // well behind — except for recaptures, which are obvious and stay "best".
+    else if (isBest && gap >= REVIEW_THRESHOLDS.greatGap && !recapture) quality = 'great';
     else if (isBest) quality = 'best';
     else if (winDrop < REVIEW_THRESHOLDS.excellent) quality = 'excellent';
     else if (winDrop < REVIEW_THRESHOLDS.good) quality = 'good';

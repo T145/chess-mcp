@@ -74,7 +74,8 @@ const listeners = new Set<() => void>();
  * Paint the chosen backdrop behind the whole app. The page shell is transparent,
  * so a fixed layer on `body` shows through the gutters and around the board;
  * `data-backdrop` is what switches the layer on in CSS. A theme with two
- * artworks shows its game artwork while a game or course is open.
+ * artworks shows its game artwork while a game, course, or analysis board is
+ * open.
  */
 function paintBackdrop(): void {
   if (typeof document === 'undefined') return;
@@ -222,7 +223,7 @@ export function setBoardBackground(id: string | null): void {
   void api.updatePreferences({ boardBackgroundId: id }).catch(() => {});
 }
 
-/** Swap a two-artwork backdrop to its in-game art while a game or course is open. */
+/** Swap a two-artwork backdrop to its in-game art while a board workspace is open. */
 export function setBoardBackgroundInGame(active: boolean): void {
   if (active === inGame) return;
   inGame = active;

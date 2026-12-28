@@ -3,8 +3,7 @@ import { Fragment, useMemo, type ReactNode } from 'react';
 import type { InformationalLesson } from '../../../../src/shared/course';
 import type { MoveRecord } from '../../../../src/shared/protocol';
 import { emphasisRuns } from '../../lib/emphasis';
-import type { PieceKind } from '../../lib/pieceThemes';
-import { parseSanText, type SanAnchor, type SanMove } from '../../lib/sanText';
+import { parseSanText, pieceGlyphClass, type SanAnchor, type SanMove } from '../../lib/sanText';
 
 /** The move a reading shows on the board, keyed by its place in the text. */
 export interface InfoMoveSelection {
@@ -20,16 +19,6 @@ interface InfoLessonProps {
   readonly selectedIndex: number | null;
   readonly onSelectMove: (selection: InfoMoveSelection | null) => void;
 }
-
-/** The glyph class of the bundled Chess V3 icon font for each piece. */
-const PIECE_CLASSES: Readonly<Record<PieceKind, string>> = {
-  k: 'king',
-  q: 'queen',
-  r: 'rook',
-  b: 'bishop',
-  n: 'knight',
-  p: 'pawn'
-};
 
 function moveLabel(move: Readonly<SanMove>): string {
   return `${move.moveNumber}${move.side === 'black' ? '...' : '.'} ${move.san}`;
@@ -60,10 +49,7 @@ function MoveToken({ index, move, selected, onSelect }: Readonly<MoveTokenProps>
       {move.piece && (
         <>
           <span className="sr-only">{move.piece.toUpperCase()}</span>
-          <span
-            className={`move-piece ${PIECE_CLASSES[move.piece]}-${move.side}`}
-            aria-hidden="true"
-          />
+          <span className={pieceGlyphClass(move.piece, move.side)} aria-hidden="true" />
         </>
       )}
       {move.rest}

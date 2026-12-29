@@ -379,6 +379,46 @@ describe('PieceThemeAssetService', { tags: ['integration'] }, () => {
     expect(service.catalog().status.ready).toBe(2);
   });
 
+  it('lets the event loop run while it checks cached sets', async () => {
+    const dir = tempDir();
+    const themes = [shipped('chesscom-neo'), shipped('chessnut')];
+    const cache = new PieceThemeAssetService({
+      dataDir: dir,
+      themes,
+      fetchImpl: (input) => fakeFetch(input)
+    });
+    await cache.ensureAll();
+
+    // The cache is warm, so a second run only checks the files it already has.
+    let requests = 0;
+    const service = new PieceThemeAssetService({
+      dataDir: dir,
+      themes,
+      fetchImpl: (input) => {
+        requests += 1;
+        return fakeFetch(input);
+      }
+    });
+    let settled = false;
+    const check = (async (): Promise<void> => {
+      await service.ensureAll();
+      settled = true;
+    })();
+    let settledBeforeTurn = true;
+    await new Promise<void>((resolve) => {
+      setImmediate(() => {
+        settledBeforeTurn = settled;
+        resolve();
+      });
+    });
+    await check;
+
+    // The startup sweep is thousands of file reads; it must not hold the loop.
+    expect(settledBeforeTurn).toBe(false);
+    expect(requests).toBe(0);
+    expect(service.catalog().themes).toHaveLength(themes.length);
+  });
+
   it('does nothing when downloads are disabled', async () => {
     let requests = 0;
     const service = new PieceThemeAssetService({

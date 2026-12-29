@@ -1,7 +1,9 @@
 import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { setImmediate as yieldToEventLoop } from 'node:timers/promises';
 
+import { isPngBytes, isPngFile } from '../shared/assets.js';
 import { BOARD_BACKGROUNDS } from '../shared/boardBackgrounds.js';
 import { ALL_BOARD_THEMES, BOARD_ASSET_TOTAL } from '../shared/boardCatalog.js';
 import type {
@@ -13,7 +15,6 @@ import type {
   BoardThemeDefinition,
   BoardThemeEntry
 } from '../shared/boardTypes.js';
-import { isPngFile } from '../shared/assets.js';
 import type { FetchLike } from '../shared/fetch.js';
 import { httpFetch } from '../shared/http.js';
 import type { PieceThemeAssetStatus } from '../shared/pieceThemes.js';
@@ -230,6 +231,9 @@ export class BoardAssetService {
   private async processBoards(index: number): Promise<number> {
     const theme = ALL_BOARD_THEMES[index];
     if (!theme) return 0;
+    // Checking the cache is a burst of file reads; hand the event loop a turn
+    // between boards so startup answers requests while the sweep runs.
+    await yieldToEventLoop();
     let failures = 0;
     if (!this.boardReady(theme)) {
       try {
@@ -271,6 +275,7 @@ export class BoardAssetService {
   private async processBackdrops(index: number): Promise<number> {
     const background = BOARD_BACKGROUNDS[index];
     if (!background) return 0;
+    await yieldToEventLoop();
     let failures = 0;
     const ready =
       this.backgroundFile(background.id) !== null &&
@@ -368,7 +373,7 @@ export class BoardAssetService {
     const response = await this.fetchImpl(url, { headers: { 'user-agent': USER_AGENT } });
     if (!response.ok) throw new Error(`HTTP ${response.status} for ${url}`);
     const bytes = Buffer.from(await response.arrayBuffer());
-    if (kind === 'png' && !(bytes.length > 8 && bytes[0] === 0x89 && bytes[1] === 0x50)) {
+    if (kind === 'png' && !isPngBytes(bytes)) {
       throw new Error(`expected a PNG at ${url}`);
     }
     return bytes;

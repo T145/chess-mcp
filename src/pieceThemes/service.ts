@@ -1,7 +1,9 @@
-import { existsSync, readFileSync, renameSync } from 'node:fs';
+import { existsSync, renameSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { setImmediate as yieldToEventLoop } from 'node:timers/promises';
 
+import { isAssetFile, isPngBytes } from '../shared/assets.js';
 import {
   PIECE_CODES,
   RUNTIME_PIECE_THEMES,
@@ -111,20 +113,6 @@ interface PieceThemeAssetServiceOptions {
   log?: (message: string) => void;
 }
 
-function isAsset(file: string, extension: 'svg' | 'png'): boolean {
-  try {
-    const bytes = readFileSync(file);
-    if (extension === 'png') {
-      return (
-        bytes.length > 8 && bytes[0] === 0x89 && bytes.subarray(1, 4).toString('latin1') === 'PNG'
-      );
-    }
-    return bytes.includes('<svg');
-  } catch {
-    return false;
-  }
-}
-
 /**
  * Owns the downloadable piece sets. Files live in
  * `<data-dir>/piece-themes/<theme-id>/<piece>.<ext>` and are served by the HTTP
@@ -198,13 +186,13 @@ export class PieceThemeAssetService {
     if (!PIECE_CODE_SET.has(code)) return null;
 
     const target = path.join(this.root, theme.id, `${code}.${theme.extension}`);
-    return existsSync(target) && isAsset(target, theme.extension) ? target : null;
+    return existsSync(target) && isAssetFile(target, theme.extension) ? target : null;
   }
 
   private isComplete(theme: Readonly<RuntimePieceThemeDefinition>): boolean {
     if (this.complete.has(theme.id)) return true;
     const done = PIECE_CODES.every((code) =>
-      isAsset(path.join(this.root, theme.id, `${code}.${theme.extension}`), theme.extension)
+      isAssetFile(path.join(this.root, theme.id, `${code}.${theme.extension}`), theme.extension)
     );
     if (done) this.complete.add(theme.id);
     return done;
@@ -228,6 +216,9 @@ export class PieceThemeAssetService {
   private async processThemes(index: number): Promise<number> {
     const theme = this.themes[index];
     if (!theme) return 0;
+    // Checking a warm cache is thousands of file reads; hand the event loop a
+    // turn between sets so startup binds and answers requests while it runs.
+    await yieldToEventLoop();
     let failures = 0;
     if (!this.isComplete(theme)) {
       try {
@@ -247,7 +238,7 @@ export class PieceThemeAssetService {
     await Promise.all(
       PIECE_CODES.map(async (code) => {
         const target = path.join(directory, `${code}.${theme.extension}`);
-        if (isAsset(target, theme.extension)) return;
+        if (isAssetFile(target, theme.extension)) return;
         const bytes = await this.fetchAsset(theme, code);
         await writeFile(target, bytes);
       })
@@ -333,9 +324,7 @@ export class PieceThemeAssetService {
     }
 
     const bytes = Buffer.from(await response.arrayBuffer());
-    const isPngBytes =
-      bytes.length > 8 && bytes[0] === 0x89 && bytes.subarray(1, 4).toString('latin1') === 'PNG';
-    if (!isPngBytes) throw new Error(`expected a PNG at ${url}`);
+    if (!isPngBytes(bytes)) throw new Error(`expected a PNG at ${url}`);
     return bytes;
   }
 }

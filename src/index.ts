@@ -24,6 +24,7 @@ import { resolveDataDir } from './storage.js';
 import { GameStore } from './store.js';
 import { BoardAssetService } from './boards/service.js';
 import { PieceThemeAssetService } from './pieceThemes/service.js';
+import { runStartupTasks, type StartupTask } from './startup.js';
 
 interface CliOptions {
   dev: boolean;
@@ -196,33 +197,41 @@ async function main(): Promise<void> {
     enabled: options.engineDownload,
     log
   });
-  if (options.engineDownload) void pieceThemes.ensureAll();
   const boards = new BoardAssetService({
     dataDir: options.dataDir,
     enabled: options.engineDownload,
     log
   });
-  if (options.engineDownload) void boards.ensureAll();
   const openings = new OpeningService({
     dataDir: options.dataDir,
     enabled: options.engineDownload,
     log
   });
-  if (options.engineDownload) void openings.ensure();
   const puzzles = new PuzzleService({
     dataDir: options.dataDir,
     enabled: options.engineDownload,
     log
   });
-  if (options.engineDownload) void puzzles.ensure();
+
+  // Each asset task joins its service's own in-flight run, so the engine hook
+  // can ask for the theme and board caches again while Stockfish downloads.
+  const assetTasks: readonly StartupTask[] = [
+    { name: 'piece themes', run: () => pieceThemes.ensureAll() },
+    { name: 'board assets', run: () => boards.ensureAll() }
+  ];
+  // A disabled service resolves without touching the network, so every task
+  // registers and the command line decides which of them do any work.
+  const startupTasks: StartupTask[] = [
+    ...assetTasks,
+    { name: 'openings', run: () => openings.ensure() },
+    { name: 'puzzles', run: () => puzzles.ensure() }
+  ];
   const engine = new EngineManager({
     dataDir: options.dataDir,
     explicitPath: options.enginePath,
     autoInstall: options.engineDownload,
     depth: options.engineDepth,
-    onInstallStart: async () => {
-      await Promise.all([pieceThemes.ensureAll(), boards.ensureAll()]);
-    },
+    onInstallStart: () => runStartupTasks(assetTasks, log),
     log
   });
   const review = new ReviewService({
@@ -248,17 +257,21 @@ async function main(): Promise<void> {
   // being served while this runs, and /api/bots reports a preset as installed
   // as soon as its files land.
   if (bots && options.engineDownload && options.botDownload) {
-    void installBots({
-      dataDir: options.dataDir,
-      log: (message) => {
-        log(`Bots: ${message}`);
-      }
-    }).catch((error: unknown) => {
-      console.error(
-        `Bot install failed: ${error instanceof Error ? error.message : String(error)}`
-      );
+    startupTasks.push({
+      name: 'bot engines',
+      run: () =>
+        installBots({
+          dataDir: options.dataDir,
+          log: (message) => {
+            log(`Bots: ${message}`);
+          }
+        })
     });
   }
+
+  // Every task fills a cache of its own, so they run side by side while the
+  // server binds and serves; a failure is logged by name and the rest carry on.
+  void runStartupTasks(startupTasks, log);
 
   // One installer probe shared by the HTTP API and the MCP tools, so both seat
   // bots under the same rules; null keeps bots off every surface with --no-bots.

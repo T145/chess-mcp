@@ -1,0 +1,18 @@
+{
+  "$schema": "./node_modules/markdownlint-cli2/schema/markdownlint-cli2-config-schema.json",
+  "globs": ["**/*.md"],
+  "ignores": [
+    ".cache/**",
+    ".stryker-tmp/**",
+    "coverage/**",
+    "dist/**",
+    "node_modules/**",
+    "reports/**"
+  ],
+  "config": {
+    "default": true,
+    // oxfmt formats Markdown blocks but never re-wraps prose, and AGENTS.md
+    // keeps each rule on one line, so line length stays unchecked.
+    "MD013": false
+  }
+}

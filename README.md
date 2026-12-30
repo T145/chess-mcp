@@ -35,7 +35,7 @@ npx -y @t145/chess-mcp@1.2.0 --stdio
 ```
 
 That single process starts the web app, serves the game MCP tools on
-stdin/stdout, and opens the Games page at **http://127.0.0.1:6464/**. Logs go to
+stdin/stdout, and opens the Games page at **<http://127.0.0.1:6464/>**. Logs go to
 stderr so stdout stays a clean MCP channel, and `--no-open` keeps the browser
 closed. Any stdio-capable host can use the same command as its server definition:
 
@@ -64,7 +64,7 @@ pnpm install
 pnpm dev
 ```
 
-Open **http://127.0.0.1:6464**.
+Open **<http://127.0.0.1:6464>**.
 
 For a production-style run:
 
@@ -363,7 +363,7 @@ one (**Holiday**, **Winter Athletes**, **K-Pop**, **Aliens**, **The Woods**, **T
 Odyssey**, **Band Class**, **Cryptids**, **Grand Chess Auto**, **Endgame Heroes**),
 the holiday where the art leaves no doubt (**Halloween 2024**, **Valentine's
 2025**, **Halloween 2025** — jack-o'-lantern and heart-collared kings), and the
-plain month otherwise, with ` II` disambiguating the several piece variants a
+plain month otherwise, with `II` disambiguating the several piece variants a
 single drop ships; the month is the archive's first capture of the set, which lands
 on release day. Sets whose art is unmistakably its own but whose title never
 surfaced keep the month label (September 2025 pixel art, November 2025's heraldic
@@ -1579,7 +1579,7 @@ Guest games still use the per-game seat token returned by create/join.
 | `POST /api/courses/:id/lessons/:lessonId/attempt` | Grade a step move `{ learnerId, ply, move }`; `learnerId` is used only while signed out. Refused while the lesson is locked                                                                                                                                                                                                                          |
 | `POST /api/courses/:id/lessons/:lessonId/read`    | Mark an informational lesson as read or a video lesson as watched `{ learnerId }`; refused for interactive or practice lessons, and for locked lessons                                                                                                                                                                                               |
 | `POST /api/courses/:id/quizzes/:quizId/answer`    | Grade a quiz answer `{ learnerId, answer }`; `learnerId` is used only while signed out. Refused while the lesson, chapter test, or course review is locked                                                                                                                                                                                           |
-| `GET /ws`                                         | WebSocket: server sends `snapshot`, `game`, `deleted`, `review`, `engine`, `courses`, `course`, `course-deleted`, `course-progress`, `hello`, `pong`; the client's only message is `ping`                                                                                                                                                            |     |
+| `GET /ws`                                         | WebSocket: server sends `snapshot`, `game`, `deleted`, `review`, `engine`, `courses`, `course`, `course-deleted`, `course-progress`, `hello`, `pong`; the client's only message is `ping`                                                                                                                                                            |
 
 ## Architecture
 
@@ -1724,8 +1724,9 @@ scripts/bots/         External-bot catalog, pinned installer, UCI client, play/m
 test/                 Rules, store, review, engine, MCP/stdio, browser launcher, REST/WebSocket
 server.json           MCP Registry metadata: stdio + streamable-http package entries
 .oxlintrc.json        Strict Oxlint policy
-.github/workflows/    CI (lint, typecheck, test, build) and registry publishing
-.vscode/              Recommended Oxc extension + lint-on-type settings
+.markdownlint-cli2.jsonc  Markdown lint policy (markdownlint-cli2)
+.github/workflows/    CI (lint, markdown, typecheck, test, build) and registry publishing
+.vscode/              Recommended Oxc and markdownlint extensions + settings
 ```
 
 ## Scripts
@@ -1739,16 +1740,20 @@ server.json           MCP Registry metadata: stdio + streamable-http package ent
 | `pnpm bots:check`                      | Install the pinned bot builds for this host, then make each one play a move (CI runs it on Windows, macOS, and Linux)                  |
 | `pnpm lint`                            | Strict Oxlint; warnings and unused suppressions fail the run                                                                           |
 | `pnpm lint:fix`                        | Apply Oxlint's safe fixes                                                                                                              |
+| `pnpm lint:md`                         | Lint Markdown with markdownlint-cli2                                                                                                   |
+| `pnpm lint:md:fix`                     | Apply markdownlint-cli2's fixable Markdown fixes                                                                                       |
 | `pnpm typecheck`                       | Server, web, and test TypeScript checks                                                                                                |
 | `pnpm test`                            | Vitest: rules, store, review/engine, MCP + stdio round-trip, REST + WebSocket                                                          |
 | `pnpm test:watch`                      | Vitest in watch mode                                                                                                                   |
-| `pnpm check`                           | lint + typecheck + tests                                                                                                               |
+| `pnpm check`                           | fmt:check + lint + lint:md + typecheck + tests                                                                                         |
 | `pnpm validate`                        | check + production build                                                                                                               |
 | `pnpm registry:version <semver>`       | Sync the version in `package.json`, `server.json`, and `src/version.ts`                                                                |
 
 ## Linting
 
-Linting is enforced with [Oxlint](https://oxc.rs/docs/guide/usage/linter/).
+JavaScript and TypeScript are linted with
+[Oxlint](https://oxc.rs/docs/guide/usage/linter/); Markdown is linted with
+[markdownlint-cli2](https://github.com/DavidAnson/markdownlint-cli2).
 `.oxlintrc.json` is deliberately strict:
 
 - All **correctness**, **suspicious**, and **performance** rules are errors.
@@ -1781,9 +1786,17 @@ Linting is enforced with [Oxlint](https://oxc.rs/docs/guide/usage/linter/).
 - `--deny-warnings` and `--report-unused-disable-directives` mean a warning or a
   stale suppression fails CI.
 
-Install the recommended **Oxc** VS Code extension (`oxc.oxc-vscode`) from the
-workspace recommendations; `.vscode/settings.json` enables lint-on-type and
-applies safe fixes on request. Changes are checked by
+Markdown is checked by `pnpm run lint:md` (markdownlint-cli2). The default rules
+are on in `.markdownlint-cli2.jsonc` over every `**/*.md`; only `MD013` (line
+length) is off: oxfmt formats Markdown blocks but never re-wraps prose, so
+README's hand wrapping and AGENTS.md's one-rule-per-line entries stay as
+written. `pnpm run lint:md:fix` applies the fixable rules.
+
+Install the recommended **Oxc** (`oxc.oxc-vscode`) and **markdownlint**
+(`DavidAnson.vscode-markdownlint`) VS Code extensions from the workspace
+recommendations; `.vscode/settings.json` enables lint-on-type and applies safe
+fixes on request, and the markdownlint extension reads
+`.markdownlint-cli2.jsonc` with no extra settings. Changes are checked by
 `.github/workflows/ci.yml`.
 
 ## Validation
@@ -1792,6 +1805,8 @@ The repository ships with:
 
 - Oxlint with type-aware rules: **0 warnings, 0 errors** across 177 files and
   409 rules.
+- Markdown: markdownlint-cli2 clean across the 5 docs (default rules, line
+  length off).
 - TypeScript: server, web, and test configs all clean.
 - Rules tests: Fool's mate, castling, en passant, promotion, draws,
   resignation, illegal moves, PGN and ASCII output.

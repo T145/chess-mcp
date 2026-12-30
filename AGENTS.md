@@ -5,7 +5,11 @@
 - Avoid meta-narrative prose in documentation.
 - Never shy away from long horizon workloads.
 
+<!-- markdownlint-disable MD025 -->
+
 # Desloppify
+
+<!-- markdownlint-enable MD025 -->
 
 ## Definition
 
@@ -17,7 +21,7 @@ The term is not standard English and is defined only here. Its purpose is stated
 
 > "You may use AI to contribute, but it must never waste a maintainer's time or make their work unpleasant."
 > — hono, `docs/CONTRIBUTING.md`
-
+>
 > "A high bar is held for all contributions to this project. … This project requires a human in the loop who understands the work produced by AI."
 > — ripgrep, `AI_POLICY.md`
 
@@ -83,10 +87,11 @@ Drawn from four professionally maintained projects — hono, Vite, Zod, and ripg
 - `src/mcp/`, `src/courses/mcp/`, and `src/server/` are separate domains that each own a `schemas.ts`. Identically named files in different domains are not duplication.
 - **Mechanical guardrails already in `.oxlintrc.json`:** `eslint/max-lines` 1100, `eslint/max-lines-per-function` 700 (blank and comment lines skipped), `typescript/no-explicit-any`, `typescript/no-non-null-assertion`, `import/no-cycle`, `typescript/strict-boolean-expressions`. Tightening a threshold that currently accommodates a known monolith is itself a legitimate desloppify action.
 - **The gate is `oxlint` via `pnpm run lint`** (`--type-aware --deny-warnings --report-unused-disable-directives`). Oxlint is a **linter, not a formatter**. `categories.style` is `"off"` here, so `oxlint --fix` applies only correctness, suspicious, perf, and pedantic fixes — it will never re-wrap lines, normalize quotes, or reorder imports.
+- **Markdown is linted by `markdownlint-cli2`** via `pnpm run lint:md`, configured in `.markdownlint-cli2.jsonc`: the default rules are on, except `MD013` (line length), which is off because `oxfmt` formats Markdown blocks but never re-wraps prose, and this file keeps each rule on one line. `pnpm run lint:md:fix` applies the fixable rules.
 - **The canonical formatter is `oxfmt`** — `pnpm run fmt` writes, `pnpm run fmt:check` verifies. `.oxfmtrc.json` is tuned to the style the codebase already uses rather than inventing a new one: `singleQuote`, `printWidth` 100, `trailingComma: "none"`, `sortPackageJson: false`. Keep `sortImports` and `sortTailwindcss` disabled (both are off by default): import order here is deliberate, and `tailwindcss/enforce-canonical` already owns class ordering, so enabling oxfmt's sorter would create two competing orders and endless churn.
-- **`pnpm run desloppify`** runs `lint:fix` → `fmt` → `validate`. Formatting lands first so the lint and test diffs stay readable.
+- **`pnpm run desloppify`** runs `lint:fix` → `lint:md:fix` → `fmt` → `validate`. Formatting lands first so the lint and test diffs stay readable.
 - **Mutation testing is `stryker`** — `pnpm run mutate`, report at `reports/mutation/index.html`. It answers what a coverage number cannot: _would a test fail if this line were wrong?_ `stryker.config.json` mutates a curated set of pure modules — widen `mutate` deliberately, one module per change, and read survivors as claims about the tests, not the code. Two constraints: `typescript@7` no longer exposes `ts.parseConfigFileTextToJson`, so the `typescript` checker cannot load and survivors are **not** type-filtered (judge each by hand); and `inPlace: true` writes mutants into the working tree, so never run it alongside edits or `pnpm run validate`, and check `git status` after an interrupted run.
-- **Formatting is enforced by the gate.** `pnpm run check` runs `fmt:check` first, ahead of `lint`, `typecheck`, and `test`.
+- **Formatting is enforced by the gate.** `pnpm run check` runs `fmt:check` first, ahead of `lint`, `lint:md`, `typecheck`, and `test`.
 
 ## Acceptance criteria
 

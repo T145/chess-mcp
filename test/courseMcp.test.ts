@@ -188,6 +188,19 @@ async function setup(
 }
 
 describe('course MCP endpoint', { tags: ['integration'] }, () => {
+  it('sends each endpoint its own instructions', async () => {
+    const harness = await setup();
+    try {
+      const game = harness.game.getInstructions();
+      const course = harness.course.getInstructions();
+      expect(game?.trim()).toBeTruthy();
+      expect(course?.trim()).toBeTruthy();
+      expect(game).not.toBe(course);
+    } finally {
+      await harness.close();
+    }
+  });
+
   it('publishes a tool list that is disjoint from the game endpoint', async () => {
     const harness = await setup();
     try {

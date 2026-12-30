@@ -579,6 +579,9 @@ returned by join_game. Then loop:
 Repeat until the game ends.
 ```
 
+The server's `instructions` already carry the token and loop rules, so this prompt
+only has to add the game id, the seat, and the clock.
+
 To keep one identity across several games, call `signup` once (or `signin`
 later) and pass the returned session token as `profile_token` to every
 `create_game`/`join_game` call, or directly as `seat_token` in any game that
@@ -1488,22 +1491,32 @@ the game review.
 The game endpoint is `/mcp`; course authoring tools live separately on
 `/mcp/courses` (see [Opening courses](#opening-courses-authoring)).
 
-| Tool            | Purpose                                                                                                                                                                                                                                         |
-| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `signup`        | Create an account (`username`, `password`, optional `name`). Returns a profile id and a session token.                                                                                                                                          |
-| `signin`        | Sign in with `username`/`password` and return a session token.                                                                                                                                                                                  |
-| `signout`       | End a session token.                                                                                                                                                                                                                            |
-| `get_profile`   | Read a profile by `profile_id` or session token, with every game where it holds a seat.                                                                                                                                                         |
-| `create_game`   | Create a game and claim white, black, or no seat (`none`), with an optional `time_control` preset, optional `bot`/`bot_rating` to seat a bot opposite you (LLM vs bot), and optional session `profile_token`. Returns a game id and seat token. |
-| `join_game`     | Claim an open seat, optionally as an account via `profile_token`. Returns a seat token.                                                                                                                                                         |
-| `list_games`    | List active games with players, turn, status, and last move.                                                                                                                                                                                    |
-| `get_game`      | Full state: ASCII board, FEN, PGN, seats, turn/check/result, legal moves. Pass `seat_token` to include your own move notes.                                                                                                                     |
-| `make_move`     | Play SAN (`Nf3`, `O-O`, `e8=Q`) or UCI (`e2e4`, `e7e8q`). Optional `note` records your board check privately until the game ends. Enforces turn and seat token.                                                                                 |
-| `wait_for_move` | Pass your seat token: returns immediately when it is your turn, otherwise long-polls until the opponent moves, the game ends, or a timeout (1–120s) expires.                                                                                    |
-| `draw`          | `offer`, `accept`, or `decline` a draw.                                                                                                                                                                                                         |
-| `resign`        | Resign.                                                                                                                                                                                                                                         |
-| `review_game`   | Analyze a finished game with Stockfish and return accuracy, move labels, and key moments. Waits briefly for the engine download/analysis.                                                                                                       |
-| `read_url`      | Read an http(s) page as clean Markdown with title, author, site, and publish date for web research. Cached locally for a day; `refresh` re-fetches, `max_chars` caps the output.                                                                |
+Each endpoint sends server-level `instructions` in the MCP initialize handshake: the
+game server's covers the seat token, the session token, the play loop, hotseat games,
+and what `review_game` refuses; the course server's covers the author token and that
+courses are not games. A connecting client has both before its first tool call.
+
+| Tool                      | Purpose                                                                                                                                                                                                                                                                                     |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `signup`                  | Create a new local account (`username`, `password`, optional `name`); use `signin` when it already exists. Returns a profile id and a session token.                                                                                                                                        |
+| `signin`                  | Sign in to an existing account and return a session token.                                                                                                                                                                                                                                  |
+| `signout`                 | End a session token.                                                                                                                                                                                                                                                                        |
+| `get_profile`             | Read an account profile by `profile_id` or `profile_token`, with every game where it holds a seat.                                                                                                                                                                                          |
+| `link_platform_account`   | Read the public rating and avatar for a Chess.com or Lichess username and attach them to the profile.                                                                                                                                                                                       |
+| `unlink_platform_account` | Remove a linked platform account and its fallback profile picture.                                                                                                                                                                                                                          |
+| `list_platform_games`     | List recent finished games on the linked account (not the games stored here), with platform ids, combatants, ratings, and results.                                                                                                                                                          |
+| `import_platform_games`   | Import recent finished Chess.com or Lichess games into the local store, where they can be reviewed like local games.                                                                                                                                                                        |
+| `create_game`             | Start a game: claim white, black, or no seat (`as="none"`, a hotseat game), with an optional `time_control` preset, optional `bot`/`bot_rating` to seat a bot opposite you (LLM vs bot), and optional session `profile_token`. Returns a game id and, when a seat is claimed, a seat token. |
+| `join_game`               | Take an open seat in a game that already exists; use `create_game` to start one. Returns the game state and a seat token.                                                                                                                                                                   |
+| `list_games`              | List every game stored on this server, live and finished, with players, turn, status, and last move — the finished ones are what `review_game` takes.                                                                                                                                       |
+| `list_active_games`       | List only the games still in progress: the ones you can move in or wait on.                                                                                                                                                                                                                 |
+| `get_game`                | Read one game in full: ASCII board, FEN, PGN, seats, turn/check/result, legal moves. Pass `seat_token` to include your own move notes.                                                                                                                                                      |
+| `make_move`               | Play SAN (`Nf3`, `O-O`, `e8=Q`) or UCI (`e2e4`, `e7e8q`). Optional `note` records your board check privately until the game ends.                                                                                                                                                           |
+| `wait_for_move`           | Pass your seat token: returns immediately when it is your turn, otherwise long-polls until the opponent moves, the game ends, or a timeout (1–120s) expires.                                                                                                                                |
+| `draw`                    | `offer`, `accept`, or `decline` a draw; `resign` concedes the game instead.                                                                                                                                                                                                                 |
+| `resign`                  | Concede the game immediately; `draw` offers or accepts a draw instead.                                                                                                                                                                                                                      |
+| `review_game`             | Review a finished game: Stockfish over every move, with accuracy, move labels, and key moments. Waits briefly for the engine download/analysis.                                                                                                                                             |
+| `read_url`                | Read an http(s) page as clean Markdown with title, author, site, and publish date for web research. Cached locally for a day; `refresh` re-fetches, `max_chars` caps the output.                                                                                                            |
 
 Game state includes a text board, so an agent can play without extra round trips:
 
@@ -1531,7 +1544,7 @@ Guest games still use the per-game seat token returned by create/join.
 
 | Method + path                                     | Purpose                                                                                                                                                                                                                                                                                                                                              |
 | ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/health`                                 | Health and active game count                                                                                                                                                                                                                                                                                                                         |
+| `GET /api/health`                                 | Health and stored game count (every game in the store, finished ones included)                                                                                                                                                                                                                                                                       |
 | `GET /api/piece-themes`                           | Piece-theme catalog plus local asset download status                                                                                                                                                                                                                                                                                                 |
 | `GET /piece-theme-assets/:pieceThemeId/:file`     | Piece images for a runtime set (`wK.svg` or `wK.png`)                                                                                                                                                                                                                                                                                                |
 | `GET /api/boards`                                 | Board and backdrop catalogs plus their download status                                                                                                                                                                                                                                                                                               |
@@ -1827,7 +1840,8 @@ The repository ships with:
   showcases.
 - MCP tests: two in-process clients sign up/sign in, create/join/play,
   `wait_for_move` resolves on the opponent's move, sessions work across games,
-  and errors are `isError`.
+  errors are `isError`, the server's `instructions` arrive on connect, and
+  `list_active_games` drops a game once it is resigned while `list_games` keeps it.
 - Stdio test: an `InMemoryTransport` client lists and calls the game tools, and
   the game it creates is visible in the same `GameStore` the web app serves.
 - Browser test: Windows/macOS/Linux launcher commands, plus the detached
@@ -1840,8 +1854,9 @@ The repository ships with:
   parsing), chapter, and quiz validation, store persistence/tokens,
   step/quiz/read grading, the shared unlock rules across chapters, lessons, and
   tests, progress persistence, REST attempts, reads, and quiz answers (including
-  locked-material refusals) with live `course-progress` broadcasts, and disjoint
-  `tools/list` results for `/mcp` vs `/mcp/courses`.
+  locked-material refusals) with live `course-progress` broadcasts, disjoint
+  `tools/list` results for `/mcp` vs `/mcp/courses`, and a different `instructions`
+  string on each endpoint.
 - Puzzle tests: Lichess CSV parsing and setup-move normalization, wrong/correct/
   solved attempts, stratified zstd import into SQLite, the streaming installer
   with an injected fetch, service install/next/attempt, in-order step
@@ -1851,7 +1866,8 @@ The repository ships with:
   puzzle selection with its fallback, degraded/disabled rating paths, the
   ledger's `score` column backfill, and REST status/rating/next/attempt/install
   routes.
-- **282/282 Vitest tests pass.**
+- **`pnpm test` runs the whole Vitest suite and passes.** Counts move with every
+  test added, so the runner is the source of truth rather than a number here.
 
 The server was also smoke-tested over the wire with the official MCP client
 (`tools/list`, `create_game`, `join_game`, UCI moves, `get_game`) and the UI was

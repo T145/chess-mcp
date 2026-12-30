@@ -5,12 +5,17 @@ import { newBotSeed } from '../../bots/random.js';
 import { resolveBotSeat, type ResolvedBotSeat } from '../../bots/seat.js';
 import { UserError } from '../../errors.js';
 import { formatGameLine, formatState, formatTokenNotice } from '../../format.js';
-import type { ClockConfig, Color } from '../../shared/protocol.js';
+import type { ClockConfig, Color, PublicGame } from '../../shared/protocol.js';
 import { findTimeControlPreset, timeControlIds, toClockConfig } from '../../shared/timeControl.js';
 import type { McpContext } from '../context.js';
 import { notesFor, requireProfile, viewerSeat, waitForMove } from '../gameHelpers.js';
 import { textResult } from '../result.js';
 import { GAME_ID, HOTSEAT_SEAT, PROFILE_TOKEN, SEAT_TOKEN } from '../schemas.js';
+
+/** One line per game, or the hint to show when there is nothing to list. */
+function gameLines(games: readonly PublicGame[], whenEmpty: string): string {
+  return games.length === 0 ? whenEmpty : games.map((game) => formatGameLine(game)).join('\n');
+}
 
 /** Game lifecycle and play tools: create/join/list/get/move/wait/draw/resign. */
 export function registerGameTools(server: McpServer, ctx: Readonly<McpContext>): void {
@@ -21,11 +26,11 @@ export function registerGameTools(server: McpServer, ctx: Readonly<McpContext>):
     {
       title: 'Create a chess game',
       description:
-        'Create a standard chess game and claim the white seat, black seat, or no seat (hotseat). ' +
+        'Start a new game: claim the white seat, the black seat, or no seat (as="none", a hotseat game). ' +
         'Optionally set a clock preset, and seat a bot opposite you with bot (preset id) and bot_rating ' +
         'for an LLM-vs-bot game: the server answers the bot moves, so your loop is only wait_for_move / make_move. ' +
-        'Returns a game id and a seat token. Keep the token and ' +
-        'pass it to make_move, draw, and resign. Pass the session token from signin/signup as profile_token to attach the seat to the account.',
+        'Use join_game instead to take an open seat in a game that already exists. ' +
+        'Returns a game id and, when you hold a seat, a seat token.',
       inputSchema: z.object({
         as: z
           .enum(['white', 'black', 'none'])
@@ -138,8 +143,8 @@ export function registerGameTools(server: McpServer, ctx: Readonly<McpContext>):
     {
       title: 'Join an open seat',
       description:
-        'Claim an open white or black seat in an existing game. Returns the game state and a seat token. ' +
-        'Keep the token and pass it to make_move, draw, and resign. Pass the session token from signin as profile_token to join as an account.',
+        'Take an open white or black seat in a game that already exists; use create_game to start one. ' +
+        'Returns the game state and a seat token.',
       inputSchema: z.object({
         game_id: GAME_ID,
         seat: z.enum(['white', 'black']).describe('Open seat to claim.'),
@@ -176,18 +181,32 @@ export function registerGameTools(server: McpServer, ctx: Readonly<McpContext>):
   server.registerTool(
     'list_games',
     {
-      title: 'List active games',
-      description: 'List active chess games with players, turn, status, and last move.',
+      title: 'List saved games',
+      description:
+        'List every game stored on this server, live and finished, with players, turn, status, and ' +
+        'last move — the finished ones are what review_game takes. Use list_active_games for only ' +
+        'the games still in progress, or list_platform_games for games on a linked account.',
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true }
     },
-    () => {
-      const games = store.list();
-      const text =
-        games.length === 0
-          ? 'No active games. Use create_game to start one.'
-          : games.map((game) => formatGameLine(game)).join('\n');
-      return textResult(text);
-    }
+    () => textResult(gameLines(store.list(), 'No games yet. Use create_game to start one.'))
+  );
+
+  server.registerTool(
+    'list_active_games',
+    {
+      title: 'List games in progress',
+      description:
+        'List only the games still in progress, with players, turn, status, and last move: the ' +
+        'games you can move in or wait on. Use list_games to include the finished ones.',
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true }
+    },
+    () =>
+      textResult(
+        gameLines(
+          store.list().filter((game) => game.status.phase === 'playing'),
+          'No active games. Use create_game to start one.'
+        )
+      )
   );
 
   server.registerTool(
@@ -195,7 +214,7 @@ export function registerGameTools(server: McpServer, ctx: Readonly<McpContext>):
     {
       title: 'Get a game',
       description:
-        'Get the full state of a game: board, players, turn, check/result status, FEN, PGN, and legal moves. ' +
+        'Read one game in full: board, players, turn, check/result status, FEN, PGN, and legal moves. ' +
         'Pass seat_token to read your own move notes; the opponent’s notes stay hidden until the game ends.',
       inputSchema: z.object({ game_id: GAME_ID, seat_token: SEAT_TOKEN }),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true }
@@ -211,9 +230,7 @@ export function registerGameTools(server: McpServer, ctx: Readonly<McpContext>):
     'make_move',
     {
       title: 'Make a move',
-      description:
-        'Play a move in SAN (e4, Nf3, O-O, e8=Q) or UCI (e2e4, e7e8q) notation. ' +
-        'Seat tokens are required in seated games and are checked against the side to move.',
+      description: 'Play a move in SAN (e4, Nf3, O-O, e8=Q) or UCI (e2e4, e7e8q) notation.',
       inputSchema: z.object({
         game_id: GAME_ID,
         move: z
@@ -306,7 +323,7 @@ export function registerGameTools(server: McpServer, ctx: Readonly<McpContext>):
       title: 'Offer, accept, or decline a draw',
       description:
         'Manage a draw offer. "offer" proposes a draw, "accept" agrees to the opponent’s offer, ' +
-        'and "decline" rejects it. Seat tokens are required in seated games.',
+        'and "decline" rejects it. Use resign to concede the game instead.',
       inputSchema: z.object({
         game_id: GAME_ID,
         action: z.enum(['offer', 'accept', 'decline']),
@@ -338,7 +355,7 @@ export function registerGameTools(server: McpServer, ctx: Readonly<McpContext>):
     'resign',
     {
       title: 'Resign a game',
-      description: 'Resign from a game. Seat tokens are required in seated games.',
+      description: 'Concede the game immediately. Use draw to offer or accept a draw instead.',
       inputSchema: z.object({
         game_id: GAME_ID,
         seat_token: SEAT_TOKEN,

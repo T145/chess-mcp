@@ -20,9 +20,8 @@ export function registerProfileTools(server: McpServer, ctx: Readonly<McpContext
     {
       title: 'Create an account',
       description:
-        'Create a local account with a username and password, then sign in. Returns the profile ' +
-        'and a session token. Pass the session token as seat_token in every game this account ' +
-        'plays, or as profile_token when creating or joining a game.',
+        'Create a new local account; use signin instead when the account already exists. ' +
+        'Returns the profile and a session token.',
       inputSchema: z.object({
         username: z
           .string()
@@ -64,8 +63,8 @@ export function registerProfileTools(server: McpServer, ctx: Readonly<McpContext
     {
       title: 'Sign in',
       description:
-        'Sign in with a username and password. Returns the profile and a session token for ' +
-        'seat_token/profile_token calls.',
+        'Sign in to an existing account; use signup to create one. Returns the profile and a ' +
+        'session token.',
       inputSchema: z.object({
         username: z.string().min(1).max(64).describe('Account username.'),
         password: z.string().min(1).max(200).describe('Account password.')
@@ -109,7 +108,8 @@ export function registerProfileTools(server: McpServer, ctx: Readonly<McpContext
     {
       title: 'Get an account profile',
       description:
-        'Read a profile by id or session token, including the games where the account holds a seat.',
+        'Read an account profile by profile_id or profile_token, including the games where the ' +
+        'account holds a seat.',
       inputSchema: z.object({
         profile_id: PROFILE_ID.optional(),
         profile_token: PROFILE_TOKEN
@@ -123,7 +123,9 @@ export function registerProfileTools(server: McpServer, ctx: Readonly<McpContext
         : profile_id
           ? profiles.get(profile_id)
           : null;
-      if (!profile) throw new UserError('Pass a profile_id or a session token.');
+      if (!profile) {
+        throw new UserError('Pass a profile_id, or a profile_token from signup or signin.');
+      }
 
       const games = store.gamesForProfile(profile.id);
       const lines = [
@@ -207,9 +209,9 @@ export function registerProfileTools(server: McpServer, ctx: Readonly<McpContext
     {
       title: 'List finished games on a linked account',
       description:
-        'List recent finished Chess.com or Lichess games with their platform ids, combatants, ' +
-        'ratings, and results. Pass selected ids to import_platform_games, or import the ' +
-        'newest games directly.',
+        'List recent finished games on the linked Chess.com or Lichess account (not the games ' +
+        'stored here), with their platform ids, combatants, ratings, and results. Pass selected ' +
+        'ids to import_platform_games, or import the newest games directly.',
       inputSchema: z.object({
         profile_token: PROFILE_TOKEN,
         platform: PLATFORM_INPUT,

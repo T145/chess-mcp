@@ -73,6 +73,16 @@ async function createSeatedGame(a: ToolCaller, b: ToolCaller) {
 }
 
 describe('MCP tools', { tags: ['integration'] }, () => {
+  it('tells a connecting client how to play before any tool call', async () => {
+    const harness = setup();
+    try {
+      const a = await harness.connect();
+      expect(a.getInstructions()?.trim()).toBeTruthy();
+    } finally {
+      await harness.close();
+    }
+  });
+
   it('signs up and reuses its session token across games', async () => {
     const harness = setup();
     try {
@@ -310,6 +320,34 @@ describe('MCP tools', { tags: ['integration'] }, () => {
       const missing = await a.callTool({ name: 'get_game', arguments: { game_id: 'deadbeef' } });
       expect(missing.isError).toBe(true);
       expect(textOf(missing)).toMatch(/not found/iu);
+    } finally {
+      await harness.close();
+    }
+  });
+
+  it('lists only the games in progress when asked for active games', async () => {
+    const harness = setup();
+    try {
+      const a = await harness.connect();
+      const b = await harness.connect();
+      const { gameId, whiteToken } = await createSeatedGame(a, b);
+
+      const active = await a.callTool({ name: 'list_active_games', arguments: {} });
+      expect(textOf(active)).toContain(gameId);
+
+      const resigned = await a.callTool({
+        name: 'resign',
+        arguments: { game_id: gameId, seat_token: whiteToken }
+      });
+      expect(resigned.isError).toBeFalsy();
+
+      // A finished game keeps its id in the full list, which is what review_game
+      // takes, and leaves the active one.
+      const all = await a.callTool({ name: 'list_games', arguments: {} });
+      expect(textOf(all)).toContain(gameId);
+      const remaining = await a.callTool({ name: 'list_active_games', arguments: {} });
+      expect(textOf(remaining)).not.toContain(gameId);
+      expect(textOf(remaining)).toContain('No active games');
     } finally {
       await harness.close();
     }

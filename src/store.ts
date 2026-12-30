@@ -93,6 +93,11 @@ type Listener = (event: Readonly<StoreEvent>) => void;
 
 const MAX_GAMES = 200;
 
+/** A seat token matches one game; a session token matches the games its account seats. */
+const INVALID_SEAT_TOKEN =
+  'Invalid seat token for this game. Pass the seat_token returned by create_game or join_game ' +
+  'for this game.';
+
 function openSeat(): SeatState {
   return { kind: 'open', name: 'Open' };
 }
@@ -165,7 +170,7 @@ export class GameStore {
     const key = id.trim().toLowerCase();
     const game = this.games.get(key);
     if (!game) {
-      throw new UserError(`Game not found: ${id}. Use list_games to see active games.`);
+      throw new UserError(`Game not found: ${id}. Use list_games to see the games stored here.`);
     }
     // Lazy flag-fall: a read must never report a move that is already illegal.
     game.settleClock();
@@ -187,7 +192,7 @@ export class GameStore {
 
   playerSeat(id: string, token: string): Color {
     const seat = this.seatForToken(this.get(id), token);
-    if (!seat) throw new UserError('Invalid seat token for this game.');
+    if (!seat) throw new UserError(INVALID_SEAT_TOKEN);
     return seat;
   }
 
@@ -410,7 +415,7 @@ export class GameStore {
   swapSeats(id: string, token: string): SwappedSeats {
     const game = this.get(id);
     const before = this.seatForToken(game, token);
-    if (!before) throw new UserError('Invalid seat token for this game.');
+    if (!before) throw new UserError(INVALID_SEAT_TOKEN);
 
     game.swapSeats();
     this.publish(game);
@@ -460,7 +465,7 @@ export class GameStore {
   private resolveMoveSeat(game: Game, token: string | undefined): Color {
     if (token) {
       const seat = this.seatForToken(game, token);
-      if (!seat) throw new UserError('Invalid seat token for this game.');
+      if (!seat) throw new UserError(INVALID_SEAT_TOKEN);
       return seat;
     }
 
@@ -474,7 +479,7 @@ export class GameStore {
   private resolveActionSeat(game: Game, token: string | undefined, seat: Color | undefined): Color {
     if (token) {
       const matched = this.seatForToken(game, token);
-      if (!matched) throw new UserError('Invalid seat token for this game.');
+      if (!matched) throw new UserError(INVALID_SEAT_TOKEN);
       return matched;
     }
 

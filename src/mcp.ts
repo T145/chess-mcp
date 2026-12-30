@@ -2,6 +2,7 @@ import { McpServer } from '@modelcontextprotocol/server';
 
 import type { BotInstallStatus } from './bots/seat.js';
 import type { McpContext } from './mcp/context.js';
+import { GAME_INSTRUCTIONS } from './mcp/instructions.js';
 import { registerGameTools } from './mcp/tools/gameTools.js';
 import { registerProfileTools } from './mcp/tools/profileTools.js';
 import { registerReviewTools } from './mcp/tools/reviewTools.js';
@@ -28,10 +29,13 @@ export function createMcpServer(
   bots: Readonly<BotInstallStatus> | null = null,
   research: Readonly<WebReaderRoutes> | null = null
 ): McpServer {
-  const server = new McpServer({
-    name: 'chess-mcp',
-    version: VERSION
-  });
+  const server = new McpServer(
+    {
+      name: 'chess-mcp',
+      version: VERSION
+    },
+    { instructions: GAME_INSTRUCTIONS }
+  );
 
   const ctx: McpContext = { store, review, profiles, platforms, bots, research };
   registerProfileTools(server, ctx);

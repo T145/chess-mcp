@@ -281,7 +281,9 @@ export class CourseStore {
   private authorized(id: string, token: string): CourseSnapshot {
     const snapshot = this.entry(id);
     if (snapshot.authorTokenHash !== hashToken(token)) {
-      throw new UserError('Invalid author token for this course.');
+      throw new UserError(
+        'Invalid author token for this course. Pass the author_token returned by create_course.'
+      );
     }
     return snapshot;
   }

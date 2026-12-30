@@ -10,7 +10,7 @@ export function requireProfile(
   token: string | undefined
 ): PublicProfile {
   if (!profiles) throw new UserError('Accounts are not enabled on this server.');
-  if (!token) throw new UserError('Pass a session token from signup or signin.');
+  if (!token) throw new UserError('Pass a profile_token: the session token from signup or signin.');
   const profile = profiles.profileForToken(token);
   if (!profile) throw new UserError('Invalid session token. Sign in with signin.');
   return profile;
@@ -110,7 +110,11 @@ export function waitForMove(
     cleanups.push(
       store.subscribe((event) => {
         if (event.type === 'deleted' && event.id === gameId) {
-          fail(new UserError(`Game ${gameId} was deleted while waiting.`));
+          fail(
+            new UserError(
+              `Game ${gameId} was deleted while waiting. Call list_active_games to see what is left.`
+            )
+          );
           return;
         }
         if (event.type !== 'game' || event.game.id !== gameId) return;

@@ -20,8 +20,7 @@ export function registerOpeningTools(server: McpServer, ctx: Readonly<CourseMcpC
       title: 'Search the opening catalog',
       description:
         'Course authoring only. Search the downloaded opening dataset by ECO code or name. ' +
-        'Returns the named line (SAN moves) so a course can be seeded from real theory. ' +
-        'This server has no game-playing tools.',
+        'Returns the named line (SAN moves) so a course can be seeded from real theory.',
       inputSchema: z.object({
         query: z
           .string()
@@ -73,10 +72,11 @@ export function registerOpeningTools(server: McpServer, ctx: Readonly<CourseMcpC
     {
       title: 'Analyse a position',
       description:
-        'Course authoring only. Run Stockfish on a FEN (optionally after a SAN continuation) and ' +
-        'return the evaluation, the best move in SAN, and the principal variation. Read-only: it ' +
-        'cannot move pieces in a live game. Use it to check what a move was worth before writing ' +
-        'a step explanation, a variation comment, or quiz feedback.',
+        'Course authoring only. Analyse one position, not a finished game: run Stockfish on a FEN ' +
+        '(optionally after a SAN continuation) and return the evaluation, the best move in SAN, and ' +
+        'the principal variation. Read-only: it cannot move pieces in a live game. Use it to check ' +
+        'what a move was worth before writing a step explanation, a variation comment, or quiz ' +
+        'feedback.',
       inputSchema: z.object({
         fen: z.string().min(1).describe('Position to analyse, as a FEN.'),
         moves: z

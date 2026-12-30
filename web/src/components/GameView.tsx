@@ -434,18 +434,6 @@ function GameSession({
         {isSpectator && <span className="chip">Spectator</span>}
         {botGame && <span className="chip">Bot vs bot</span>}
         {hasAgent && <span className="chip chip-llm">LLM game</span>}
-        {selectedPly !== null && (
-          <button
-            type="button"
-            className="chip chip-llm"
-            onClick={() => {
-              selectPly(null);
-            }}
-            title="Exit review navigation"
-          >
-            Reviewing · exit
-          </button>
-        )}
         {previewing && <span className="chip chip-llm">Preview line</span>}
         <div className="ml-auto flex items-center gap-1">
           {canSwapColors && (

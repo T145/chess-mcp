@@ -260,9 +260,10 @@ export class ProfileStore {
 
   /**
    * Save a platform lookup. Re-linking the same platform refreshes the rating
-   * and avatar but keeps the original linkedAt.
+   * and avatar but keeps the original linkedAt. Returns the updated profile and
+   * the link as stored, so no caller has to find the link it just wrote.
    */
-  setLink(id: string, link: Readonly<ProfileLink>): PublicProfile {
+  setLink(id: string, link: Readonly<ProfileLink>): { profile: PublicProfile; link: ProfileLink } {
     const snapshot = this.entry(id);
     const profileId = snapshot.profile.id;
     const existing = this.linked.get(profileId) ?? [];
@@ -287,7 +288,7 @@ export class ProfileStore {
     this.linked.set(profileId, links);
     this.persist(updated);
     this.storage?.saveLink({ profileId, ...next });
-    return this.profileView(updated);
+    return { profile: this.profileView(updated), link: copyLink(next) };
   }
 
   /** Remove a platform link, and its fallback avatar, from an account. */

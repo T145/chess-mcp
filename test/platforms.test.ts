@@ -109,10 +109,10 @@ describe('platform account links', { tags: ['unit'] }, () => {
 
       const service = new PlatformService({ profiles, store, fetchImpl });
       const alice = profiles.signup({ username: 'alice', password: 'correct horse' });
-      const linked = await service.link(alice.profile.id, 'chesscom', 'hikaru');
+      const { profile, link } = await service.link(alice.profile.id, 'chesscom', 'hikaru');
 
-      expect(linked.links).toHaveLength(1);
-      expect(linked.links?.[0]).toMatchObject({
+      expect(profile.links).toHaveLength(1);
+      expect(link).toMatchObject({
         platform: 'chesscom',
         username: 'Hikaru',
         rating: 3450,
@@ -120,7 +120,7 @@ describe('platform account links', { tags: ['unit'] }, () => {
         avatarUrl: CHESSCOM_AVATAR
       });
       // The account has no picture, so the platform avatar is shown.
-      expect(linked.imageUrl).toBe(CHESSCOM_AVATAR);
+      expect(profile.imageUrl).toBe(CHESSCOM_AVATAR);
     } finally {
       store.dispose();
       profiles.dispose();
@@ -158,9 +158,9 @@ describe('platform account links', { tags: ['unit'] }, () => {
 
       const service = new PlatformService({ profiles, store, fetchImpl });
       const alice = profiles.signup({ username: 'alice', password: 'correct horse' });
-      const linked = await service.link(alice.profile.id, 'lichess', 'drnykterstein');
+      const { link } = await service.link(alice.profile.id, 'lichess', 'drnykterstein');
 
-      expect(linked.links?.[0]).toMatchObject({
+      expect(link).toMatchObject({
         platform: 'lichess',
         username: 'DrNykterstein',
         rating: 3263,
@@ -168,9 +168,9 @@ describe('platform account links', { tags: ['unit'] }, () => {
         avatarUrl: null
       });
 
-      const unrated = await service.link(alice.profile.id, 'lichess', 'newbie');
-      expect(unrated.links?.[0]?.rating).toBeNull();
-      expect(unrated.links?.[0]?.ratingType).toBeNull();
+      const { link: unrated } = await service.link(alice.profile.id, 'lichess', 'newbie');
+      expect(unrated.rating).toBeNull();
+      expect(unrated.ratingType).toBeNull();
 
       await expect(service.link(alice.profile.id, 'lichess', 'nobody')).rejects.toThrow(
         /not found/iu

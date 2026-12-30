@@ -162,9 +162,7 @@ export function registerProfileTools(server: McpServer, ctx: Readonly<McpContext
     async ({ profile_token, platform, username }) => {
       if (!ctx.platforms) throw new UserError('Account linking is not enabled on this server.');
       const profile = requireProfile(profiles, profile_token);
-      const linked = await ctx.platforms.link(profile.id, platform, username);
-      const link = linked.links?.find((entry) => entry.platform === platform);
-      if (!link) throw new UserError(`Could not link the ${PLATFORM_LABELS[platform]} account.`);
+      const { link } = await ctx.platforms.link(profile.id, platform, username);
 
       return textResult(
         [

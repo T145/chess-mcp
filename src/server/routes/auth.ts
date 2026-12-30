@@ -148,7 +148,7 @@ export function registerAuthRoutes(app: Express, ctx: Readonly<ServerContext>): 
     const body = parseBody(linkProfileSchema, req.body);
     void respondAsync(
       () => ctx.platforms.link(actor.id, body.platform, body.username),
-      (profile) => {
+      ({ profile }) => {
         res.json({ profile });
       },
       next

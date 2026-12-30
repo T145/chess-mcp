@@ -316,7 +316,7 @@ describe('ProfileStore accounts', { tags: ['integration'] }, () => {
       });
       expect(alice.profile.links).toEqual([]);
 
-      const linked = profiles.setLink(alice.profile.id, {
+      const { profile: linked, link: stored } = profiles.setLink(alice.profile.id, {
         platform: 'chesscom',
         username: 'hikaru',
         rating: 3450,
@@ -328,6 +328,7 @@ describe('ProfileStore accounts', { tags: ['integration'] }, () => {
       expect(linked.links).toHaveLength(1);
       expect(linked.links?.[0]?.username).toBe('hikaru');
       expect(linked.links?.[0]?.rating).toBe(3450);
+      expect(stored).toEqual(linked.links?.[0]);
       // No picture of its own: the linked platform's avatar is the fallback.
       expect(linked.imageUrl).toBe(avatar);
 

@@ -93,7 +93,12 @@ interface PlatformServiceOptions {
 
 /** The public API surface the profile routes use. */
 export interface PlatformRoutes {
-  link(profileId: string, platform: ChessPlatform, username: string): Promise<PublicProfile>;
+  /** Look the username up and save the link; returns the updated profile and the stored link. */
+  link(
+    profileId: string,
+    platform: ChessPlatform,
+    username: string
+  ): Promise<{ profile: PublicProfile; link: ProfileLink }>;
   unlink(profileId: string, platform: ChessPlatform): PublicProfile;
   /** Finished games available on the linked account, for the selection menu. */
   listGames(
@@ -522,7 +527,11 @@ export class PlatformService implements PlatformRoutes {
     this.fetchImpl = options.fetchImpl ?? httpFetch;
   }
 
-  async link(profileId: string, platform: ChessPlatform, username: string): Promise<PublicProfile> {
+  async link(
+    profileId: string,
+    platform: ChessPlatform,
+    username: string
+  ): Promise<{ profile: PublicProfile; link: ProfileLink }> {
     const cleaned = username.trim();
     if (cleaned.length === 0) {
       throw new UserError(`Enter your ${PLATFORM_LABELS[platform]} username.`);

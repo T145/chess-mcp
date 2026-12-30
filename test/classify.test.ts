@@ -963,6 +963,22 @@ describe('tricky classification', { tags: ['unit'] }, () => {
     expect(withoutMaia.moves[0]?.quality).toBe('best');
   });
 
+  it('does not call a move a sacrifice when the hanging piece is not the one that moved', () => {
+    // 36.g5 uncovers the rook on a4 against the queen on h4, the way 37.Rf7+
+    // uncovered the knight on c8 in one of the reference games: the move hangs
+    // a different piece, which is a tactic rather than a sacrifice.
+    const review = playedMove({
+      fen: '6k1/8/8/8/r5PQ/8/8/6K1 w - - 0 1',
+      san: 'g5',
+      bestUci: 'g4g5',
+      cpBefore: 40,
+      cpAfter: 40,
+      human: { winBefore: 50, winAfter: 55, played: 0.05 }
+    });
+
+    expect(review.moves[0]?.quality).toBe('best');
+  });
+
   it('leaves a fork alone in a position that is already decided', () => {
     const won = playedMove({
       fen: FORK_FEN,

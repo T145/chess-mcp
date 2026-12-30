@@ -1242,12 +1242,15 @@ that every other reply loses the captured material.
 The **brilliant** rule follows the conditions Chess.com publishes: the move must
 be the best (or within 2 win-probability points of it), the mover must not have
 been completely winning before it (at most 90% win probability), must still be
-at least 55% afterwards, and the move must be a **piece sacrifice** — the move
-newly leaves one of its own pieces where the opponent can win at least an
-exchange by capturing it, worth at least that much more than the move itself
-took. The two discounts are what keep the test honest: without the capture
-discount every equal trade would be a sacrifice, and without the "newly" a
-position that was already hanging would make every quiet move one.
+at least 55% afterwards, and the move must be a **piece sacrifice** — the piece
+the move moved is newly left where the opponent can win at least an exchange by
+capturing it, worth at least that much more than the move itself took. Three
+rules keep the test honest: the offer has to be the moved piece's own (a move
+that leaves a _different_ piece hanging — 37.Rf7+ uncovering the knight on c8,
+36.g5 uncovering the queen — is a tactic, not a sacrifice), the capture discount
+separates a sacrifice from an equal trade, and "newly" stops a position that was
+already hanging from making every quiet move one. Tricky's sacrifice shape is the
+same test, so the two labels agree.
 
 Because Chess.com scales "completely winning" by the mover's rating, and this
 app has no rating for most seats, the frame falls back to the engine's own
@@ -1353,6 +1356,24 @@ consistent with each other: one batch of predictions per game, cached with the
 review. Without the model — or for a game whose seats carry no rating — the
 labels fall back to the engine's own numbers exactly as before, and reviews never
 fail over it.
+
+Brilliant's own rating clause — "we are also more generous in defining a piece
+sacrifice for newer players" — is documented but not implemented, because every
+formulation of it was measured and rejected on a 49-game library of ~600-rated
+players:
+
+- lowering the bar to a pawn makes pawn offers count, which added three
+  "brilliants" (`15...Kd7`, `18...Bf5`, `18...Nde6`) that hang a pawn from a quiet
+  move rather than offer one;
+- lowering it to a net pawn for _pieces_ only changes nothing at all: with piece
+  values of 1/3/5/9 a piece can never give up less than two points;
+- allowing the sacrifice up to 5 win-probability points of loss for novices added
+  nothing either, and would have to compete with tricky for the same band.
+
+What did come out of that work is the moved-piece rule above: requiring the
+offer to be the moved piece's own took the same library from 9 brilliants to 7
+and from 19 tricky moves to 8, dropping labels like `37.Rf7+` and `36.g5` whose
+"sacrifice" was another piece coming loose.
 
 ### Tricky and brilliant arrows
 

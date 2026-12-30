@@ -63,7 +63,7 @@ export interface HumanRead {
  * mate scores carried their distance) is re-analysed instead of being shown
  * with superseded data.
  */
-export const REVIEW_CLASSIFIER_VERSION = 9;
+export const REVIEW_CLASSIFIER_VERSION = 10;
 
 export const REVIEW_THRESHOLDS = {
   /** Win-probability drop thresholds, in percentage points. */
@@ -401,31 +401,41 @@ function kingSquare(fen: string, color: Color): Square | null {
 }
 
 /**
- * True when the move gives up a piece: it newly leaves one of its own pieces
- * where the opponent can win material by capturing it, and that piece is worth
- * at least an exchange more than the move itself took. Two discounts keep the
- * test honest — the capture discount separates a sacrifice from an equal trade
- * (Bxe6 followed by the recapture offers a bishop while taking a bishop), and
- * "newly" stops a position that was already hanging from making every quiet
- * move a sacrifice. 11.Nxg6, a knight for a pawn, is a sacrifice; a king step
- * beside a rook that was already en prise is not.
+ * True when the move gives up a piece: the piece it moved is newly left where
+ * the opponent can win material by capturing it, and it is worth at least an
+ * exchange more than the move itself took. Three rules keep it honest:
  *
- * This is Chess.com's "good piece sacrifice", their V2 definition of brilliant,
- * and the sacrifice shape behind tricky.
+ * - the offer has to be the moved piece's own. A move that leaves a *different*
+ *   piece hanging — 37.Rf7+ uncovering the knight on c8, 36.g5 uncovering the
+ *   queen — is a tactic, not a sacrifice;
+ * - the capture discount separates a sacrifice from an equal trade (Bxe6
+ *   followed by the recapture offers a bishop while taking a bishop);
+ * - "newly" stops a position that was already hanging from making every quiet
+ *   move a sacrifice.
+ *
+ * 11.Nxg6, a knight for a pawn, is a sacrifice; a king step beside a rook that
+ * was already en prise is not. This is Chess.com's "good piece sacrifice", their
+ * V2 definition of brilliant, and the sacrifice shape behind tricky.
+ *
+ * Chess.com is "more generous in defining a piece sacrifice for newer players";
+ * both readings of that were measured and dropped — see the README.
  */
-function offersPiece(beforeFen: string, afterFen: string, color: Color): boolean {
+function offersPiece(
+  beforeFen: string,
+  afterFen: string,
+  move: Readonly<{ color: Color; to: string }>
+): boolean {
   const minimum = REVIEW_THRESHOLDS.brilliantSacrifice;
-  const before = materialOffer(beforeFen, color, minimum);
-  const after = materialOffer(afterFen, color, minimum);
+  const before = materialOffer(beforeFen, move.color, minimum);
+  const after = materialOffer(afterFen, move.color, minimum);
   if (after.material < minimum) return false;
 
-  const sign = color === 'white' ? 1 : -1;
+  const sign = move.color === 'white' ? 1 : -1;
   const gained = sign * (materialBalance(afterFen) - materialBalance(beforeFen));
-  return after.pieces.some((piece) => {
-    if (piece.piece === 'k') return false;
-    if (MATERIAL_VALUES[piece.piece] - gained < minimum) return false;
-    return !before.pieces.some((was) => was.square === piece.square && was.piece === piece.piece);
-  });
+  const offered = after.pieces.find((piece) => piece.square === move.to);
+  if (offered === undefined || offered.piece === 'k') return false;
+  if (MATERIAL_VALUES[offered.piece] - gained < minimum) return false;
+  return !before.pieces.some((was) => was.square === offered.square && was.piece === offered.piece);
 }
 
 /** The squares from which the side to move can capture on `square`. */
@@ -500,15 +510,15 @@ function playedThreats(frame: Readonly<ThreatFrame>): PlayedThreat {
     };
   }
 
-  const offer = materialOffer(frame.afterFen, frame.color, REVIEW_THRESHOLDS.brilliantSacrifice);
-  const offered = offer.pieces[0];
-  if (offered === undefined) return NO_THREAT;
-  const taker = captureOrigins(frame.afterFen, offered.square)[0];
+  if (!offersPiece(frame.beforeFen, frame.afterFen, { color: frame.color, to: landed })) {
+    return NO_THREAT;
+  }
+  const taker = captureOrigins(frame.afterFen, landed)[0];
   return {
     fork: false,
     mateThreat: false,
     sacrifice: true,
-    arrows: taker === undefined ? [] : [{ from: taker, to: offered.square }]
+    arrows: taker === undefined ? [] : [{ from: taker, to: landed }]
   };
 }
 
@@ -518,7 +528,10 @@ function immediateThreats(frame: Readonly<ThreatFrame>): TacticalThreat {
   return {
     fork: forkWinsMaterial(frame.afterFen, frame.color, forked),
     mateThreat: threatensMate(frame.afterFen),
-    sacrifice: offersPiece(frame.beforeFen, frame.afterFen, frame.color)
+    sacrifice: offersPiece(frame.beforeFen, frame.afterFen, {
+      color: frame.color,
+      to: frame.uci.slice(2, 4)
+    })
   };
 }
 
@@ -673,13 +686,13 @@ export function buildReview(input: ReviewInput): ReviewSummary {
           winProbability(sign * lineCpWhite(secondLine, fen))
         : 0;
 
+    const human = input.human?.[index] ?? null;
     const nearlyBest = isBest || winDrop <= REVIEW_THRESHOLDS.brilliantBestSlack;
     // Brilliant and ingenious share the same "sound and still winnable" frame;
     // only the sacrifice test differs. With a Maia read the frame is judged at
     // the game's ratings: at 500 Elo a +7 position is a coin flip, not a win, so
     // 11.Nxg6 in one of the reference games is a sacrifice worth calling
     // brilliant even though the engine's curve already has the mover at 94%.
-    const human = input.human?.[index] ?? null;
     const frameBefore = human === null ? winBefore : human.winBefore;
     const frameAfter = human === null ? winAfter : human.winAfter;
     const sacrificeFrame =
@@ -687,7 +700,9 @@ export function buildReview(input: ReviewInput): ReviewSummary {
       !forced &&
       frameBefore <= REVIEW_THRESHOLDS.brilliantWinCeiling &&
       frameAfter >= REVIEW_THRESHOLDS.brilliantWinFloor;
-    const brilliant = sacrificeFrame && offersPiece(fen, fens[index + 1] ?? fen, move.color);
+    const brilliant =
+      sacrificeFrame &&
+      offersPiece(fen, fens[index + 1] ?? fen, { color: move.color, to: move.to });
     const ingenious = sacrificeFrame && isIngenious(input, index);
     const missedMate = isWinningMate(beforeMover) && !isWinningMate(afterMover);
 

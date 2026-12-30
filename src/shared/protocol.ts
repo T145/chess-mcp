@@ -290,6 +290,8 @@ export const MOVE_QUALITIES = [
   'great',
   'best',
   'excellent',
+  // Tricky relabels the good and inaccuracy bands it sits above.
+  'tricky',
   'good',
   'inaccuracy',
   'mistake',

@@ -14,6 +14,7 @@ import { OpeningService } from './openings/service.js';
 import { ProfileStore } from './profiles/store.js';
 import { PuzzleService } from './puzzles/service.js';
 import { WebReader } from './research/reader.js';
+import { openMaiaReader } from './review/maiaRead.js';
 import { ReviewService } from './review/service.js';
 import { createApp } from './server/app.js';
 import { serveWebUi } from './server/web.js';
@@ -234,12 +235,19 @@ async function main(): Promise<void> {
     onInstallStart: () => runStartupTasks(assetTasks, log),
     log
   });
+  // Reviews use Maia for the rating-conditioned labels when its model is on
+  // disk. It is optional: without it the labels fall back to the engine, and
+  // `--no-engine-download` keeps the network out of the picture either way.
+  const maia = options.engineDownload
+    ? await openMaiaReader({ dataDir: options.dataDir, log })
+    : null;
   const review = new ReviewService({
     store,
     engine,
     storage: store.storage,
     depth: options.engineDepth,
     openings,
+    maia,
     log
   });
   const bots = options.bots
@@ -396,6 +404,7 @@ async function main(): Promise<void> {
       await courseMcpHandler.close();
       await bots?.dispose();
       review.dispose();
+      await maia?.dispose();
       await engine.dispose();
       puzzles.dispose();
       courseProgress.dispose();

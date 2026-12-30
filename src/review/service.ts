@@ -5,10 +5,17 @@ import { UserError } from '../errors.js';
 import type { GameStorage } from '../storage.js';
 import type { GameStore, StoreEvent } from '../store.js';
 import type { PositionEval } from '../shared/analysis.js';
-import { REVIEW_CLASSIFIER_VERSION, buildReview } from '../shared/classify.js';
+import { REVIEW_CLASSIFIER_VERSION, buildReview, type HumanRead } from '../shared/classify.js';
 import type { OpeningBook, LoadedBook } from '../shared/openings.js';
-import type { EngineStatus, MoveRecord, ReviewState, ReviewSummary } from '../shared/protocol.js';
+import type {
+  Color,
+  EngineStatus,
+  MoveRecord,
+  ReviewState,
+  ReviewSummary
+} from '../shared/protocol.js';
 import { annotateWithBook } from './annotate.js';
+import type { MaiaReader } from './maiaRead.js';
 
 /** The subset of EngineManager the review queue needs (easy to fake in tests). */
 export interface ReviewEngine {
@@ -25,6 +32,11 @@ interface ReviewServiceOptions {
   readonly depth?: number;
   /** Opening book source; reviews skip book labels when it is unavailable. */
   readonly openings?: ReviewBookSource | null;
+  /**
+   * Human-model reads at the game's ratings (Maia). Optional: without it the
+   * labels fall back to the engine's own numbers.
+   */
+  readonly maia?: MaiaReader | null;
   /** Start a review when a game finishes in this process. */
   readonly autoAnalyze?: boolean;
   readonly log?: (message: string) => void;
@@ -68,6 +80,7 @@ export class ReviewService {
   private readonly engine: ReviewEngine;
   private readonly storage: Pick<GameStorage, 'loadReview' | 'saveReview'> | null;
   private readonly openings: ReviewBookSource | null;
+  private readonly maia: MaiaReader | null;
   private readonly depth: number;
   private readonly log: (message: string) => void;
   private readonly states = new Map<string, ReviewState>();
@@ -83,6 +96,7 @@ export class ReviewService {
     this.engine = options.engine;
     this.storage = options.storage;
     this.openings = options.openings ?? null;
+    this.maia = options.maia ?? null;
     this.depth = options.depth ?? 14;
     this.log = options.log ?? (() => {});
     this.unsubscribeStore =
@@ -330,6 +344,8 @@ export class ReviewService {
 
     if (this.cancelled.has(gameId)) return;
 
+    const human = await this.humanReads(snapshot.seats, fens, snapshot.moves);
+
     const review = buildReview({
       gameId,
       initialFen: snapshot.initialFen,
@@ -341,12 +357,37 @@ export class ReviewService {
       depth: this.depth,
       durationMs: Date.now() - startedAt,
       book: book?.book ?? null,
-      bookKey: book?.key ?? null
+      bookKey: book?.key ?? null,
+      human
     });
 
     this.storage?.saveReview(review);
     this.set(completeState(review));
     this.log(`Review ready for ${gameId} (${review.moveCount} moves).`);
+  }
+
+  /**
+   * Maia's read of every move at the ratings the game records, or null when the
+   * model is not available or the game has no ratings to condition on. A failed
+   * read must never cost the review its engine work, so it is swallowed.
+   */
+  private async humanReads(
+    seats: Readonly<Record<Color, { readonly rating?: number }>>,
+    fens: readonly string[],
+    moves: readonly MoveRecord[]
+  ): Promise<readonly (HumanRead | null)[] | null> {
+    if (!this.maia) return null;
+    try {
+      return await this.maia.read({
+        fens,
+        moves,
+        ratings: { white: seats.white.rating ?? null, black: seats.black.rating ?? null }
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.log(`Maia read failed; labels fall back to the engine: ${message}`);
+      return null;
+    }
   }
 
   /** The book is optional: a failed download must never block a review. */

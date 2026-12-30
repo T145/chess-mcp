@@ -238,6 +238,44 @@ describe('review arrows for a ply', { tags: ['unit'] }, () => {
     ]);
   });
 
+  it('draws the threat behind a tricky move', () => {
+    // 9...Rc8 in haweakere vs technopilot: Chess.com marks it tricky and draws
+    // the ...Qa5+ fork it threatens, from a5 to the king and to the bishop.
+    const before = 'r2qk1nr/pp3ppp/2n1p3/1BbpP3/5P2/5Q1P/PPP3P1/RNB1K2R b KQkq - 1 9';
+    const after = '2rqk1nr/pp3ppp/2n1p3/1BbpP3/5P2/5Q1P/PPP3P1/RNB1K2R w KQk - 2 10';
+    const tricky = reviewAt(
+      moveReview({
+        ply: 18,
+        color: 'black',
+        san: 'Rc8',
+        uci: 'a8c8',
+        quality: 'tricky',
+        bestMoveUci: 'g8e7',
+        bestMoveSan: 'Ne7',
+        pv: ['g8e7']
+      })
+    );
+    const ordinary = reviewAt(
+      moveReview({
+        ply: 18,
+        color: 'black',
+        san: 'Rc8',
+        uci: 'a8c8',
+        quality: 'inaccuracy',
+        bestMoveUci: 'g8e7',
+        bestMoveSan: 'Ne7',
+        pv: ['g8e7']
+      })
+    );
+
+    const arrows = reviewArrows({ review: tricky, ply: 18, beforeFen: before, afterFen: after });
+    expect(arrows).toContainEqual({ from: 'a5', to: 'e1', tone: 'fork' });
+    expect(arrows).toContainEqual({ from: 'a5', to: 'b5', tone: 'fork' });
+    expect(
+      reviewArrows({ review: ordinary, ply: 18, beforeFen: before, afterFen: after })
+    ).not.toContainEqual({ from: 'a5', to: 'b5', tone: 'fork' });
+  });
+
   it('draws the solid best arrow for a blunder instead of a hint', () => {
     const review = reviewAt(
       moveReview({

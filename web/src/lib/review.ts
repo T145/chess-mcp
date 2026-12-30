@@ -57,6 +57,16 @@ export const QUALITY_STYLES: Record<MoveQuality, QualityStyle> = {
     badge: 'classification-excellent.svg',
     highlight: 'rgba(129, 182, 76, 0.8)'
   },
+  tricky: {
+    symbol: '!?',
+    label: 'Tricky',
+    className: 'text-fuchsia-300',
+    // Chess.com publishes no tricky badge, so this is our own artwork, drawn on
+    // the same 18×18 grid as the mirrored set. The glyph is Chess.com's: an
+    // exclamation mark followed by a question mark.
+    badge: 'classification-tricky.svg',
+    highlight: 'rgba(232, 121, 249, 0.8)'
+  },
   good: {
     symbol: '',
     label: 'Good',

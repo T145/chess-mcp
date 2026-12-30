@@ -1,8 +1,15 @@
 import { Chess, type Move } from 'chess.js';
 
-import { flipTurn, seeExchange } from '../../../src/shared/exchange';
-import { MATERIAL_VALUES } from '../../../src/shared/material';
+import { trickyArrows } from '../../../src/shared/classify';
+import { seeExchange } from '../../../src/shared/exchange';
 import type { MoveQuality, ReviewSummary } from '../../../src/shared/protocol';
+import {
+  forkedSquares,
+  parseSquares,
+  pieceValue,
+  positionFor,
+  type MoveSquares
+} from '../../../src/shared/tactics';
 import { bestMoveArrow } from './review';
 
 /**
@@ -22,12 +29,6 @@ export interface BoardArrow {
   readonly badge?: MoveQuality;
 }
 
-interface SquareMove {
-  readonly from: string;
-  readonly to: string;
-}
-
-const SQUARE_NAME = /^[a-h][1-8]$/u;
 /** The only pieces whose first legal move marks an unlock worth pointing at. */
 const DEVELOPMENT_PIECES: ReadonlySet<string> = new Set(['b', 'n']);
 /** Strong moves that can still have left a better sibling worth showing. */
@@ -35,26 +36,6 @@ const STRONG_MOVE_QUALITIES: ReadonlySet<MoveQuality> = new Set(['best', 'great'
 /** Families are capped so the board stays readable on busy positions. */
 const MAX_ENABLED_ARROWS = 3;
 const MAX_FORK_ARROWS = 4;
-
-function parseSquares(uci: string): SquareMove | null {
-  const from = uci.slice(0, 2);
-  const to = uci.slice(2, 4);
-  if (!SQUARE_NAME.test(from) || !SQUARE_NAME.test(to)) return null;
-  return { from, to };
-}
-
-/** The position with `turn` to move; flipping drops the stale en passant square. */
-function positionFor(fen: string, turn: 'w' | 'b'): Chess {
-  const active = fen.split(' ')[1];
-  return new Chess(active === turn ? fen : flipTurn(fen));
-}
-
-function pieceValue(piece: string | undefined): number {
-  if (piece === 'q' || piece === 'r' || piece === 'b' || piece === 'n' || piece === 'p') {
-    return MATERIAL_VALUES[piece];
-  }
-  return 0;
-}
 
 function moveKey(move: Readonly<{ from: string; to: string; promotion?: string }>): string {
   return `${move.from}${move.to}${move.promotion ?? ''}`;
@@ -76,7 +57,7 @@ function plannedMove(
   pv: readonly string[],
   playedUci: string,
   fromSquares: ReadonlySet<string>
-): SquareMove | null {
+): MoveSquares | null {
   if (pv.length < 3) return null;
   if ((pv[0] ?? '').slice(0, 4) !== playedUci.slice(0, 4)) return null;
   for (let index = 2; index < pv.length; index += 2) {
@@ -198,84 +179,23 @@ export function enabledMoveArrows(
   }
 }
 
-function centerDistance(square: string): number {
-  const file = (square.codePointAt(0) ?? 97) - 97;
-  const rank = Number(square[1]) - 1;
-  return Math.abs(file - 3.5) + Math.abs(rank - 3.5);
-}
-
-/** Legal captures in `position`, optionally narrowed to one origin or destination square. */
-function captureMoves(
-  position: Readonly<Chess>,
-  filter: Readonly<{ from?: string; to?: string }> = {}
-): Move[] {
-  return position.moves({ verbose: true }).filter((move) => {
-    if (move.captured === undefined) return false;
-    if (filter.from !== undefined && move.from !== filter.from) return false;
-    if (filter.to !== undefined && move.to !== filter.to) return false;
-    return true;
-  });
-}
-
-/** True when the side to move can win material by capturing on `square`. */
-function winsCaptureOn(position: Readonly<Chess>, square: string): boolean {
-  for (const move of captureMoves(position, { to: square })) {
-    const victim = pieceValue(move.captured);
-    const probe = new Chess(position.fen());
-    probe.move({ from: move.from, to: move.to, promotion: move.promotion });
-    if (victim - seeExchange(probe, move.to) > 0) return true;
-  }
-  return false;
-}
-
-interface ForkContext {
-  readonly moverAfter: Chess;
-  readonly played: SquareMove;
-  /** Squares the moved piece newly attacks, most central first. */
-  readonly targets: readonly string[];
-}
-
-/**
- * Setup for the fork illustration. Returns null when the move's attacks cannot
- * be compared fairly (check, a finished game) or when the moved piece can
- * simply be captured: the opponent is to move in the real after-position, so
- * their capture ends the story before the fork matters.
- */
-function forkContext(beforeFen: string, afterFen: string, playedUci: string): ForkContext | null {
-  const positions = comparablePositions(beforeFen, afterFen);
-  if (!positions) return null;
-  const mover = positions.before.turn();
-  const played = parseSquares(playedUci);
-  if (!played) return null;
-  if (winsCaptureOn(positions.after, played.to)) return null;
-  const moverAfter = positionFor(afterFen, mover);
-
-  const attackedBefore = new Set(
-    captureMoves(positions.before, { from: played.from }).map((move) => move.to)
-  );
-  const targets = [
-    ...new Set(
-      captureMoves(moverAfter, { from: played.to })
-        .map((move) => move.to)
-        .filter((to) => !attackedBefore.has(to))
-    )
-  ].toSorted((a, b) => centerDistance(a) - centerDistance(b) || a.localeCompare(b));
-  return { moverAfter, played, targets };
-}
-
 /**
  * Yellow, unnumbered arrows illustrating a fork: when the moved piece newly
  * attacks two or more pieces, an arrow runs from it to each attacked piece. A
  * forked piece nobody defends still gets its arrow, so a fork on loose pieces
- * stays visible.
+ * stays visible, while a piece the opponent can simply capture forks nothing.
+ *
+ * The attacks are only compared when the move's legal moves mean the same thing
+ * either side of it: a side in check has evasions, not attacks, and a move that
+ * gives check cannot be followed by "another turn".
  */
 export function forkArrows(beforeFen: string, afterFen: string, playedUci: string): BoardArrow[] {
   try {
-    const context = forkContext(beforeFen, afterFen, playedUci);
-    if (!context || context.targets.length < 2) return [];
-    return context.targets
-      .slice(0, MAX_FORK_ARROWS)
-      .map((to) => ({ from: context.played.to, to, tone: 'fork' }));
+    if (!comparablePositions(beforeFen, afterFen)) return [];
+    const played = parseSquares(playedUci);
+    const targets = forkedSquares(beforeFen, afterFen, playedUci);
+    if (!played || targets.length < 2) return [];
+    return targets.slice(0, MAX_FORK_ARROWS).map((to) => ({ from: played.to, to, tone: 'fork' }));
   } catch {
     return [];
   }
@@ -311,14 +231,14 @@ export interface ReviewArrowInput {
   readonly beforeFen: string;
   readonly afterFen: string;
   /** Theory continuation the dataset prefers; it replaces the engine arrow. */
-  readonly bookMove?: SquareMove | null;
+  readonly bookMove?: MoveSquares | null;
 }
 
 /**
  * Every arrow the review draws for one played move: the engine's best-move
- * hint, the forks it set up, and the moves it enabled. Two arrows over the same
- * squares would stack their heads, so the first (strongest) arrow for a from/to
- * pair wins.
+ * hint, the forks it set up, the moves it enabled, and — for a move Chess.com
+ * calls tricky — the threat behind it. Two arrows over the same squares would
+ * stack their heads, so the first (strongest) arrow for a from/to pair wins.
  */
 export function reviewArrows(input: Readonly<ReviewArrowInput>): BoardArrow[] {
   const { review, ply, beforeFen, afterFen, bookMove = null } = input;
@@ -337,6 +257,13 @@ export function reviewArrows(input: Readonly<ReviewArrowInput>): BoardArrow[] {
   return [
     ...arrows,
     ...forkArrows(beforeFen, afterFen, move.uci),
+    ...(move.quality === 'tricky'
+      ? trickyArrows(beforeFen, afterFen, move.uci, move.color).map((arrow) => ({
+          from: arrow.from,
+          to: arrow.to,
+          tone: 'fork' as const
+        }))
+      : []),
     ...enabledMoveArrows(beforeFen, afterFen, move.uci, move.pv)
   ].filter((arrow) => {
     const key = `${arrow.from}${arrow.to}`;

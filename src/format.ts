@@ -113,6 +113,7 @@ const QUALITY_LABELS = {
   great: 'great',
   best: 'best',
   excellent: 'excellent',
+  tricky: 'tricky',
   good: 'good',
   inaccuracy: 'inaccuracy',
   mistake: 'mistake',
@@ -141,9 +142,16 @@ export function formatReview(review: ReviewSummary): string {
   ];
 
   const moments = review.moves.filter((move) =>
-    ['ingenious', 'brilliant', 'great', 'inaccuracy', 'mistake', 'miss', 'blunder'].includes(
-      move.quality
-    )
+    [
+      'ingenious',
+      'brilliant',
+      'great',
+      'tricky',
+      'inaccuracy',
+      'mistake',
+      'miss',
+      'blunder'
+    ].includes(move.quality)
   );
   if (moments.length > 0) {
     lines.push('', 'Key moments:');

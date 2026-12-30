@@ -8,14 +8,10 @@ import {
   mateScore,
   winProbability
 } from '../shared/eval.js';
-import { materialOffer } from '../shared/exchange.js';
-import {
-  MATERIAL_VALUES,
-  materialBalance,
-  pieceCounts,
-  type MaterialPiece
-} from '../shared/material.js';
+import { materialOffer, seeExchange } from '../shared/exchange.js';
+import { MATERIAL_VALUES, materialBalance } from '../shared/material.js';
 import { bookForFens, deepestOpening, type OpeningBook } from '../shared/openings.js';
+import { forkedSquares, positionFor, threatensMate } from '../shared/tactics.js';
 import {
   type Color,
   type GameStatus,
@@ -42,7 +38,23 @@ interface ReviewInput {
   readonly book?: OpeningBook | null;
   /** Identity of that book, recorded on the review so stale labels can be refreshed. */
   readonly bookKey?: string | null;
+  /**
+   * Rating-conditioned reads of each move, from Maia when the server has it.
+   * Absent entries fall back to the engine's own numbers, so the classifier
+   * works the same with and without a human model.
+   */
+  readonly human?: readonly (HumanRead | null)[] | null;
   readonly now?: number;
+}
+
+/** What Maia says about one move, played at the ratings the game was played at. */
+export interface HumanRead {
+  /** Win probability for the mover before the move, 0-100. */
+  readonly winBefore: number;
+  /** Win probability for the mover after the move, 0-100. */
+  readonly winAfter: number;
+  /** Probability that a player of the mover's rating plays this move, 0-1. */
+  readonly played: number;
 }
 
 /**
@@ -51,7 +63,7 @@ interface ReviewInput {
  * mate scores carried their distance) is re-analysed instead of being shown
  * with superseded data.
  */
-export const REVIEW_CLASSIFIER_VERSION = 6;
+export const REVIEW_CLASSIFIER_VERSION = 9;
 
 export const REVIEW_THRESHOLDS = {
   /** Win-probability drop thresholds, in percentage points. */
@@ -63,10 +75,8 @@ export const REVIEW_THRESHOLDS = {
   greatGap: 10,
   /** Win-probability slack that still counts as "nearly best" for brilliant. */
   brilliantBestSlack: 2,
-  /** Net material (in pawns) sacrificed, at least an exchange and piece-bearing. */
+  /** Material (in pawns) a sacrificed piece has to give up: an exchange. */
   brilliantSacrifice: 2,
-  /** Plies of the engine's reply line inspected for the material deficit. */
-  brilliantSacrificePlies: 8,
   /** The mover must not be in a bad position after a brilliant sacrifice. */
   brilliantWinFloor: 55,
   /** A move is not brilliant when the mover was already completely winning. */
@@ -75,6 +85,15 @@ export const REVIEW_THRESHOLDS = {
   ingeniousWays: 2,
   /** Material (in pawns) that has to be on offer for an ingenious move: a piece. */
   ingeniousMaterial: 3,
+  /** Pieces whose capture a fork has to win at once to be a fork: two. */
+  trickyForkTargets: 2,
+  /** Material a fork paired with a check still has to win: a piece. */
+  trickyCheckForkMaterial: 3,
+  /** How often a player of the mover's rating may play a move and still call it rare. */
+  trickyRareMove: 0.15,
+  /** Tricky reads a position that is still being fought over, top and bottom. */
+  trickyWinCeiling: 90,
+  trickyWinFloor: 10,
   /** A missed win: the mover was winning and stays clearly better afterwards. */
   missWinFloor: 80,
   missKeepFloor: 60,
@@ -93,6 +112,7 @@ export function emptyCounts(): Record<MoveQuality, number> {
     great: 0,
     best: 0,
     excellent: 0,
+    tricky: 0,
     good: 0,
     inaccuracy: 0,
     mistake: 0,
@@ -208,100 +228,6 @@ function moveFromUci(chess: Readonly<Chess>, uci: string): ReturnType<Chess['mov
 }
 
 /**
- * Piece types that make a sacrifice "a good piece sacrifice" rather than a
- * gambited pawn. Chess.com's rule is rating-relative; this app has no rating for
- * most seats, so it always requires at least an exchange.
- */
-const NON_PAWN_PIECES = ['q', 'r', 'b', 'n'] as const;
-
-/** Point value of a piece; the king is listed by chess.js but never changes hands. */
-function piecePoints(piece: PieceSymbol): number {
-  return piece === 'k' ? 0 : MATERIAL_VALUES[piece];
-}
-
-/** Adjust a mutable per-type count, ignoring kings. */
-function countPiece(
-  counts: Record<MaterialPiece, number>,
-  piece: PieceSymbol,
-  delta: number
-): void {
-  if (piece === 'k') return;
-  counts[piece] += delta;
-}
-
-/**
- * A "brilliant" move is the best (or nearly best) move and a sound piece
- * sacrifice. We approximate the sacrifice by following the engine's reply line
- * and tracking material as moves are replayed: the mover's material must fall by
- * at least an exchange, at least one non-pawn piece must be missing, and the drop
- * must survive the mover's next move. That last part is what separates a
- * sacrifice from a capture sequence that is immediately recaptured, and it stops
- * a merely loose pawn from counting.
- *
- * The walk is incremental (captures and promotions adjust a running total), so
- * no intermediate FENs are built or parsed.
- */
-function isSacrifice(input: ReviewInput, index: number): boolean {
-  const frames = moveFrames(input, index);
-  if (!frames) return false;
-  const { move, beforeFen, afterFen } = frames;
-
-  const analysis = input.analyses[index + 1];
-  const line = lineAt(analysis, 1) ?? analysis?.lines[0];
-  const pv = line?.pv ?? [];
-  if (pv.length === 0) return false;
-
-  const mover = move.color === 'white' ? 'w' : 'b';
-  const sign = move.color === 'white' ? 1 : -1;
-  const before = sign * materialBalance(beforeFen);
-  const beforePieces = pieceCounts(beforeFen, move.color);
-  const pieces = { ...beforePieces };
-  let lead = sign * materialBalance(afterFen);
-  let previousDeficit = before - lead;
-
-  const threshold = REVIEW_THRESHOLDS.brilliantSacrifice;
-  const limit = Math.min(pv.length, REVIEW_THRESHOLDS.brilliantSacrificePlies);
-  const chess = new Chess(afterFen);
-
-  for (let ply = 0; ply < limit; ply += 1) {
-    const uci = pv[ply];
-    if (!uci) break;
-    const played = moveFromUci(chess, uci);
-    if (!played) break;
-
-    const moverMoved = played.color === mover;
-    if (played.captured) {
-      const value = piecePoints(played.captured);
-      lead += moverMoved ? value : -value;
-      if (!moverMoved) countPiece(pieces, played.captured, -1);
-    }
-    if (played.promotion) {
-      const gain = piecePoints(played.promotion) - MATERIAL_VALUES.p;
-      lead += moverMoved ? gain : -gain;
-      if (moverMoved) countPiece(pieces, played.promotion, 1);
-    }
-
-    // Require the deficit to survive the mover's next move: an immediate
-    // recapture is a trade, not a sacrifice.
-    const deficit = before - lead;
-    if (
-      deficit >= threshold &&
-      previousDeficit >= threshold &&
-      NON_PAWN_PIECES.some((piece) => pieces[piece] < beforePieces[piece])
-    ) {
-      return true;
-    }
-    previousDeficit = deficit;
-  }
-
-  // A line that ends on the capture itself (no reply to inspect) still counts.
-  return (
-    before - lead >= threshold &&
-    NON_PAWN_PIECES.some((piece) => pieces[piece] < beforePieces[piece])
-  );
-}
-
-/**
  * An "ingenious" move is the top tier of brilliant: the best (or nearly best)
  * move leaves the mover's material on offer in more than one way. Chess.com's
  * Brilliant badge only asks for a sound piece sacrifice; the most-Brilliant-move
@@ -336,6 +262,345 @@ function isIngenious(input: ReviewInput, index: number): boolean {
 
   const before = materialOffer(beforeFen, move.color, minimumLoss);
   return after.ways > before.ways;
+}
+
+/** A move that walks a piece back towards its own side of the board. */
+function isRetreat(move: Readonly<MoveRecord>): boolean {
+  if (move.san.includes('x')) return false;
+  const fromRank = Number(move.from[1]);
+  const toRank = Number(move.to[1]);
+  return move.color === 'white' ? toRank < fromRank : toRank > fromRank;
+}
+
+/** Castling: the most ordinary move on the board, so never a hard spot. */
+function isCastle(move: Readonly<MoveRecord>): boolean {
+  return move.san === 'O-O' || move.san === 'O-O-O';
+}
+
+/** Which offensive shapes a move has, for the "same kind of threat" test. */
+interface TacticalThreat {
+  readonly fork: boolean;
+  readonly mateThreat: boolean;
+  readonly sacrifice: boolean;
+}
+
+/** One arrow on the review board: the square a threat lands on, and what it wins. */
+export interface ThreatArrow {
+  readonly from: string;
+  readonly to: string;
+}
+
+/** A square a fork wins material on, and how much material that is. */
+interface ForkGain {
+  readonly square: Square;
+  readonly gain: number;
+}
+
+/** The pieces a fork wins material on. */
+function forkGains(afterFen: string, color: Color, targets: readonly string[]): ForkGain[] {
+  const board = positionFor(afterFen, color === 'white' ? 'w' : 'b');
+  const gains: ForkGain[] = [];
+  for (const target of targets) {
+    if (!isSquare(target)) continue;
+    const gain = seeExchange(board, target);
+    if (gain > 0) gains.push({ square: target, gain });
+  }
+  return gains;
+}
+
+/**
+ * True when a fork is a threat rather than a nuisance: the moved piece has to
+ * be able to win material on two of the pieces it attacks, because the point of
+ * a fork is that the opponent can only save one. Attacking one loose knight
+ * next to a defended pawn is an attack, not a fork.
+ *
+ * A check counts as the second target: the opponent has to answer it, so one
+ * hanging piece is enough — in a recent game 9...Rc8 threatened ...Qa5+, check
+ * to the king with the b5 bishop hanging. What that branch wins still has to be
+ * a piece rather than a pawn, or every check that touches a loose pawn would
+ * read as a fork.
+ */
+function forkWinsMaterial(afterFen: string, color: Color, targets: readonly string[]): boolean {
+  const gains = forkGains(afterFen, color, targets);
+  if (gains.length >= REVIEW_THRESHOLDS.trickyForkTargets) return true;
+  return (
+    new Chess(afterFen).inCheck() &&
+    gains.some((target) => target.gain >= REVIEW_THRESHOLDS.trickyCheckForkMaterial)
+  );
+}
+
+/** The move whose shapes are being read. */
+interface ThreatFrame {
+  readonly color: Color;
+  readonly beforeFen: string;
+  readonly afterFen: string;
+  readonly uci: string;
+}
+
+/** What a move threatens one move further on, when the opponent does nothing. */
+interface FollowUpThreat {
+  readonly fork: boolean;
+  readonly mate: boolean;
+  readonly arrows: readonly ThreatArrow[];
+}
+
+/**
+ * The threat behind a move: with the opponent passing, does the mover have a
+ * mate in one, or a check that wins material? Chess.com calls 9...Rc8 in a
+ * recent game tricky because it threatens ...Qa5+, check to the king with the
+ * b5 bishop hanging — a threat one move away rather than an immediate one. The
+ * arrows run from the square that follow-up lands on, the way Chess.com draws
+ * them: a5 to the king and to the bishop it forks.
+ *
+ * Only forcing follow-ups count: a fork the opponent can simply answer with a
+ * quiet move is not a threat this label is meant to catch. A move that leaves
+ * the opponent in check is left alone entirely: they have to answer the check,
+ * not the follow-up.
+ */
+function followUpThreat(afterFen: string, color: Color): FollowUpThreat {
+  const nothing: FollowUpThreat = { fork: false, mate: false, arrows: [] };
+  if (new Chess(afterFen).inCheck()) return nothing;
+
+  const board = positionFor(afterFen, color === 'white' ? 'w' : 'b');
+  const startFen = board.fen();
+  let fork = false;
+  let arrows: readonly ThreatArrow[] = [];
+  for (const move of board.moves({ verbose: true })) {
+    const uci = `${move.from}${move.to}${move.promotion ?? ''}`;
+    board.move({ from: move.from, to: move.to, promotion: move.promotion });
+    const mate = board.isCheckmate();
+    const check = mate || board.inCheck();
+    const childFen = board.fen();
+    board.undo();
+    if (!check) continue;
+
+    if (mate) return { fork, mate: true, arrows: [{ from: move.from, to: move.to }] };
+    if (fork) continue;
+
+    const gains = forkGains(childFen, color, forkedSquares(startFen, childFen, uci));
+    const king = kingSquare(childFen, color === 'white' ? 'black' : 'white');
+    const wins = gains
+      .filter((target) => target.gain >= REVIEW_THRESHOLDS.trickyCheckForkMaterial)
+      .map((target) => ({ from: move.to, to: target.square }));
+    fork = wins.length > 0;
+    if (fork) arrows = king === null ? wins : [{ from: move.to, to: king }, ...wins];
+  }
+  return { fork, mate: false, arrows };
+}
+
+/** The square of `color`'s king, for pointing a fork arrow at a check. */
+function kingSquare(fen: string, color: Color): Square | null {
+  for (const row of new Chess(fen).board()) {
+    for (const entry of row) {
+      if (entry && entry.type === 'k' && entry.color === (color === 'white' ? 'w' : 'b')) {
+        return entry.square;
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * True when the move gives up a piece: it newly leaves one of its own pieces
+ * where the opponent can win material by capturing it, and that piece is worth
+ * at least an exchange more than the move itself took. Two discounts keep the
+ * test honest — the capture discount separates a sacrifice from an equal trade
+ * (Bxe6 followed by the recapture offers a bishop while taking a bishop), and
+ * "newly" stops a position that was already hanging from making every quiet
+ * move a sacrifice. 11.Nxg6, a knight for a pawn, is a sacrifice; a king step
+ * beside a rook that was already en prise is not.
+ *
+ * This is Chess.com's "good piece sacrifice", their V2 definition of brilliant,
+ * and the sacrifice shape behind tricky.
+ */
+function offersPiece(beforeFen: string, afterFen: string, color: Color): boolean {
+  const minimum = REVIEW_THRESHOLDS.brilliantSacrifice;
+  const before = materialOffer(beforeFen, color, minimum);
+  const after = materialOffer(afterFen, color, minimum);
+  if (after.material < minimum) return false;
+
+  const sign = color === 'white' ? 1 : -1;
+  const gained = sign * (materialBalance(afterFen) - materialBalance(beforeFen));
+  return after.pieces.some((piece) => {
+    if (piece.piece === 'k') return false;
+    if (MATERIAL_VALUES[piece.piece] - gained < minimum) return false;
+    return !before.pieces.some((was) => was.square === piece.square && was.piece === piece.piece);
+  });
+}
+
+/** The squares from which the side to move can capture on `square`. */
+function captureOrigins(fen: string, square: string): string[] {
+  return new Chess(fen)
+    .moves({ verbose: true })
+    .filter((move) => move.captured !== undefined && move.to === square)
+    .map((move) => move.from);
+}
+
+/** The mating move the mover threatens, as an arrow, or null when there is none. */
+function mateInOne(afterFen: string, color: Color): ThreatArrow | null {
+  if (!threatensMate(afterFen)) return null;
+  const board = positionFor(afterFen, color === 'white' ? 'w' : 'b');
+  for (const move of board.moves({ verbose: true })) {
+    board.move({ from: move.from, to: move.to, promotion: move.promotion });
+    const mate = board.isCheckmate();
+    board.undo();
+    if (mate) return { from: move.from, to: move.to };
+  }
+  return null;
+}
+
+/** The shapes one move has, and the arrows that explain them on the board. */
+interface PlayedThreat extends TacticalThreat {
+  readonly arrows: readonly ThreatArrow[];
+}
+
+const NO_THREAT: PlayedThreat = { fork: false, mateThreat: false, sacrifice: false, arrows: [] };
+
+/**
+ * Read a played move's threats. The first shape that fires owns the arrows, so
+ * a fork points at the pieces it wins, a mate threat at the mating move, a
+ * sacrifice at the piece on offer, and a quiet move at the check it sets up.
+ */
+function playedThreats(frame: Readonly<ThreatFrame>): PlayedThreat {
+  const forked = forkedSquares(frame.beforeFen, frame.afterFen, frame.uci);
+  const gains = forkGains(frame.afterFen, frame.color, forked);
+  const landed = frame.uci.slice(2, 4);
+  const king = kingSquare(frame.afterFen, frame.color === 'white' ? 'black' : 'white');
+  const arrowsFrom = (targets: readonly ForkGain[]): ThreatArrow[] =>
+    targets.map((target) => ({ from: landed, to: target.square }));
+
+  if (gains.length >= REVIEW_THRESHOLDS.trickyForkTargets) {
+    return { fork: true, mateThreat: false, sacrifice: false, arrows: arrowsFrom(gains) };
+  }
+  const checked = new Chess(frame.afterFen).inCheck()
+    ? gains.filter((target) => target.gain >= REVIEW_THRESHOLDS.trickyCheckForkMaterial)
+    : [];
+  if (checked.length > 0) {
+    const forks = arrowsFrom(checked);
+    return {
+      fork: true,
+      mateThreat: false,
+      sacrifice: false,
+      arrows: king === null ? forks : [{ from: landed, to: king }, ...forks]
+    };
+  }
+
+  const mateMove = mateInOne(frame.afterFen, frame.color);
+  if (mateMove !== null) {
+    return { fork: false, mateThreat: true, sacrifice: false, arrows: [mateMove] };
+  }
+
+  const followUp = followUpThreat(frame.afterFen, frame.color);
+  if (followUp.fork || followUp.mate) {
+    return {
+      fork: followUp.fork,
+      mateThreat: followUp.mate,
+      sacrifice: false,
+      arrows: followUp.arrows
+    };
+  }
+
+  const offer = materialOffer(frame.afterFen, frame.color, REVIEW_THRESHOLDS.brilliantSacrifice);
+  const offered = offer.pieces[0];
+  if (offered === undefined) return NO_THREAT;
+  const taker = captureOrigins(frame.afterFen, offered.square)[0];
+  return {
+    fork: false,
+    mateThreat: false,
+    sacrifice: true,
+    arrows: taker === undefined ? [] : [{ from: taker, to: offered.square }]
+  };
+}
+
+/** The shapes one move has, without the arrow work a played move needs. */
+function immediateThreats(frame: Readonly<ThreatFrame>): TacticalThreat {
+  const forked = forkedSquares(frame.beforeFen, frame.afterFen, frame.uci);
+  return {
+    fork: forkWinsMaterial(frame.afterFen, frame.color, forked),
+    mateThreat: threatensMate(frame.afterFen),
+    sacrifice: offersPiece(frame.beforeFen, frame.afterFen, frame.color)
+  };
+}
+
+/**
+ * The yellow arrows that explain a tricky move: the threat the opponent has to
+ * solve, drawn the way Chess.com draws it — from the square the threat lands on
+ * to the piece it wins.
+ */
+export function trickyArrows(
+  beforeFen: string,
+  afterFen: string,
+  uci: string,
+  color: Color
+): readonly ThreatArrow[] {
+  try {
+    return playedThreats({ color, beforeFen, afterFen, uci }).arrows;
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * The tricky shapes the engine's own move has, or null when there is no engine
+ * move to replay.
+ */
+function engineThreats(
+  color: Color,
+  beforeFen: string,
+  bestUci: string | null
+): TacticalThreat | null {
+  if (!bestUci) return null;
+  const chess = new Chess(beforeFen);
+  if (!moveFromUci(chess, bestUci)) return null;
+  return immediateThreats({ color, beforeFen, afterFen: chess.fen(), uci: bestUci });
+}
+
+function sameKindOfThreat(
+  played: Readonly<TacticalThreat>,
+  best: Readonly<TacticalThreat>
+): boolean {
+  return (
+    (played.fork && best.fork) ||
+    (played.mateThreat && best.mateThreat) ||
+    (played.sacrifice && best.sacrifice)
+  );
+}
+
+/**
+ * A "tricky" move is Chess.com's label for a Good move or an Inaccuracy that
+ * puts the opponent in a hard spot — "an OK move that is difficult to play
+ * against". It is a sacrifice or a tactical threat, a fork or a checkmate
+ * threat, that the best move does not share ("if the best move also threatens
+ * checkmate, you just picked the wrong one"). Retreats, simple recaptures and
+ * castling do not count.
+ *
+ * A threat can also be one move away, which is what "sets something up" means:
+ * 9...Rc8 in a recent game threatens ...Qa5+, a check that wins the hanging
+ * bishop on b5. Those follow-ups are looked for only when the move makes no
+ * threat of its own, and they are not compared against the engine's move: the
+ * engine's own line keeps whatever the position already offered.
+ *
+ * The rating clause — "most players at your rating wouldn't play it" — belongs to
+ * the caller: with a Maia read of the position at the game's ratings, a move a
+ * player of that rating plays more than rarely is ordinary, and the label is
+ * dropped before this test is asked.
+ */
+function isTricky(input: ReviewInput, index: number): boolean {
+  const frames = moveFrames(input, index);
+  if (!frames) return false;
+  const { move, beforeFen, afterFen } = frames;
+  // The obvious moves are never a hard spot: taking a piece back, walking a
+  // piece to safety, or castling.
+  if (isRecapture(input, index) || isRetreat(move) || isCastle(move)) return false;
+
+  const played = playedThreats({ color: move.color, beforeFen, afterFen, uci: playedUci(move) });
+  if (!played.fork && !played.mateThreat && !played.sacrifice) return false;
+
+  const analysis = input.analyses[index];
+  const bestLine = lineAt(analysis, 1) ?? analysis?.lines[0];
+  const bestUci = analysis?.bestMoveUci ?? bestLine?.pv[0] ?? null;
+  const best = engineThreats(move.color, beforeFen, bestUci);
+  return best === null || !sameKindOfThreat(played, best);
 }
 
 function round1(value: number): number {
@@ -410,13 +675,19 @@ export function buildReview(input: ReviewInput): ReviewSummary {
 
     const nearlyBest = isBest || winDrop <= REVIEW_THRESHOLDS.brilliantBestSlack;
     // Brilliant and ingenious share the same "sound and still winnable" frame;
-    // only the sacrifice test differs.
+    // only the sacrifice test differs. With a Maia read the frame is judged at
+    // the game's ratings: at 500 Elo a +7 position is a coin flip, not a win, so
+    // 11.Nxg6 in one of the reference games is a sacrifice worth calling
+    // brilliant even though the engine's curve already has the mover at 94%.
+    const human = input.human?.[index] ?? null;
+    const frameBefore = human === null ? winBefore : human.winBefore;
+    const frameAfter = human === null ? winAfter : human.winAfter;
     const sacrificeFrame =
       nearlyBest &&
       !forced &&
-      winBefore <= REVIEW_THRESHOLDS.brilliantWinCeiling &&
-      winAfter >= REVIEW_THRESHOLDS.brilliantWinFloor;
-    const brilliant = sacrificeFrame && isSacrifice(input, index);
+      frameBefore <= REVIEW_THRESHOLDS.brilliantWinCeiling &&
+      frameAfter >= REVIEW_THRESHOLDS.brilliantWinFloor;
+    const brilliant = sacrificeFrame && offersPiece(fen, fens[index + 1] ?? fen, move.color);
     const ingenious = sacrificeFrame && isIngenious(input, index);
     const missedMate = isWinningMate(beforeMover) && !isWinningMate(afterMover);
 
@@ -454,6 +725,22 @@ export function buildReview(input: ReviewInput): ReviewSummary {
       winDrop >= REVIEW_THRESHOLDS.missDrop;
     const miss = missedForcedMate || delayedQuickMate || missedWinningAdvantage;
 
+    // Tricky relabels a move that already lost a little: the good and inaccuracy
+    // bands. The static threat checks only run for moves that land in that band,
+    // and only while the game is still being fought over: a fork in a position
+    // that is already won or lost is not a hard spot for anyone. Inside the band
+    // the mover always lost ground, so bounding the two ends bounds both sides.
+    // Maia's policy at the game's ratings adds Chess.com's rarity clause: a move
+    // that a player of that rating plays routinely is not a surprise.
+    const rareMove = human === null || human.played < REVIEW_THRESHOLDS.trickyRareMove;
+    const tricky =
+      winDrop >= REVIEW_THRESHOLDS.excellent &&
+      winDrop < REVIEW_THRESHOLDS.inaccuracy &&
+      winBefore <= REVIEW_THRESHOLDS.trickyWinCeiling &&
+      winAfter >= REVIEW_THRESHOLDS.trickyWinFloor &&
+      rareMove &&
+      isTricky(input, index);
+
     let quality: MoveQuality;
     if (forced) quality = 'forced';
     else if (miss) quality = 'miss';
@@ -465,8 +752,8 @@ export function buildReview(input: ReviewInput): ReviewSummary {
     else if (isBest && gap >= REVIEW_THRESHOLDS.greatGap && !recapture) quality = 'great';
     else if (isBest) quality = 'best';
     else if (winDrop < REVIEW_THRESHOLDS.excellent) quality = 'excellent';
-    else if (winDrop < REVIEW_THRESHOLDS.good) quality = 'good';
-    else if (winDrop < REVIEW_THRESHOLDS.inaccuracy) quality = 'inaccuracy';
+    else if (winDrop < REVIEW_THRESHOLDS.good) quality = tricky ? 'tricky' : 'good';
+    else if (winDrop < REVIEW_THRESHOLDS.inaccuracy) quality = tricky ? 'tricky' : 'inaccuracy';
     else if (winDrop < REVIEW_THRESHOLDS.mistake) quality = 'mistake';
     else quality = 'blunder';
 

@@ -92,6 +92,7 @@ function parseQualityCounts(value: unknown): Record<MoveQuality, number> | null 
     great: 0,
     best: 0,
     excellent: 0,
+    tricky: 0,
     good: 0,
     inaccuracy: 0,
     mistake: 0,

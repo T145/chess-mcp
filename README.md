@@ -1176,7 +1176,7 @@ review alongside the game. Open the **Review** tab on the game page (or call the
 `review_game` MCP tool) to see:
 
 - accuracy for both players, plus counts of book / ingenious / brilliant / great /
-  best / excellent / good / inaccuracy / mistake / miss / blunder moves;
+  best / excellent / tricky / good / inaccuracy / mistake / miss / blunder moves;
 - the opening name and ECO code when the game followed known theory;
 - an evaluation graph and a **vertical eval bar to the left of the board**;
 - move badges plus the complete annotated move list; click any move (or use the
@@ -1228,7 +1228,8 @@ The project itself stays Apache-2.0.
 
 Analysis uses depth 14 and MultiPV 2 by default, one review at a time. Labels are
 heuristic (win-probability loss, only-move detection, a sacrifice check for
-brilliant moves, and static exchange evaluation for ingenious ones) rather than a
+brilliant moves, static exchange evaluation for ingenious ones, and the static
+threat tests for tricky ones) rather than a
 clone of Chess.com's proprietary algorithm. A
 **miss** is a non-best move that lets a winning advantage slip while the mover
 stays clearly better, or that loses a forced mate / delays a quick mate by
@@ -1241,13 +1242,21 @@ that every other reply loses the captured material.
 The **brilliant** rule follows the conditions Chess.com publishes: the move must
 be the best (or within 2 win-probability points of it), the mover must not have
 been completely winning before it (at most 90% win probability), must still be
-at least 55% afterwards, and the move must be a sound **piece** sacrifice. The
-sacrifice check follows the engine's reply line for up to 8 plies: the mover's
-material must drop by at least an exchange, at least one queen/rook/bishop/knight
-must be missing, and the drop must survive the mover's next move. That rejects
-an immediate recapture, a lost pawn, and material that was merely loose rather
-than offered. Chess.com scales "piece sacrifice" by the mover's rating; this app
-has no rating for most seats, so the exchange threshold applies to everyone.
+at least 55% afterwards, and the move must be a **piece sacrifice** — the move
+newly leaves one of its own pieces where the opponent can win at least an
+exchange by capturing it, worth at least that much more than the move itself
+took. The two discounts are what keep the test honest: without the capture
+discount every equal trade would be a sacrifice, and without the "newly" a
+position that was already hanging would make every quiet move one.
+
+Because Chess.com scales "completely winning" by the mover's rating, and this
+app has no rating for most seats, the frame falls back to the engine's own
+win-probability curve when Maia is unavailable and uses Maia's rating-conditioned
+expected score when it is (see below). That is what makes 11.Nxg6 in one of the
+reference games brilliant: the engine has White at +7.3 and 94%, while Maia at
+the game's ~600 rating has the same position at 53% — a coin flip, not a won
+game, so the knight sacrifice is a sacrifice in a game still being played.
+
 Reviews record the classifier version and are re-analysed on demand when it is
 older than the running code, because move labels cannot be derived from stored
 engine data.
@@ -1288,6 +1297,72 @@ stays merely brilliant:
 | [jbTCWYmG](https://lichess.org/jbTCWYmG) | 31...Qc1  | the queen in 2 ways, the e5 knight in 2, the d3 rook — 5 ways, 17 points              |
 | [rKvRe1BT](https://lichess.org/rKvRe1BT) | 25.Rc1    | the b2 rook in 2 ways, the f8 knight in 2, the queen, the c1 rook — 6 ways, 16 points |
 | [HbqvW63j](https://lichess.org/HbqvW63j) | 30...Qxc5 | the queen in 3 ways, the g2 rook in 2 — 5 ways, 14 points                             |
+
+### Tricky
+
+**Tricky** is Chess.com's label (`!?`) for an "OK move that is difficult to play
+against": a Good move or an Inaccuracy — never a best move, never a mistake —
+that is a sacrifice or a tactical threat, where the best move is not the same
+kind of threat. Retreats, simple recaptures and castling do not count. It reads
+the board rather than the evaluation, so the shapes it tests are the ones a
+player would point at:
+
+- a **fork** — the moved piece cannot simply be captured, and the mover can win
+  material on two of the pieces it attacks; a check counts as the second target,
+  provided what it wins is a piece rather than a pawn, which is the same attack
+  test the review board draws its fork arrows from;
+- a **checkmate threat** — the mover would mate in one if the opponent passed (an
+  opponent already in check is left to answer the check);
+- a **sacrifice** — the brilliant rule's material walk: the mover's material
+  drops by at least an exchange down the engine's reply line and stays down;
+- **something set up** — with no threat of its own, a move still counts when it
+  threatens a forcing follow-up: a mate in one or a check that wins a piece. This
+  is `9...Rc8` in a reviewed game of the author's, which threatens `...Qa5+` and
+  the hanging bishop on b5, and it is why Chess.com calls a quiet rook move
+  tricky.
+
+The label only applies while the position is still being fought over: between 10%
+and 90% win probability for the mover before and after the move, because a fork
+in a position that is already won or lost is a hard spot for nobody. The
+engine's own choice is measured the same way for the immediate threats, so a fork
+the engine prefers to play itself leaves the played move a plain good move or
+inaccuracy: the label is only for the move that takes the opponent somewhere the
+engine's line does not.
+
+Two parts of Chess.com's rule are about the player rather than the board, and
+this app answers one of them with Maia.
+
+- **"Most players at your rating wouldn't play it."** When Maia-3 is installed
+  (`pnpm bots install maia3`, the same model the bot seats use), reviews batch
+  one prediction per position at the ratings the game actually records — the
+  mover's and the opponent's, each rounded up to the next hundred, since Maia is
+  conditioned on Elo. A move that model plays more than 15% of the time is
+  ordinary, and the label is dropped however much the move threatens. In one of
+  the reference games this is what separates 9...Rc8, which ~600-rated players
+  play 2.6% of the time, from the moves that look similar and are played 30-50%
+  of the time. Games without recorded ratings get the shape tests only.
+- **How likely the opponent is to err.** Chess.com's own description, relayed by
+  GothamChess, is that the label leans on "a very high chance your opponent makes
+  a mistake on the next move". That is a model of human error over the reply, and
+  it is not implemented here: a review would need a search after every candidate
+  reply. Expect the label to be a little more generous than Chess.com's at high
+  ratings and a little less so at low ones.
+
+The same Maia read feeds the brilliant frame above, so a review's labels are
+consistent with each other: one batch of predictions per game, cached with the
+review. Without the model — or for a game whose seats carry no rating — the
+labels fall back to the engine's own numbers exactly as before, and reviews never
+fail over it.
+
+### Tricky and brilliant arrows
+
+A move labelled tricky draws its threat on the board, the way Chess.com does:
+yellow arrows from the square the threat lands on to each piece it wins. For
+9...Rc8 that is a5 to the king on e1 and a5 to the bishop on b5 — the ...Qa5+
+fork the move sets up. A fork points at the pieces it forks, a mate threat draws
+the mating move, and a sacrifice points the capturing piece at the piece on
+offer. The arrows come from the same routine that decides the label, so the board
+can never explain a threat the classifier did not use.
 
 ### Opening book
 
@@ -1334,15 +1409,16 @@ saved review at once.
 The move labels in the web app use Chess.com's published 18×18 classification
 badge SVGs, mirrored from
 `https://www.chess.com/bundles/web/images/color-icons/` into
-`web/public/badges/` so reviews render without a network connection. Thirteen
-assets are bundled — the twelve used by the app (book, brilliant, great find,
-best, excellent, good, inaccuracy, mistake, miss, blunder, forced, and ingenious)
-plus the unused missed-win. Chess.com has no ingenious badge, so
-`classification-ingenious.svg` is our own artwork (a violet spark) and is covered
-by this project's license like the rest of the source. The UI falls back to its
-own glyph if an asset is missing. The remaining badge artwork stays Chess.com's,
-is not covered by this project's Apache-2.0 license, and is bundled for local use
-only.
+`web/public/badges/` so reviews render without a network connection. Fourteen
+assets are bundled — the thirteen used by the app (book, brilliant, great find,
+best, excellent, tricky, good, inaccuracy, mistake, miss, blunder, forced, and
+ingenious) plus the unused missed-win. Chess.com publishes no ingenious or tricky
+badge, so `classification-ingenious.svg` (a violet spark) and
+`classification-tricky.svg` (a fuchsia question mark) are our own artwork and are
+covered by this project's license like the rest of the source. The UI falls back
+to its own glyph if an asset is missing. The remaining badge artwork stays
+Chess.com's, is not covered by this project's Apache-2.0 license, and is bundled
+for local use only.
 
 The piece icons in informational-lesson move text use Chess.com's "Chess V3"
 icon font, mirrored from

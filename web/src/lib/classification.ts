@@ -109,6 +109,7 @@ const QUALITY_PHRASES: Readonly<Record<MoveQuality, string>> = {
   great: 'is a great move',
   best: 'is best',
   excellent: 'is excellent',
+  tricky: 'is tricky',
   good: 'is a good move',
   inaccuracy: 'is an inaccuracy',
   mistake: 'is a mistake',

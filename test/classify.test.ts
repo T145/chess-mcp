@@ -1,7 +1,13 @@
 import { Chess, type Move } from 'chess.js';
 import { describe, expect, it } from 'vitest';
 
-import { buildReview, lineCpWhite, REVIEW_THRESHOLDS } from '../src/shared/classify.js';
+import {
+  buildReview,
+  lineCpWhite,
+  trickyArrows,
+  REVIEW_THRESHOLDS,
+  type HumanRead
+} from '../src/shared/classify.js';
 import type { PositionEval, RawEngineLine } from '../src/engine/uci.js';
 import type { Color, GameStatus, MoveRecord } from '../src/shared/protocol.js';
 import { MATE_CP, mateDistance, mateScore, winProbability } from '../src/shared/eval.js';
@@ -20,6 +26,46 @@ function line(fen: string, cpWhite: number, uci: string, multipv = 1): RawEngine
   const cp = turnOf(fen) === 'white' ? cpWhite : -cpWhite;
   return { multipv, cp, mate: null, pv: [uci], depth: 14, bound: false };
 }
+
+/**
+ * One-move review whose played move was not the engine's choice, so its label
+ * comes from the win-probability band it landed in and the threats it carries.
+ */
+function playedMove(options: {
+  readonly fen: string;
+  readonly san: string;
+  readonly bestUci: string;
+  readonly cpBefore: number;
+  readonly cpAfter: number;
+  /** The engine's reply to the played move, in UCI; empty when none is given. */
+  readonly replyPv?: readonly string[];
+  /** Maia's read of the move at the game's ratings, when the test wants one. */
+  readonly human?: HumanRead;
+}) {
+  const chess = new Chess(options.fen);
+  const move = chess.move(options.san);
+  const after = chess.fen();
+  const reply =
+    options.replyPv && options.replyPv.length > 0
+      ? replyEvaluation(after, options.cpAfter, options.replyPv)
+      : evaluation(after, options.cpAfter, null);
+  return buildReview({
+    gameId: 'played-move',
+    initialFen: options.fen,
+    moves: [record(move)],
+    fens: [options.fen, after],
+    analyses: [evaluation(options.fen, options.cpBefore, options.bestUci), reply],
+    finalStatus: PLAYING,
+    engineName: 'Fakefish',
+    depth: 14,
+    durationMs: 1,
+    human: options.human ? [options.human] : null,
+    now: 1
+  });
+}
+
+/** A knight fork of two loose rooks, one good move behind the engine's Nc6. */
+const FORK_FEN = '1r1r3k/8/8/8/1N6/8/8/4K3 w - - 0 1';
 
 /** A mate score from the side-to-move's point of view, as Stockfish reports it. */
 function mateLine(mate: number): RawEngineLine {
@@ -356,8 +402,10 @@ describe('review classification', { tags: ['unit'] }, () => {
     expect(review.moves[0]?.quality).not.toBe('brilliant');
   });
 
-  it('keeps a sustained exchange sacrifice brilliant while the game is in the balance', () => {
-    // Same exchange sacrifice as 37.Kh3, but with a balanced evaluation.
+  it('does not call a move brilliant when the piece was already hanging', () => {
+    // 37.Kh3 in the same position as above, now balanced: the rook on a7 was
+    // en prise before the move too, so the king step found no sacrifice — the
+    // offer has to be the move's own.
     const review = brilliantCandidate({
       fen: '1Qn5/R2B1pk1/6p1/3p2r1/2pPp2p/1nP1P3/5PK1/8 w - - 0 37',
       san: 'Kh3',
@@ -366,7 +414,7 @@ describe('review classification', { tags: ['unit'] }, () => {
       replyPv: ['c8a7', 'b8a7', 'b3d2', 'd7e6', 'g5f5', 'e6f5']
     });
 
-    expect(review.moves[0]?.quality).toBe('brilliant');
+    expect(review.moves[0]?.quality).toBe('best');
   });
 
   it('keeps a sound queen move as best when nothing can capture it', () => {
@@ -580,7 +628,7 @@ describe('ingenious classification', { tags: ['unit'] }, () => {
 
   it('does not upgrade a move that offers less than the position already did', () => {
     // The rook returns from a7, so the position after Kh3 offers fewer captures
-    // than it did before the move.
+    // than it did before the move: neither ingenious nor a new sacrifice.
     const review = brilliantCandidate({
       fen: '1Qn5/R2B1pk1/6p1/3p2r1/2pPp2p/1nP1P3/5PK1/8 w - - 0 37',
       san: 'Kh3',
@@ -589,7 +637,8 @@ describe('ingenious classification', { tags: ['unit'] }, () => {
       replyPv: ['c8a7', 'b8a7', 'b3d2', 'd7e6', 'g5f5', 'e6f5']
     });
 
-    expect(review.moves[0]?.quality).toBe('brilliant');
+    expect(review.moves[0]?.quality).not.toBe('ingenious');
+    expect(review.moves[0]?.quality).toBe('best');
   });
 
   it('does not call an equal recapture ingenious (4.Nxc6 in a recent Maia game)', () => {
@@ -632,5 +681,305 @@ describe('ingenious classification', { tags: ['unit'] }, () => {
 
     expect(review.moves.filter((move) => move.quality === 'ingenious')).toHaveLength(1);
     expect(review.moves.at(-1)?.ply).toBe(SAMPLE_GAMES[0].ply);
+  });
+});
+
+describe('tricky classification', { tags: ['unit'] }, () => {
+  it('relabels a good move that forks two loose rooks', () => {
+    const review = playedMove({
+      fen: FORK_FEN,
+      san: 'Nc6',
+      bestUci: 'b4d5',
+      cpBefore: 0,
+      cpAfter: -40
+    });
+
+    expect(review.moves[0]?.quality).toBe('tricky');
+    expect(review.counts.white.tricky).toBe(1);
+    expect(review.counts.white.good).toBe(0);
+  });
+
+  it('relabels an inaccuracy that forks, and leaves the band alone otherwise', () => {
+    const forked = playedMove({
+      fen: FORK_FEN,
+      san: 'Nc6',
+      bestUci: 'b4d5',
+      cpBefore: 0,
+      cpAfter: -60
+    });
+    const quiet = playedMove({
+      fen: FORK_FEN,
+      san: 'Nc2',
+      bestUci: 'b4c6',
+      cpBefore: 0,
+      cpAfter: -60
+    });
+
+    expect(forked.moves[0]?.quality).toBe('tricky');
+    expect(quiet.moves[0]?.quality).toBe('inaccuracy');
+  });
+
+  it('keeps an excellent forking move excellent', () => {
+    const review = playedMove({
+      fen: FORK_FEN,
+      san: 'Nc6',
+      bestUci: 'b4d5',
+      cpBefore: 0,
+      cpAfter: -10
+    });
+
+    expect(review.moves[0]?.quality).toBe('excellent');
+  });
+
+  it('keeps a good move good when the engine’s own choice forks too', () => {
+    // Nb5 forks a7 and c7; the engine prefers Nd5, which forks c7 and e7.
+    const review = playedMove({
+      fen: '7k/r1r1r3/8/8/8/2N5/8/6K1 w - - 0 1',
+      san: 'Nb5',
+      bestUci: 'c3d5',
+      cpBefore: 0,
+      cpAfter: -40
+    });
+
+    expect(review.moves[0]?.quality).toBe('good');
+  });
+
+  it('does not call a retreat tricky, however much it forks', () => {
+    // Nf4 walks the knight back to the fourth rank and attacks both rooks.
+    const review = playedMove({
+      fen: '7k/8/8/3N3r/8/3r4/8/4K3 w - - 0 1',
+      san: 'Nf4',
+      bestUci: 'd5f6',
+      cpBefore: 0,
+      cpAfter: -40
+    });
+
+    expect(review.moves[0]?.quality).toBe('good');
+  });
+
+  it('does not call a simple recapture tricky', () => {
+    // 1...Rxe2 2.Nxe2: the knight recaptures on e2 and forks both rooks.
+    const start = '4r2k/8/8/8/3r1r2/2N5/4P3/6K1 b - - 0 1';
+    const afterRxe2 = '7k/8/8/8/3r1r2/2N5/4r3/6K1 w - - 0 1';
+    const afterNxe2 = '7k/8/8/8/3r1r2/8/4N3/6K1 b - - 1 1';
+    const chess = new Chess(start);
+    const moves: MoveRecord[] = [record(chess.move('Rxe2')), record(chess.move('Nxe2'))];
+    const review = buildReview({
+      gameId: 'recapture-tricky',
+      initialFen: start,
+      moves,
+      fens: [start, afterRxe2, afterNxe2],
+      analyses: [
+        evaluation(start, 0, 'e8e2'),
+        evaluation(afterRxe2, 0, 'c3d5'),
+        evaluation(afterNxe2, -40, null)
+      ],
+      finalStatus: PLAYING,
+      engineName: 'Fakefish',
+      depth: 14,
+      durationMs: 1,
+      now: 1
+    });
+
+    expect(review.moves[1]?.san).toBe('Nxe2');
+    expect(review.moves[1]?.quality).toBe('good');
+  });
+
+  it('relabels a good move that threatens mate in one', () => {
+    // 3.Qh5 threatens Qxf7#; the engine would rather develop with Nf3.
+    const review = playedMove({
+      fen: 'r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/8/PPPP1PPP/RNBQK1NR w KQkq - 3 3',
+      san: 'Qh5',
+      bestUci: 'g1f3',
+      cpBefore: 0,
+      cpAfter: -40
+    });
+
+    expect(review.moves[0]?.quality).toBe('tricky');
+  });
+
+  it('relabels a good move that sacrifices a piece', () => {
+    // 1.Bh6 gxh6: the bishop steps in front of the g7 pawn while the engine
+    // would rather step back with Bh4.
+    const review = playedMove({
+      fen: '4k3/6pp/8/6B1/8/8/8/4K3 w - - 0 1',
+      san: 'Bh6',
+      bestUci: 'g5h4',
+      cpBefore: 0,
+      cpAfter: -40,
+      replyPv: ['g7h6']
+    });
+
+    expect(review.moves[0]?.quality).toBe('tricky');
+  });
+
+  it('relabels the knight sacrifice Chess.com shows as tricky (4.Nxf7)', () => {
+    // 1.e4 e5 2.Nf3 Nf6 3.Nxe5 d6 4.Nxf7: a knight for two pawns, which the
+    // engine would rather not play (4.Nf3), and black's king is dragged out.
+    const review = playedMove({
+      fen: 'rnbqkb1r/ppp2ppp/3p1n2/4N3/4P3/8/PPPP1PPP/RNBQKB1R w KQkq - 0 4',
+      san: 'Nxf7',
+      bestUci: 'e5f3',
+      cpBefore: 30,
+      cpAfter: -60,
+      replyPv: ['e8f7', 'd2d4']
+    });
+
+    expect(review.moves[0]?.quality).toBe('tricky');
+  });
+
+  it('does not call an equal trade a sacrifice', () => {
+    // 1.Bxf6 gxf6 wins a knight and gives the bishop back: a trade, not a sacrifice.
+    const review = playedMove({
+      fen: '4k3/5p1p/5n2/6B1/8/8/8/4K3 w - - 0 1',
+      san: 'Bxf6',
+      bestUci: 'g5h4',
+      cpBefore: 0,
+      cpAfter: -40,
+      replyPv: ['g7f6']
+    });
+
+    expect(review.moves[0]?.quality).toBe('good');
+  });
+
+  it('does not call castling tricky, even when the engine wanted something else', () => {
+    // 1.e4 e5 2.Nf3 Nc6 3.Bc4 Bc5 4.O-O: the ordinary move of every game.
+    const review = playedMove({
+      fen: 'r1bqk1nr/pppp1ppp/2n5/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 5 4',
+      san: 'O-O',
+      bestUci: 'd2d3',
+      cpBefore: 30,
+      cpAfter: -10,
+      replyPv: ['g8f6']
+    });
+
+    expect(review.moves[0]?.quality).toBe('good');
+  });
+
+  it('does not call a queen attack on one loose knight a fork (8.Qe2)', () => {
+    // technopilot vs H4RTHUN 8.Qe2: Chess.com calls it an inaccuracy and the
+    // game has no tricky move. The queen eyes the loose knight on e4, but the
+    // a6 pawn it also touches is defended, so there is no fork to see.
+    const review = playedMove({
+      fen: 'r1bqkb1r/p1pp1ppp/p7/3PN3/4n3/P7/1PP2PPP/RNBQK2R w KQkq - 1 8',
+      san: 'Qe2',
+      bestUci: 'e1g1',
+      cpBefore: 243,
+      cpAfter: 207
+    });
+
+    expect(review.moves[0]?.quality).toBe('good');
+  });
+
+  it('relabels a move whose threat is one move away (9...Rc8)', () => {
+    // haweakere vs technopilot, 9...Rc8: Chess.com says "you are threatening to
+    // win material through a fork" — ...Qa5+ checks the king and wins the loose
+    // bishop on b5. The engine would rather play 9...Ne7.
+    const review = playedMove({
+      fen: 'r2qk1nr/pp3ppp/2n1p3/1BbpP3/5P2/5Q1P/PPP3P1/RNB1K2R b KQkq - 1 9',
+      san: 'Rc8',
+      bestUci: 'g8e7',
+      cpBefore: -108,
+      cpAfter: -52
+    });
+
+    expect(review.moves[0]?.quality).toBe('tricky');
+  });
+
+  it('does not call a check that only touches a loose pawn a fork', () => {
+    // Qe8+ attacks the pawn on b5 as well as the king, which wins a pawn rather
+    // than a piece: an attack, not a fork.
+    const review = playedMove({
+      fen: '6k1/8/8/1p6/8/8/4Q3/4K3 w - - 0 1',
+      san: 'Qe8+',
+      bestUci: 'e2e5',
+      cpBefore: 0,
+      cpAfter: -40
+    });
+
+    expect(review.moves[0]?.quality).toBe('good');
+  });
+
+  it('drops the label when a player of the mover’s rating plays it anyway', () => {
+    // Maia at the game's ratings puts 9...Rc8 at 2.6% — a move most players
+    // there would not play. A move those players do play is ordinary, however
+    // much it threatens.
+    const rare = playedMove({
+      fen: 'r2qk1nr/pp3ppp/2n1p3/1BbpP3/5P2/5Q1P/PPP3P1/RNB1K2R b KQkq - 1 9',
+      san: 'Rc8',
+      bestUci: 'g8e7',
+      cpBefore: -108,
+      cpAfter: -52,
+      human: { winBefore: 59.8, winAfter: 54.8, played: 0.026 }
+    });
+    const routine = playedMove({
+      fen: 'r2qk1nr/pp3ppp/2n1p3/1BbpP3/5P2/5Q1P/PPP3P1/RNB1K2R b KQkq - 1 9',
+      san: 'Rc8',
+      bestUci: 'g8e7',
+      cpBefore: -108,
+      cpAfter: -52,
+      human: { winBefore: 59.8, winAfter: 54.8, played: 0.4 }
+    });
+
+    expect(rare.moves[0]?.quality).toBe('tricky');
+    expect(routine.moves[0]?.quality).toBe('inaccuracy');
+  });
+
+  it('draws the threat behind a tricky move, the way Chess.com does', () => {
+    // 9...Rc8 threatens ...Qa5+, a check that forks the king on e1 and the
+    // hanging bishop on b5.
+    const before = 'r2qk1nr/pp3ppp/2n1p3/1BbpP3/5P2/5Q1P/PPP3P1/RNB1K2R b KQkq - 1 9';
+    const after = '2rqk1nr/pp3ppp/2n1p3/1BbpP3/5P2/5Q1P/PPP3P1/RNB1K2R w KQk - 2 10';
+
+    expect(trickyArrows(before, after, 'a8c8', 'black')).toEqual([
+      { from: 'a5', to: 'e1' },
+      { from: 'a5', to: 'b5' }
+    ]);
+  });
+
+  it('calls the 11.Nxg6 knight sacrifice brilliant at the game’s ratings', () => {
+    // technopilot vs H4RTHUN 11.Nxg6: Chess.com calls it brilliant. The engine's
+    // own curve has White at 94% before the move, but at ~600 Elo Maia puts the
+    // same position at 53% — a coin flip, not a won game — so the sacrifice
+    // passes the "not completely winning" test and the label lands.
+    const atRating = playedMove({
+      fen: 'r2qkb1r/pbpp3p/p5p1/3PNp1Q/4n3/P1N5/1PP2PPP/R1B1K2R w KQkq - 0 11',
+      san: 'Nxg6',
+      bestUci: 'e5g6',
+      cpBefore: 731,
+      cpAfter: 733,
+      human: { winBefore: 53.1, winAfter: 75.0, played: 0.381 }
+    });
+    const withoutMaia = playedMove({
+      fen: 'r2qkb1r/pbpp3p/p5p1/3PNp1Q/4n3/P1N5/1PP2PPP/R1B1K2R w KQkq - 0 11',
+      san: 'Nxg6',
+      bestUci: 'e5g6',
+      cpBefore: 731,
+      cpAfter: 733
+    });
+
+    expect(atRating.moves[0]?.quality).toBe('brilliant');
+    expect(withoutMaia.moves[0]?.quality).not.toBe('brilliant');
+    expect(withoutMaia.moves[0]?.quality).toBe('best');
+  });
+
+  it('leaves a fork alone in a position that is already decided', () => {
+    const won = playedMove({
+      fen: FORK_FEN,
+      san: 'Nc6',
+      bestUci: 'b4d5',
+      cpBefore: 800,
+      cpAfter: 660
+    });
+    const lost = playedMove({
+      fen: FORK_FEN,
+      san: 'Nc6',
+      bestUci: 'b4d5',
+      cpBefore: -800,
+      cpAfter: -1000
+    });
+
+    expect(won.moves[0]?.quality).toBe('good');
+    expect(lost.moves[0]?.quality).toBe('good');
   });
 });

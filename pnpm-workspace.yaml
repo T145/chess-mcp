@@ -1,13 +1,6 @@
-# pnpm 12 build-script approval and release-age policy.
+# pnpm 12 build-script approval. Add minimumReleaseAgeExclude entries here when
+# a newly published version must bypass the workspace release-age policy.
 allowBuilds:
   better-sqlite3: true
   esbuild: true
   onnxruntime-node: false
-minimumReleaseAgeExclude:
-  - '@oxlint-tsgolint/darwin-arm64@7.0.2009'
-  - '@oxlint-tsgolint/darwin-x64@7.0.2009'
-  - '@oxlint-tsgolint/linux-arm64@7.0.2009'
-  - '@oxlint-tsgolint/linux-x64@7.0.2009'
-  - '@oxlint-tsgolint/win32-arm64@7.0.2009'
-  - '@oxlint-tsgolint/win32-x64@7.0.2009'
-  - oxlint-tsgolint@7.0.2009

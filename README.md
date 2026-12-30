@@ -2017,7 +2017,7 @@ The workflow already has the two requirements: `permissions: id-token: write`,
 and no `NODE_AUTH_TOKEN`. It sets no `registry-url` either: `actions/setup-node`
 v7 no longer writes a dummy token into `.npmrc`, and trusted publishing
 exchanges GitHub's OIDC token for a short-lived registry token instead. Keep
-pnpm at **11.1.3+** (this repo pins 12.29.0 through `packageManager`), because
+pnpm at **11.1.3+** (this repo pins 12.31.0 through `packageManager`), because
 older versions sent the literal `${NODE_AUTH_TOKEN}` placeholder into that file.
 On a public repository publishing a public package, provenance attestations are
 attached automatically — no `--provenance` flag is needed.

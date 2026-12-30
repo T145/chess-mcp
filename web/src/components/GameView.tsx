@@ -25,6 +25,7 @@ import {
   reviewMode,
   type BoardMode
 } from '../lib/boardMode';
+import { reviewArrows, type BoardArrow } from '../lib/boardArrows';
 import { saveCourseToken } from '../lib/courseAuth';
 import { courseFromGame } from '../lib/gameCourse';
 import { mergeCourse, mergeEngine, mergeGame, mergeReview, removeGame, useLive } from '../lib/live';
@@ -38,7 +39,6 @@ import { useBoardOrientation } from '../lib/useBoardOrientation';
 import { useCopyToClipboard } from '../lib/useCopyToClipboard';
 import type { StoredAccount } from '../lib/account';
 import { navigate } from '../lib/router';
-import { bestMoveArrow } from '../lib/review';
 import { describeStatus, resultLabel } from '../lib/status';
 import { CopyButton } from './CopyButton';
 import { DeleteButton } from './DeleteButton';
@@ -182,12 +182,19 @@ function GameSession({
     if (!continuation) return null;
     return { from: continuation.uci.slice(0, 2), to: continuation.uci.slice(2, 4) };
   }, [game, openingBook, deviationPly, shownPly]);
-  // The book arrow replaces the engine arrow on the deviating ply; two arrows
-  // pointing at different "should have played" moves would be confusing.
-  const bestArrow = useMemo(
-    () => (bookArrow ? null : bestMoveArrow(review, reviewPly)),
-    [bookArrow, review, reviewPly]
-  );
+  // Every arrow the review draws for the shown ply: the engine's best-move hint
+  // (the book arrow replaces it while leaving theory), the forks it set up, and
+  // the moves it enabled.
+  const boardArrows = useMemo<readonly BoardArrow[]>(() => {
+    if (!review || reviewPly === null || reviewPly < 1) return [];
+    return reviewArrows({
+      review,
+      ply: reviewPly,
+      beforeFen: fenAtPly(game, reviewPly - 1),
+      afterFen: fenAtPly(game, reviewPly),
+      bookMove: bookArrow
+    });
+  }, [bookArrow, game, review, reviewPly]);
   // Colors can only be exchanged before the first move, and only by a seated player.
   const canSwapColors =
     identity !== null && game.status.phase === 'playing' && game.moves.length === 0;
@@ -482,8 +489,7 @@ function GameSession({
           canMove={canMove}
           busy={busy}
           onMove={makeMove}
-          bestMove={bestArrow}
-          bookMove={bookArrow}
+          arrows={boardArrows}
           moveQuality={displayedQuality}
           previewing={previewing}
         />

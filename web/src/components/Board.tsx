@@ -1,13 +1,15 @@
 import { Chess, SQUARES, type Square } from 'chess.js';
-import { Chessboard, getRelativeCoords } from 'react-chessboard';
+import { Chessboard } from 'react-chessboard';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 
 import type { MoveInput, MoveQuality, MoveRecord, PublicGame } from '../../../src/shared/protocol';
+import type { BoardArrow } from '../lib/boardArrows';
 import { createPieceRenderers, PieceImage } from '../lib/pieceRenderers';
 import { useBoardTheme } from '../lib/boardThemes';
 import { usePieceTheme } from '../lib/pieceThemes';
 import { badgePosition } from '../lib/boardGeometry';
 import { QUALITY_STYLES } from '../lib/review';
+import { BoardArrows } from './BoardArrows';
 import { MoveBadge } from './MoveBadge';
 
 interface BoardProps {
@@ -22,17 +24,12 @@ interface BoardProps {
   readonly position?: string;
   /** Review/course mode: highlight this move instead of the game's last move. */
   readonly lastMove?: MoveRecord | null;
-  /** Review mode: draw a green arrow to the engine's recommended move. */
-  readonly bestMove?: { readonly from: string; readonly to: string } | null;
+  /** Review mode: arrows for the engine's choice, forks, and enabled moves. */
+  readonly arrows?: readonly BoardArrow[];
   /** Preview mode: veils the board while walking an engine variation. */
   readonly previewMode?: boolean;
   /** Review mode: Chess.com-style badge and square colours for this move. */
   readonly moveQuality?: MoveQuality | null;
-  /**
-   * The book continuation to point at when the played move left theory. Drawn
-   * in the book colour; when both this and `bestMove` are set, this one wins.
-   */
-  readonly bookMove?: { readonly from: string; readonly to: string } | null;
 }
 
 interface PendingPromotion {
@@ -40,119 +37,10 @@ interface PendingPromotion {
   to: string;
 }
 
-interface ArrowGeometry {
-  stem: string;
-  head: string;
-}
-
-interface Point {
-  x: number;
-  y: number;
-}
-
-const SQUARE_NAME = /^[a-h][1-8]$/u;
-
-function formatPoint(point: Readonly<Point>): string {
-  return `${point.x.toFixed(2)},${point.y.toFixed(2)}`;
-}
-
-/**
- * A knight is the only piece that changes file and rank by 1 and 2, so the
- * shape can be inferred from the squares alone. Returns the elbow of the L
- * (travelling the two-square leg first), or null for every other move.
- */
-function knightElbow(
-  fromSquare: string,
-  toSquare: string,
-  from: Readonly<Point>,
-  to: Readonly<Point>
-): Point | null {
-  if (!SQUARE_NAME.test(fromSquare) || !SQUARE_NAME.test(toSquare)) return null;
-  const files = Math.abs((fromSquare.codePointAt(0) ?? 0) - (toSquare.codePointAt(0) ?? 0));
-  const ranks = Math.abs((fromSquare.codePointAt(1) ?? 0) - (toSquare.codePointAt(1) ?? 0));
-  if (!((files === 1 && ranks === 2) || (files === 2 && ranks === 1))) return null;
-  return ranks > files ? { x: from.x, y: to.y } : { x: to.x, y: from.y };
-}
-
-const BOARD_VIEWBOX = 2048;
-const BOARD_COLUMNS = 8;
-const BOARD_ROWS = 8;
-const SQUARE_SIZE = BOARD_VIEWBOX / BOARD_COLUMNS;
-
-/** Chess.com-like green recommendation arrow, in fractions of a square. */
-const ARROW_COLOR = 'rgba(151, 189, 77, 0.92)';
-/** The book badge's brown, reused for the "theory move" arrow. */
-const BOOK_ARROW_COLOR = 'rgba(213, 164, 125, 0.92)';
-const ARROW_START_OFFSET = 0.3;
-const ARROW_TIP_INSET = 0.1;
-const ARROW_HEAD_LENGTH = 0.36;
-const ARROW_HEAD_HALF_WIDTH = 0.26;
-const ARROW_STEM_WIDTH = 0.2;
-
-/**
- * Build a clean arrow with a stem that stops at the triangle's base. Drawing
- * the head separately avoids react-chessboard's marker/stem overlap. Knight
- * arrows turn at a sharp right angle so they trace the piece's L-shaped path.
- */
-function arrowGeometry(
-  orientation: 'white' | 'black',
-  fromSquare: string,
-  toSquare: string
-): ArrowGeometry | null {
-  if (fromSquare === toSquare) return null;
-  if (!SQUARE_NAME.test(fromSquare) || !SQUARE_NAME.test(toSquare)) return null;
-  const from = getRelativeCoords(orientation, BOARD_VIEWBOX, BOARD_COLUMNS, BOARD_ROWS, fromSquare);
-  const to = getRelativeCoords(orientation, BOARD_VIEWBOX, BOARD_COLUMNS, BOARD_ROWS, toSquare);
-  const dx = to.x - from.x;
-  const dy = to.y - from.y;
-  if (Math.hypot(dx, dy) < 1) return null;
-
-  const elbow = knightElbow(fromSquare, toSquare, from, to);
-
-  // The head always follows the stem's final leg — the short leg of a knight's L.
-  const approachX = elbow ? to.x - elbow.x : dx;
-  const approachY = elbow ? to.y - elbow.y : dy;
-  const approachLength = Math.hypot(approachX, approachY);
-  const ux = approachX / approachLength;
-  const uy = approachY / approachLength;
-  const px = -uy;
-  const py = ux;
-
-  // Leave the origin square along the first leg (the long one for a knight).
-  const leadX = elbow ? elbow.x - from.x : dx;
-  const leadY = elbow ? elbow.y - from.y : dy;
-  const leadLength = Math.hypot(leadX, leadY);
-  const start = {
-    x: from.x + (leadX / leadLength) * SQUARE_SIZE * ARROW_START_OFFSET,
-    y: from.y + (leadY / leadLength) * SQUARE_SIZE * ARROW_START_OFFSET
-  };
-  const tip = {
-    x: to.x - ux * SQUARE_SIZE * ARROW_TIP_INSET,
-    y: to.y - uy * SQUARE_SIZE * ARROW_TIP_INSET
-  };
-  const base = {
-    x: tip.x - ux * SQUARE_SIZE * ARROW_HEAD_LENGTH,
-    y: tip.y - uy * SQUARE_SIZE * ARROW_HEAD_LENGTH
-  };
-  const halfWidth = SQUARE_SIZE * ARROW_HEAD_HALF_WIDTH;
-  const left = { x: base.x + px * halfWidth, y: base.y + py * halfWidth };
-  const right = { x: base.x - px * halfWidth, y: base.y - py * halfWidth };
-
-  let stem: string;
-  if (elbow) {
-    // Sharp right-angle elbow so the arrow traces the piece's L-shaped path.
-    stem = `M${formatPoint(start)} L${formatPoint(elbow)} L${formatPoint(base)}`;
-  } else {
-    stem = `M${formatPoint(start)} L${formatPoint(base)}`;
-  }
-
-  return {
-    stem,
-    head: `${formatPoint(tip)} ${formatPoint(left)} ${formatPoint(right)}`
-  };
-}
-
 const SQUARE_SET = new Set<string>(SQUARES);
+
+/** Shared empty arrow list, so the default prop keeps a stable reference. */
+const NO_ARROWS: readonly BoardArrow[] = [];
 
 function isSquare(value: string): value is Square {
   return SQUARE_SET.has(value);
@@ -175,10 +63,9 @@ export function Board({
   onIllegalMove,
   position,
   lastMove: lastMoveOverride,
-  bestMove,
+  arrows = NO_ARROWS,
   previewMode = false,
-  moveQuality = null,
-  bookMove = null
+  moveQuality = null
 }: BoardProps) {
   const fen = position ?? game?.fen ?? '8/8/8/8/8/8/8/8 w - - 0 1';
   const lastMove = lastMoveOverride === undefined ? (game?.lastMove ?? null) : lastMoveOverride;
@@ -188,8 +75,8 @@ export function Board({
   const promotionDialog = useRef<HTMLDialogElement>(null);
   const [positionFen, setPositionFen] = useState(fen);
   const shellRef = useRef<HTMLDivElement>(null);
-  // The badge and the arrows are placed in board pixels, so the board's pixel
-  // size has to be known here instead of delegated to CSS percentages.
+  // The review badge is placed in board pixels, so the board's pixel size has to
+  // be known here instead of delegated to CSS percentages.
   const [boardPixels, setBoardPixels] = useState(0);
   useLayoutEffect(() => {
     const element = shellRef.current;
@@ -368,12 +255,6 @@ export function Board({
 
   const promotionColor = chess.turn() === 'w' ? 'white' : 'black';
 
-  // Played moves are shown by the lit from/to squares; the arrow points out
-  // either the engine's recommendation or, after leaving theory, the book move.
-  const arrow = bookMove ?? bestMove;
-  const arrowShape = arrow ? arrowGeometry(orientation, arrow.from, arrow.to) : null;
-  const arrowColor = bookMove ? BOOK_ARROW_COLOR : ARROW_COLOR;
-
   return (
     <div className="relative">
       <div ref={shellRef} className="board-shell">
@@ -424,29 +305,7 @@ export function Board({
           <MoveBadge quality={moveQuality} size="100%" className="h-full w-full" />
         </div>
       )}
-      {arrowShape && (
-        <svg
-          viewBox={`0 0 ${BOARD_VIEWBOX} ${BOARD_VIEWBOX}`}
-          className="pointer-events-none absolute inset-0 z-30 h-full w-full"
-          aria-hidden="true"
-        >
-          <path
-            d={arrowShape.stem}
-            fill="none"
-            stroke={arrowColor}
-            strokeWidth={SQUARE_SIZE * ARROW_STEM_WIDTH}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-          <polygon
-            points={arrowShape.head}
-            fill={arrowColor}
-            stroke={arrowColor}
-            strokeWidth={SQUARE_SIZE * 0.04}
-            strokeLinejoin="round"
-          />
-        </svg>
-      )}
+      <BoardArrows arrows={arrows} orientation={orientation} />
 
       <dialog
         ref={promotionDialog}

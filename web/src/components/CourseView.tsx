@@ -17,6 +17,7 @@ import {
 import type { MoveInput, MoveRecord } from '../../../src/shared/protocol';
 import type { StoredAccount } from '../lib/account';
 import { api } from '../lib/api';
+import type { BoardArrow } from '../lib/boardArrows';
 import { courseAuthorPrompt, getCourseToken } from '../lib/courseAuth';
 import { displayCourseTitle } from '../lib/courseDisplay';
 import {
@@ -259,6 +260,10 @@ function CourseSession({
     const fen = fens[ply];
     return san && fen ? sanArrow(fen, san) : null;
   }, [currentStep, fens, hint, ply]);
+
+  const hintArrows: readonly BoardArrow[] = hintArrow
+    ? [{ from: hintArrow.from, to: hintArrow.to, tone: 'best' }]
+    : [];
 
   const completed = useMemo(() => new Set(progress.completed), [progress.completed]);
   const doneSteps =
@@ -824,7 +829,7 @@ function CourseSession({
                 onMove={handleMove}
                 onIllegalMove={handleIllegalMove}
                 lastMove={boardLastMove}
-                bestMove={hintArrow}
+                arrows={hintArrows}
               />
             </div>
           </div>

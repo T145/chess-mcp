@@ -1183,7 +1183,25 @@ review alongside the game. Open the **Review** tab on the game page (or call the
   navigation buttons) to step through the game on the board, with the clock as
   it stood after that move. The board highlights the played move in the badge's
   colour, pins the badge to the destination square's top-right corner, and draws
-  a Chess.com-style green arrow for the engine's recommended move.
+  arrows for the engine's choice, the moves the played move enabled, and the
+  forks it set up.
+
+The review board draws these arrows for the ply you are viewing:
+
+- **best move** — a green arrow with the best-move icon in its head, pointing at
+  the engine's choice: after an inaccuracy, mistake, miss, or blunder it shows
+  what should have been played, and when a strong move (best, great, or
+  excellent) still left a better one it shows that alternative;
+- **enabled moves** — yellow arrows for castling the move freed and for a blocked
+  bishop or knight that can now develop. For example, 6.Be2 enables O-O, and
+  6...e6 frees the f8 bishop, which the engine's line develops to d6;
+- **forks** — unnumbered yellow arrows from the moved piece to each piece it
+  newly forks (two or more). A fork the opponent can capture outright is left
+  out.
+
+Enabled-move and fork arrows are skipped when the mover is in check or the move
+gives check, because the legal moves on either side are then only check evasions.
+On a ply that left theory, the brown book arrow still replaces the engine arrow.
 
 ### Engine setup
 

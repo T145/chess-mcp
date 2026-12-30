@@ -1,4 +1,5 @@
 import type { Color, MoveInput, MoveQuality, MoveRecord } from '../../../../src/shared/protocol';
+import type { BoardArrow } from '../../lib/boardArrows';
 import { useFitSquare, useMeasuredHeight } from '../../lib/useFitSquare';
 import { useMediaQuery } from '../../lib/useMediaQuery';
 import { Board } from '../Board';
@@ -68,6 +69,9 @@ export function AnalysisBoardColumn({
   const boardFrameStyle = boardSize > 0 ? { width: boardSize } : undefined;
   const groupStyle =
     boardSize > 0 ? { width: boardSize + EVAL_BAR_WIDTH + EVAL_BAR_GAP } : undefined;
+  const arrows: readonly BoardArrow[] = bestMove
+    ? [{ from: bestMove.from, to: bestMove.to, tone: 'best' }]
+    : [];
 
   return (
     <section className="flex min-h-0 min-w-0 flex-col">
@@ -88,7 +92,7 @@ export function AnalysisBoardColumn({
                 canMove
                 onMove={onMove}
                 lastMove={lastMove}
-                bestMove={bestMove}
+                arrows={arrows}
                 moveQuality={moveQuality}
               />
             </div>

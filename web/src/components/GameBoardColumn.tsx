@@ -9,6 +9,7 @@ import type {
   PublicGame
 } from '../../../src/shared/protocol';
 import type { StoredAccount } from '../lib/account';
+import type { BoardArrow } from '../lib/boardArrows';
 import { opposite } from '../lib/gameView';
 import { seatProfile, type SeatProfiles } from '../lib/seatProfiles';
 import { activeColor } from '../lib/status';
@@ -42,8 +43,7 @@ interface GameBoardColumnProps {
   readonly canMove: boolean;
   readonly busy: boolean;
   readonly onMove: (move: Readonly<MoveInput>) => void;
-  readonly bestMove: { readonly from: string; readonly to: string } | null;
-  readonly bookMove: { readonly from: string; readonly to: string } | null;
+  readonly arrows: readonly BoardArrow[];
   readonly moveQuality: MoveQuality | null;
   readonly previewing: boolean;
 }
@@ -69,8 +69,7 @@ export function GameBoardColumn({
   canMove,
   busy,
   onMove,
-  bestMove,
-  bookMove,
+  arrows,
   moveQuality,
   previewing
 }: Readonly<GameBoardColumnProps>) {
@@ -128,8 +127,7 @@ export function GameBoardColumn({
                 orientation={orientation}
                 canMove={canMove && !busy}
                 onMove={onMove}
-                bestMove={previewing ? null : bestMove}
-                bookMove={previewing ? null : bookMove}
+                arrows={previewing ? [] : arrows}
                 moveQuality={previewing ? null : moveQuality}
                 previewMode={previewing}
                 {...(isReviewing ? { position: view.fen, lastMove: view.lastMove } : {})}

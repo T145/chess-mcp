@@ -1568,9 +1568,15 @@ board preview of the position after it, with the from/to squares tinted.
 The **Games** tab lists saved games with moves; loading one replays it onto the
 board and adds a **Review** link to its game page. The **Explore** tab reads the
 local opening book: it names the current opening and lists the book moves from
-the position, each of which plays onto the board. A **Flip** control turns the
-board around. The board and eval bar reuse the same components and styling as
-the game review.
+the position, each of which plays onto the board. It also contains the **game
+explorer**: a masters table from the Lichess opening explorer (move, games,
+average rating, White/Draw/Black percentages, and notable games) alongside a
+**My games** table built from every finished saved game that passed through the
+position. Both tables play a move onto the board when clicked. Master results
+are cached in memory for a day; when the explorer is unreachable the local
+table still renders and the error is shown in the panel. A **Flip** control
+turns the board around. The board and eval bar reuse the same components and
+styling as the game review.
 
 ## MCP tools
 
@@ -1657,6 +1663,7 @@ Guest games still use the per-game seat token returned by create/join.
 | `GET /api/engine`                                 | Engine status: available / installing / unavailable / failed, download progress, depth                                                                                                                                                                                                                                                               |
 | `POST /api/engine/install`                        | Retry the automatic Stockfish install                                                                                                                                                                                                                                                                                                                |
 | `POST /api/analysis`                              | Stream position analysis for the analysis board `{ fen, depth?, multipv? }` as NDJSON `{ analysis }` snapshots, one per depth step (up to depth 50, three MultiPV lines by default, at most five); closing the request stops the search; `503` without an engine                                                                                     |
+| `GET /api/explorer?fen=…&source=…`                | Game explorer statistics for a position: `masters` from the Lichess masters database and `local` from saved finished games; `source=local` skips the remote lookup; a master failure still answers `200` with `masters: null` and an `error` text                                                                                                    |
 | `GET /api/openings`                               | Opening-book status: phase, position count, data provenance                                                                                                                                                                                                                                                                                          |
 | `GET /api/openings/book`                          | Position index as text (`ETag`/`304` aware); `503` until downloaded                                                                                                                                                                                                                                                                                  |
 | `GET /api/openings/catalog`                       | Named opening lines as text (`ETag`/`304` aware); `503` until built                                                                                                                                                                                                                                                                                  |

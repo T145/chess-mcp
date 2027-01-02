@@ -8,6 +8,7 @@ import {
 import type { Color, OpeningInfo } from '../../../../src/shared/protocol';
 import { parseUciMove, type BoardPreview, type PreviewHandlers } from '../../lib/analysis';
 import { OpeningLabel } from '../OpeningLabel';
+import { GameExplorer } from './GameExplorer';
 import { SanGlyphs } from './SanMoves';
 
 interface BookMove {
@@ -117,6 +118,8 @@ export function ExploreTab({
           )}
         </section>
       )}
+
+      <GameExplorer fen={fen} onPlayUci={onPlayUci} />
 
       <p className="text-[11px] leading-5 text-muted">
         Theory comes from the local opening book.{' '}

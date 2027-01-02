@@ -4,6 +4,7 @@ import type { ProgressRoutes } from '../courses/progress.js';
 import type { CourseRoutes } from '../courses/store.js';
 import type { BotInstallStatus } from '../bots/seat.js';
 import type { BoardRoutes } from '../boards/service.js';
+import type { ExplorerRoutes } from '../explorer/service.js';
 import type { PlatformRoutes } from '../profiles/platforms.js';
 import type { ProfileRoutes } from '../profiles/store.js';
 import type { WebReaderRoutes } from '../research/reader.js';
@@ -121,6 +122,8 @@ export interface AppOptions {
   readonly research?: WebReaderRoutes | null;
   /** LLM coaching for live games; defaults to an in-memory coach service. */
   readonly coach?: CoachRoutes | null;
+  /** Game explorer statistics; defaults to the Lichess masters explorer. */
+  readonly explorer?: ExplorerRoutes | null;
 }
 
 /**
@@ -147,6 +150,7 @@ export interface ServerContext {
   readonly bots: BotsRoutes | null;
   /** Coach chat and the agent loop are always enabled. */
   readonly coach: CoachRoutes;
+  readonly explorer: ExplorerRoutes;
 }
 
 /** Engine status used when engine review is not configured. */

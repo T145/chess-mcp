@@ -10,6 +10,7 @@ import { ProgressStore } from './courses/progress.js';
 import { BotDriver } from './bots/driver.js';
 import { installBots, isPresetInstalled } from './bots/cache.js';
 import { EngineManager } from './engine/manager.js';
+import { ExplorerService } from './explorer/service.js';
 import { openInBrowser } from './openBrowser.js';
 import { OpeningService } from './openings/service.js';
 import { ProfileStore } from './profiles/store.js';
@@ -293,7 +294,9 @@ async function main(): Promise<void> {
         }
       }
     : null;
+  const explorer = new ExplorerService();
   const { app, mcpHandler, courseMcpHandler } = createApp(store, {
+    explorer,
     review,
     pieceThemes,
     boards,

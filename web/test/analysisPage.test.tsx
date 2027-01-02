@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AnalysisRequest, PositionAnalysis } from '../../src/shared/analysis';
+import type { ExplorerResponse } from '../../src/shared/explorer';
 import { normalizeFen, type OpeningBook } from '../../src/shared/openings';
 import type { EngineStatus } from '../../src/shared/protocol';
 import {
@@ -40,6 +41,7 @@ const mocks = vi.hoisted(() => ({
       ) => Promise<void>
     >(),
   installEngine: vi.fn<() => Promise<{ engine: EngineStatus }>>(),
+  getExplorer: vi.fn<() => Promise<ExplorerResponse>>(),
   mergeEngine: vi.fn<(engine: EngineStatus) => void>()
 }));
 
@@ -51,7 +53,8 @@ vi.mock('../src/lib/live', () => ({
 vi.mock('../src/lib/api', () => ({
   api: {
     analyzePosition: mocks.analyzePosition,
-    installEngine: mocks.installEngine
+    installEngine: mocks.installEngine,
+    getExplorer: mocks.getExplorer
   }
 }));
 
@@ -142,6 +145,18 @@ beforeEach(() => {
     onUpdate({ ...base, lines: base.lines.slice(0, body.multipv ?? 3) });
   });
   mocks.installEngine.mockResolvedValue({ engine: availableEngine({ version: 'Stockfish 19' }) });
+  mocks.getExplorer.mockResolvedValue({
+    masters: null,
+    local: {
+      fen: START_FEN,
+      source: 'local',
+      opening: null,
+      totalGames: 0,
+      moves: [],
+      topGames: []
+    },
+    error: null
+  });
 });
 
 /** The latest stream request asked for this position with `multipv` lines. */

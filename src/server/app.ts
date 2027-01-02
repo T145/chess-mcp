@@ -8,6 +8,7 @@ import { CoachService } from '../coach/service.js';
 import { ProgressStore } from '../courses/progress.js';
 import { CourseStore } from '../courses/store.js';
 import { UserError } from '../errors.js';
+import { ExplorerService } from '../explorer/service.js';
 import { createMcpServer } from '../mcp.js';
 import { PlatformService } from '../profiles/platforms.js';
 import { ProfileStore } from '../profiles/store.js';
@@ -16,6 +17,7 @@ import { registerAnalysisRoutes } from './routes/analysis.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerCoachRoutes } from './routes/coach.js';
 import { registerCourseRoutes } from './routes/courses.js';
+import { registerExplorerRoutes } from './routes/explorer.js';
 import { registerGameRoutes } from './routes/games.js';
 import { registerPuzzleRoutes } from './routes/puzzles.js';
 import { registerSystemRoutes } from './routes/system.js';
@@ -101,11 +103,13 @@ export function createApp(store: Readonly<GameStore>, options: AppOptions = {}):
     courseProgress,
     engine: options.engine ?? null,
     bots: options.bots ?? null,
-    coach
+    coach,
+    explorer: options.explorer ?? new ExplorerService()
   };
 
   registerSystemRoutes(app, ctx);
   registerAnalysisRoutes(app, ctx);
+  registerExplorerRoutes(app, ctx);
   registerAuthRoutes(app, ctx);
   registerGameRoutes(app, ctx);
   registerCoachRoutes(app, ctx);

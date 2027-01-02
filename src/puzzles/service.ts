@@ -56,7 +56,7 @@ interface PuzzleInstallerLike {
 
 /** Minimal storage surface the service needs (easy to fake in tests). */
 interface PuzzleStorageLike {
-  count(): number;
+  count(source?: string): number;
   next(query?: Readonly<PuzzleQuery>, skipAttemptedBy?: string | null): StoredPuzzle | null;
   get(id: string): StoredPuzzle | null;
   insertMany(puzzles: readonly StoredPuzzle[]): void;
@@ -114,6 +114,8 @@ export class PuzzleService {
   private readonly now: () => number;
   private readonly enabled: boolean;
   private readonly log: (message: string) => void;
+  /** Step of the last logged miss per account and puzzle, to avoid duplicate rows. */
+  private readonly missLogged = new Map<string, number>();
   private readonly source: PuzzleSource;
   private status: PuzzleStatus;
   private progress: PuzzleProgress | null = null;
@@ -163,8 +165,11 @@ export class PuzzleService {
     };
 
     const count = this.storage.count();
+    // A cached Chess.com puzzle must not make the Lichess index look ready:
+    // next() serves only the Lichess sample, and setup still has to run.
+    const lichessCount = this.storage.count('lichess');
     this.status = {
-      phase: count > 0 ? 'ready' : this.enabled ? 'idle' : 'disabled',
+      phase: lichessCount > 0 ? 'ready' : this.enabled ? 'idle' : 'disabled',
       count,
       source: this.source,
       error: null,
@@ -335,9 +340,10 @@ export class PuzzleService {
       throw error;
     }
 
-    const solver: PuzzleSolver = { profileId: profileId ?? null, clientKey: clientKey ?? '' };
+    const solvers = this.solversFor(profileId, clientKey);
+    const primary = solvers[0] ?? { profileId: null, clientKey: '' };
     if (this.progressStore) {
-      const frontier = this.progressStore.step(solver, puzzle.id);
+      const frontier = this.progressStore.step(primary, puzzle.id);
       if (step > frontier) {
         throw new UserError(
           `Play the solution in order: this puzzle only accepts step ${frontier}.`
@@ -347,20 +353,39 @@ export class PuzzleService {
       // checker itself is idempotent, so replaying the same correct move after a
       // transient failure advances again. (Rating failures are swallowed below;
       // they are a side effect, whereas the frontier is state the next move needs.)
-      if (result.correct) this.progressStore.advance(solver, puzzle.id, result.step);
+      if (result.correct) this.progressStore.advance(primary, puzzle.id, result.step);
     }
 
-    const hintsUsed = this.hintsUsed(solver, puzzle.id);
+    const hintsUsed = this.hintsUsed(solvers, puzzle.id);
     const hinted = hintsUsed > 0;
-    if (!solver.profileId) return { ...result, rating: null, stats: null, hinted };
-    const rating = this.applyRating(solver.profileId, puzzle, result, hinted);
-    const stats = this.applyStats(solver.profileId, {
-      step,
-      correct: result.correct,
-      solved: result.solved
-    });
-    this.applyHistory(solver.profileId, puzzle, result, hinted, hintsUsed, rating?.delta ?? null);
-    return { ...result, rating, stats, hinted };
+    if (primary.profileId && result.correct) {
+      this.missLogged.delete(missKey(primary.profileId, puzzle.id));
+    }
+    let response: PuzzleAttemptResult;
+    if (primary.profileId) {
+      const rating = this.applyRating(primary.profileId, puzzle, result, hinted);
+      const stats = this.applyStats(primary.profileId, {
+        step,
+        correct: result.correct,
+        solved: result.solved
+      });
+      this.applyHistory(
+        primary.profileId,
+        puzzle,
+        result,
+        hinted,
+        hintsUsed,
+        rating?.delta ?? null
+      );
+      response = { ...result, rating, stats, hinted };
+    } else {
+      response = { ...result, rating: null, stats: null, hinted };
+    }
+    // A settled attempt starts a fresh hint budget on the next try; an
+    // anonymous miss can be retried, so its hints (and penalty) stay recorded.
+    const settled = result.correct ? result.solved : primary.profileId !== null;
+    if (settled) this.resetHints(solvers, puzzle.id);
+    return response;
   }
 
   /**
@@ -371,9 +396,10 @@ export class PuzzleService {
   hint(id: string, step: number, profileId?: string | null, clientKey?: string | null): PuzzleHint {
     const puzzle = this.storage.get(id);
     if (!puzzle) throw new UserError(`Puzzle not found: ${id}.`);
-    const solver: PuzzleSolver = { profileId: profileId ?? null, clientKey: clientKey ?? '' };
+    const solvers = this.solversFor(profileId, clientKey);
+    const primary = solvers[0] ?? { profileId: null, clientKey: '' };
     if (this.progressStore) {
-      const frontier = this.progressStore.step(solver, puzzle.id);
+      const frontier = this.progressStore.step(primary, puzzle.id);
       if (step > frontier) {
         throw new UserError(
           `Play the solution in order: this puzzle only accepts step ${frontier}.`
@@ -381,7 +407,10 @@ export class PuzzleService {
       }
     }
 
-    const used = this.hintsUsed(solver, puzzle.id);
+    // The level counts hints asked on this step; the total count (driven by the
+    // max across a signed-in account and this client's anonymous record) drives
+    // the rating penalty, so hinting signed out and solving signed in still costs.
+    const used = this.stepHintsUsed(solvers, puzzle.id);
     let hint: PuzzleHint;
     try {
       hint = hintFor(puzzle, step, used + 1);
@@ -389,13 +418,41 @@ export class PuzzleService {
       if (error instanceof RangeError) throw new UserError(error.message);
       throw error;
     }
-    this.progressStore?.recordHint(solver, puzzle.id);
+    for (const solver of solvers) this.progressStore?.recordHint(solver, puzzle.id);
     return hint;
   }
 
-  /** Hints recorded for this solver on the puzzle; 0 when tracking is off. */
-  private hintsUsed(solver: Readonly<PuzzleSolver>, puzzleId: string): number {
-    return this.progressStore?.hints(solver, puzzleId) ?? 0;
+  /** The solver identities whose hint records apply to this caller. */
+  private solversFor(profileId?: string | null, clientKey?: string | null): PuzzleSolver[] {
+    const solvers: PuzzleSolver[] = [];
+    if (profileId) solvers.push({ profileId, clientKey: '' });
+    if (clientKey) solvers.push({ profileId: null, clientKey });
+    if (solvers.length === 0) solvers.push({ profileId: null, clientKey: '' });
+    return solvers;
+  }
+
+  /** Highest hint total across the caller's identities; 0 when tracking is off. */
+  private hintsUsed(solvers: readonly PuzzleSolver[], puzzleId: string): number {
+    if (!this.progressStore) return 0;
+    let most = 0;
+    for (const solver of solvers) {
+      most = Math.max(most, this.progressStore.hints(solver, puzzleId));
+    }
+    return most;
+  }
+
+  /** Highest per-step hint count across the caller's identities. */
+  private stepHintsUsed(solvers: readonly PuzzleSolver[], puzzleId: string): number {
+    if (!this.progressStore) return 0;
+    let most = 0;
+    for (const solver of solvers) {
+      most = Math.max(most, this.progressStore.stepHints(solver, puzzleId));
+    }
+    return most;
+  }
+
+  private resetHints(solvers: readonly PuzzleSolver[], puzzleId: string): void {
+    for (const solver of solvers) this.progressStore?.resetHints(solver, puzzleId);
   }
 
   dispose(): void {
@@ -503,6 +560,12 @@ export class PuzzleService {
     if (!this.historyStore) return;
     if (result.correct && !result.solved) return;
     const solved = result.correct && result.solved;
+    if (!solved) {
+      // Repeated wrong moves at the same step are one settled miss, not a row each.
+      const key = missKey(profileId, puzzle.id);
+      if (this.missLogged.get(key) === result.step) return;
+      this.missLogged.set(key, result.step);
+    }
     const score = this.attemptScore(puzzle, result, hinted) ?? 0;
     const input: PuzzleHistoryInput = {
       puzzleId: puzzle.id,
@@ -566,3 +629,8 @@ export class PuzzleService {
 }
 
 const USER_AGENT = 'Mozilla/5.0 (compatible; chess-mcp; puzzles)';
+
+/** Map key for the last logged miss of one account on one puzzle. */
+function missKey(profileId: string, puzzleId: string): string {
+  return `${profileId}\u0000${puzzleId}`;
+}

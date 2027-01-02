@@ -86,6 +86,28 @@ describe('Chess.com puzzles', { tags: ['integration'] }, () => {
     }
   });
 
+  it('does not treat a Chess.com puzzle as a ready Lichess index', async () => {
+    const dir = tempDir();
+    const storage = new PuzzleStorage(dir);
+    const service = new PuzzleService({
+      dataDir: dir,
+      storage,
+      enabled: true,
+      log: () => {},
+      fetchImpl: jsonFetch(CHESSCOM_DAILY),
+      now: () => DAILY_NOW
+    });
+    try {
+      await service.daily();
+      expect(storage.count('chesscom')).toBe(1);
+      expect(service.statusInfo().phase).toBe('idle');
+      expect(service.next()).toBeNull();
+    } finally {
+      service.dispose();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('keeps the daily puzzle metadata across a restart', async () => {
     const dir = tempDir();
     const first = new PuzzleService({

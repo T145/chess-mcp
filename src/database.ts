@@ -142,6 +142,7 @@ CREATE TABLE IF NOT EXISTS puzzle_progress (
   puzzle_id  TEXT NOT NULL,
   step       INTEGER NOT NULL,
   hints      INTEGER NOT NULL DEFAULT 0,
+  step_hints INTEGER NOT NULL DEFAULT 0,
   updated_at INTEGER NOT NULL,
   PRIMARY KEY (profile_id, puzzle_id)
 );
@@ -285,6 +286,9 @@ function addMissingColumns(db: Readonly<SqliteDatabase>): void {
     .map((column) => column.name);
   if (progressColumns.length > 0 && !progressColumns.includes('hints')) {
     db.exec('ALTER TABLE puzzle_progress ADD COLUMN hints INTEGER NOT NULL DEFAULT 0');
+  }
+  if (progressColumns.length > 0 && !progressColumns.includes('step_hints')) {
+    db.exec('ALTER TABLE puzzle_progress ADD COLUMN step_hints INTEGER NOT NULL DEFAULT 0');
   }
 
   // Chess.com puzzles carry a title, publish time, image, and page URL that

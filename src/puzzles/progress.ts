@@ -27,6 +27,10 @@ export interface PuzzleProgressStoreLike {
   recordHint(solver: Readonly<PuzzleSolver>, puzzleId: string): number;
   /** Hints used on this solver's attempt so far. */
   hints(solver: Readonly<PuzzleSolver>, puzzleId: string): number;
+  /** Hints used on the current unsolved step; resets when the frontier advances. */
+  stepHints(solver: Readonly<PuzzleSolver>, puzzleId: string): number;
+  /** Clear recorded hints once the attempt settles, so a new attempt starts fresh. */
+  resetHints(solver: Readonly<PuzzleSolver>, puzzleId: string): void;
   close(): void;
 }
 
@@ -37,11 +41,13 @@ const ANONYMOUS_TTL_MS = 6 * 60 * 60 * 1_000;
 interface ProgressRow {
   step: number;
   hints: number;
+  step_hints: number;
 }
 
 interface AnonymousProgress {
   step: number;
   hints: number;
+  stepHints: number;
   at: number;
 }
 
@@ -69,7 +75,7 @@ export class PuzzleProgressStore implements PuzzleProgressStoreLike {
     }
     const row = this.db
       .prepare<[string, string], ProgressRow>(
-        'SELECT step FROM puzzle_progress WHERE profile_id = ? AND puzzle_id = ?'
+        'SELECT step, hints, step_hints FROM puzzle_progress WHERE profile_id = ? AND puzzle_id = ?'
       )
       .get(solver.profileId, puzzleId);
     return row?.step ?? 0;
@@ -81,15 +87,21 @@ export class PuzzleProgressStore implements PuzzleProgressStoreLike {
     if (target === 0) return;
 
     if (!solver.profileId) {
-      this.rememberAnonymous(solver.clientKey, puzzleId, { step: target });
+      this.rememberAnonymous(solver.clientKey, puzzleId, target);
       return;
     }
+    // Moving the frontier starts a fresh step, so the per-step hint level
+    // restarts while the attempt's total hint count keeps the rating penalty.
     this.db
       .prepare<[string, string, number, number]>(
         `INSERT INTO puzzle_progress (profile_id, puzzle_id, step, updated_at)
          VALUES (?, ?, ?, ?)
          ON CONFLICT(profile_id, puzzle_id) DO UPDATE SET
            step = MAX(puzzle_progress.step, excluded.step),
+           step_hints = CASE
+             WHEN excluded.step > puzzle_progress.step THEN 0
+             ELSE puzzle_progress.step_hints
+           END,
            updated_at = excluded.updated_at`
       )
       .run(solver.profileId, puzzleId, target, Date.now());
@@ -100,16 +112,22 @@ export class PuzzleProgressStore implements PuzzleProgressStoreLike {
       const key = anonymousKey(solver.clientKey, puzzleId);
       const prior = this.anonymous.get(key);
       const hints = (prior?.hints ?? 0) + 1;
-      this.anonymous.set(key, { step: prior?.step ?? 0, hints, at: Date.now() });
+      this.anonymous.set(key, {
+        step: prior?.step ?? 0,
+        hints,
+        stepHints: (prior?.stepHints ?? 0) + 1,
+        at: Date.now()
+      });
       if (this.anonymous.size > ANONYMOUS_LIMIT) this.pruneAnonymous();
       return hints;
     }
     const row = this.db
       .prepare<[string, string, number], { hints: number }>(
-        `INSERT INTO puzzle_progress (profile_id, puzzle_id, step, hints, updated_at)
-         VALUES (?, ?, 0, 1, ?)
+        `INSERT INTO puzzle_progress (profile_id, puzzle_id, step, hints, step_hints, updated_at)
+         VALUES (?, ?, 0, 1, 1, ?)
          ON CONFLICT(profile_id, puzzle_id) DO UPDATE SET
            hints = puzzle_progress.hints + 1,
+           step_hints = puzzle_progress.step_hints + 1,
            updated_at = excluded.updated_at
          RETURNING hints`
       )
@@ -123,10 +141,37 @@ export class PuzzleProgressStore implements PuzzleProgressStoreLike {
     }
     const row = this.db
       .prepare<[string, string], ProgressRow>(
-        'SELECT step, hints FROM puzzle_progress WHERE profile_id = ? AND puzzle_id = ?'
+        'SELECT step, hints, step_hints FROM puzzle_progress WHERE profile_id = ? AND puzzle_id = ?'
       )
       .get(solver.profileId, puzzleId);
     return row?.hints ?? 0;
+  }
+
+  stepHints(solver: Readonly<PuzzleSolver>, puzzleId: string): number {
+    if (!solver.profileId) {
+      return this.anonymous.get(anonymousKey(solver.clientKey, puzzleId))?.stepHints ?? 0;
+    }
+    const row = this.db
+      .prepare<[string, string], ProgressRow>(
+        'SELECT step, hints, step_hints FROM puzzle_progress WHERE profile_id = ? AND puzzle_id = ?'
+      )
+      .get(solver.profileId, puzzleId);
+    return row?.step_hints ?? 0;
+  }
+
+  resetHints(solver: Readonly<PuzzleSolver>, puzzleId: string): void {
+    if (!solver.profileId) {
+      const key = anonymousKey(solver.clientKey, puzzleId);
+      const prior = this.anonymous.get(key);
+      if (!prior) return;
+      this.anonymous.set(key, { ...prior, hints: 0, stepHints: 0 });
+      return;
+    }
+    this.db
+      .prepare<[string, string]>(
+        'UPDATE puzzle_progress SET hints = 0, step_hints = 0 WHERE profile_id = ? AND puzzle_id = ?'
+      )
+      .run(solver.profileId, puzzleId);
   }
 
   close(): void {
@@ -134,16 +179,14 @@ export class PuzzleProgressStore implements PuzzleProgressStoreLike {
     if (this.db.open) this.db.close();
   }
 
-  private rememberAnonymous(
-    clientKey: string,
-    puzzleId: string,
-    patch: Readonly<{ step?: number }>
-  ): void {
+  private rememberAnonymous(clientKey: string, puzzleId: string, target: number): void {
     const key = anonymousKey(clientKey, puzzleId);
     const prior = this.anonymous.get(key);
+    const advanced = target > (prior?.step ?? 0);
     this.anonymous.set(key, {
-      step: Math.max(prior?.step ?? 0, patch.step ?? 0),
+      step: Math.max(prior?.step ?? 0, target),
       hints: prior?.hints ?? 0,
+      stepHints: advanced ? 0 : (prior?.stepHints ?? 0),
       at: Date.now()
     });
     if (this.anonymous.size > ANONYMOUS_LIMIT) this.pruneAnonymous();

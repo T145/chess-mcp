@@ -94,6 +94,16 @@ describe('puzzle hints', { tags: ['integration'] }, () => {
     expect(hintFor(puzzle, 1, 0).level).toBe(1);
   });
 
+  it('cues from the first theme with a written hint and invents nothing for others', () => {
+    const cued = hintFor({ ...samplePuzzle(), themes: 'advantage endgame fork' }, 0, 1);
+    expect(cued.text).toContain('Look for a fork.');
+    expect(cued.theme).toBe('advantage');
+
+    const unknown = hintFor({ ...samplePuzzle(), themes: 'advantage crushing' }, 0, 1);
+    expect(unknown.text).not.toContain('Look for a');
+    expect(unknown.text).toBe('Move the bishop on a2.');
+  });
+
   it('refuses a step past the solution', () => {
     expect(() => hintFor(samplePuzzle(), 2, 1)).toThrow(RangeError);
   });

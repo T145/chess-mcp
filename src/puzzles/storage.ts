@@ -62,10 +62,15 @@ export class PuzzleStorage {
     this.db = openDatabase(this.dataDir);
   }
 
-  count(): number {
-    const row = this.db
-      .prepare<[], { total: number }>('SELECT COUNT(*) AS total FROM puzzles')
-      .get();
+  /** Stored puzzle count, optionally for one source (e.g. "lichess"). */
+  count(source?: string): number {
+    const row = source
+      ? this.db
+          .prepare<[string], { total: number }>(
+            'SELECT COUNT(*) AS total FROM puzzles WHERE source = ?'
+          )
+          .get(source)
+      : this.db.prepare<[], { total: number }>('SELECT COUNT(*) AS total FROM puzzles').get();
     return row?.total ?? 0;
   }
 

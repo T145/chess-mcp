@@ -353,6 +353,39 @@ describe('PuzzleService hints', { tags: ['integration'] }, () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it('resets the hint level per step and penalises a signed-in solve after an anonymous hint', () => {
+    const dir = tempDir();
+    const storage = new PuzzleStorage(dir);
+    const profiles = new ProfileStore({ dataDir: dir });
+    const easy: StoredPuzzle = { ...samplePuzzle(), id: 'eq1000', rating: 1000 };
+    storage.insertMany([easy]);
+    const service = new PuzzleService({ dataDir: dir, storage, enabled: true, log: () => {} });
+    try {
+      const judy = profiles.signup({ username: 'judy', password: 'correct horse' });
+      const judyId = judy.profile.id;
+      expect(service.hint('eq1000', 0, judyId).level).toBe(1);
+      expect(service.hint('eq1000', 0, judyId).level).toBe(2);
+      // Solving the step starts a fresh hint level on the next move.
+      expect(service.attempt('eq1000', 'a2e6', 0, judyId).hinted).toBe(true);
+      expect(service.hint('eq1000', 1, judyId).level).toBe(1);
+      expect(service.attempt('eq1000', 'f7f8', 1, judyId).rating?.score).toBe(0.5);
+      // The settled attempt cleared the hint budget for a fresh replay.
+      expect(service.hint('eq1000', 0, judyId).level).toBe(1);
+
+      // An anonymous hint on this browser still penalises a signed-in solve.
+      const karl = profiles.signup({ username: 'karl', password: 'correct horse' });
+      const karlId = karl.profile.id;
+      service.hint('eq1000', 0, null, 'shared-client');
+      expect(service.attempt('eq1000', 'a2e6', 0, karlId, 'shared-client').hinted).toBe(true);
+      const solved = service.attempt('eq1000', 'f7f8', 1, karlId, 'shared-client');
+      expect(solved.rating?.score).toBe(0.5);
+    } finally {
+      service.dispose();
+      profiles.dispose();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });
 
 describe('PuzzleProgressStore', { tags: ['integration'] }, () => {
@@ -388,6 +421,18 @@ describe('PuzzleProgressStore', { tags: ['integration'] }, () => {
       expect(store.recordHint({ profileId: null, clientKey: 'client-a' }, 'p1')).toBe(1);
       expect(store.hints({ profileId: null, clientKey: 'client-a' }, 'p1')).toBe(1);
       expect(store.hints({ profileId: null, clientKey: 'client-b' }, 'p1')).toBe(0);
+      // Per-step hints reset when the frontier advances; resetHints clears both.
+      store.recordHint(solver, 'p3');
+      store.recordHint(solver, 'p3');
+      expect(store.stepHints(solver, 'p3')).toBe(2);
+      expect(store.hints(solver, 'p3')).toBe(2);
+      store.advance(solver, 'p3', 1);
+      expect(store.stepHints(solver, 'p3')).toBe(0);
+      expect(store.hints(solver, 'p3')).toBe(2);
+      store.resetHints(solver, 'p3');
+      expect(store.hints(solver, 'p3')).toBe(0);
+      store.resetHints({ profileId: null, clientKey: 'client-a' }, 'p3');
+
       // A hint recorded before any move still creates the frontier row at 0.
       expect(store.step(solver, 'p2')).toBe(0);
       store.recordHint(solver, 'p2');

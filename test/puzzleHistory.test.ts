@@ -236,6 +236,13 @@ describe('PuzzleService history', { tags: ['integration'] }, () => {
         ratingDelta: hintedMiss.rating?.delta ?? null
       });
 
+      // Repeating the same wrong move at the same step is one settled miss.
+      const repeat = profiles.signup({ username: 'frank', password: 'correct horse' });
+      const repeatId = repeat.profile.id;
+      service.attempt('eq1000', 'h2h4', 0, repeatId);
+      service.attempt('eq1000', 'h2h4', 0, repeatId);
+      expect(service.history(repeatId)).toHaveLength(1);
+
       // Anonymous attempts are never recorded server-side; limit and clear work.
       expect(service.attempt('00sHx', 'a2e6', 0, null, '10.0.0.1').correct).toBe(true);
       expect(service.history(aliceId, 1)).toHaveLength(1);

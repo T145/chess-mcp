@@ -34,8 +34,9 @@ const THEME_CUES: Readonly<Record<string, string>> = {
   promotion: 'Look for a promotion.'
 };
 
+/** A plain-language cue for a known theme; '' for themes without one. */
 function themeCue(theme: string): string {
-  return THEME_CUES[theme] ?? `Look for a ${theme.replaceAll(/([A-Z])/gu, ' $1').toLowerCase()}.`;
+  return Object.hasOwn(THEME_CUES, theme) ? (THEME_CUES[theme] ?? '') : '';
 }
 
 const UCI_MOVE = /^([a-h][1-8])([a-h][1-8])([qrbn])?$/u;
@@ -327,8 +328,12 @@ export function hintFor(puzzle: Readonly<StoredPuzzle>, step: number, level: num
       .flat()
       .find((entry) => entry?.square === move.from) ?? null;
   const pieceName = piece ? (PIECE_NAMES[piece.type] ?? 'piece') : 'piece';
-  const theme = splitTags(puzzle.themes)[0];
-  const cue = theme ? themeCue(theme) : '';
+  const themes = splitTags(puzzle.themes);
+  const theme = themes[0];
+  // Lichess lists themes alphabetically, so the first one is often "advantage"
+  // or "endgame"; cue from the first theme that has a written cue instead.
+  const cued = themes.find((tag) => themeCue(tag).length > 0);
+  const cue = cued ? themeCue(cued) : '';
   const clamped = Number.isFinite(level)
     ? Math.min(HINT_MAX_LEVEL, Math.max(1, Math.trunc(level)))
     : 1;

@@ -239,6 +239,43 @@ describe('CoachService', { tags: ['unit'] }, () => {
     store.dispose();
   });
 
+  it('wakes on the first new message when no message id is passed', async () => {
+    const { store, id } = gameStore();
+    const coach = new CoachService({ store });
+    coach.attach(id, { personalityId: 'club-coach' });
+
+    const waiting = coach.waitForEvent(id, { sincePly: 0, timeoutSeconds: 2 });
+    coach.playerMessage(id, 'First question');
+    const result = await waiting;
+    expect(result.timedOut).toBe(false);
+    expect(result.newMessages.map((message) => message.text)).toEqual(['First question']);
+
+    coach.dispose();
+    store.dispose();
+  });
+
+  it('keeps waiting on a finished game instead of returning at once', async () => {
+    const { store, id, whiteToken } = gameStore();
+    const coach = new CoachService({ store });
+    coach.attach(id, { personalityId: 'club-coach' });
+    store.resign(id, whiteToken);
+
+    const started = Date.now();
+    const waiting = coach.waitForEvent(id, { sincePly: 0, timeoutSeconds: 0.05 });
+    coach.playerMessage(id, 'Post-game question');
+    const result = await waiting;
+    expect(result.timedOut).toBe(false);
+    expect(result.newMessages.map((message) => message.text)).toEqual(['Post-game question']);
+    expect(Date.now() - started).toBeLessThan(1_000);
+
+    // With no new chat, a finished game times out rather than waking at once.
+    const quiet = await coach.waitForEvent(id, { sincePly: 0, timeoutSeconds: 0.02 });
+    expect(quiet.timedOut).toBe(true);
+
+    coach.dispose();
+    store.dispose();
+  });
+
   it('fails a wait when the coach is removed', async () => {
     const { store, id } = gameStore();
     const coach = new CoachService({ store });

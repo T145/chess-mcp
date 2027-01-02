@@ -69,6 +69,26 @@ describe('status labels', { tags: ['unit'] }, () => {
     expect(movePairs([])).toEqual([]);
   });
 
+  it('numbers a black-to-move custom start from its fullmove and first mover', () => {
+    const moves = [
+      record('e5', 'e7', 'e5', 'black'),
+      record('Nf3', 'g1', 'f3', 'white'),
+      record('Nc6', 'b8', 'c6', 'black'),
+      record('Bb5', 'f1', 'b5', 'white')
+    ];
+    const rows = movePairs(moves, 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 17');
+
+    expect(rows).toHaveLength(3);
+    expect(rows[0]).toMatchObject({ number: 17, white: null, black: moves[0] });
+    expect(rows[1]).toMatchObject({ number: 18, white: moves[1], black: moves[2] });
+    expect(rows[2]).toMatchObject({ number: 19, white: moves[3], black: null });
+    expect(movePairs(moves.slice(0, 3), '4k3/8/8/8/8/8/8/4K3 b - - 0 1')[1]).toMatchObject({
+      number: 2,
+      white: moves[1],
+      black: moves[2]
+    });
+  });
+
   it('reports the side to move only while the game is live', () => {
     expect(activeColor(publicGame({ turn: 'black' }))).toBe('black');
     expect(

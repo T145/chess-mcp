@@ -375,8 +375,9 @@ export const api = {
   },
 
   /** The coach attached to a game, or null when there is none. */
-  getCoach(id: string): Promise<CoachResponse> {
-    return request(`/api/games/${encodeURIComponent(id)}/coach`, { cache: 'no-store' });
+  getCoach(id: string, token?: string): Promise<CoachResponse> {
+    const query = token ? `?${new URLSearchParams({ token }).toString()}` : '';
+    return request(`/api/games/${encodeURIComponent(id)}/coach${query}`, { cache: 'no-store' });
   },
 
   /** Attach or replace a game's coach on the player's side. */

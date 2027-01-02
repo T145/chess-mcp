@@ -120,7 +120,7 @@ interface MoveListProps {
 }
 
 export function MoveList({ game, qualities, selectedPly, onSelectPly }: MoveListProps) {
-  const rows = movePairs(game.moves);
+  const rows = movePairs(game.moves, game.initialFen);
   const clockCategory = game.clock?.category ?? null;
   const durations = moveDurations(game);
   const listRef = useRef<HTMLDivElement>(null);

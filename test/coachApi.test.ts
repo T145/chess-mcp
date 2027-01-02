@@ -50,8 +50,9 @@ async function send(
   };
 }
 
-async function getCoach(base: string, gameId: string): Promise<CoachResponse> {
-  const response = await fetch(`${base}/api/games/${gameId}/coach`);
+async function getCoach(base: string, gameId: string, token?: string): Promise<CoachResponse> {
+  const query = token ? `?${new URLSearchParams({ token }).toString()}` : '';
+  const response = await fetch(`${base}/api/games/${gameId}/coach${query}`);
   expect(response.status).toBe(200);
   return (await response.json()) as CoachResponse;
 }
@@ -149,7 +150,9 @@ describe('coach REST API', { tags: ['integration'] }, () => {
       });
       const blackToken = joined.body.token;
 
-      expect((await getCoach(server.base, gameId)).coach).toBeNull();
+      const unauthenticated = await fetch(`${server.base}/api/games/${gameId}/coach`);
+      expect(unauthenticated.status).toBe(401);
+      expect((await getCoach(server.base, gameId, token)).coach).toBeNull();
 
       const denied = await send(server.base, `/api/games/${gameId}/coach`, {
         personalityId: 'club-coach'
@@ -200,7 +203,7 @@ describe('coach REST API', { tags: ['integration'] }, () => {
       const removed = await send(server.base, `/api/games/${gameId}/coach`, { token }, 'DELETE');
       expect(removed.status).toBe(200);
       expect(removed.body.coach).toBeNull();
-      expect((await getCoach(server.base, gameId)).coach).toBeNull();
+      expect((await getCoach(server.base, gameId, token)).coach).toBeNull();
       expect((await send(server.base, '/api/games/deadbeef/coach', { token })).status).toBe(400);
     } finally {
       await server.close();
@@ -532,22 +535,29 @@ describe('coach MCP tools', { tags: ['integration'] }, () => {
       const gameId = created.body.game.id;
       const token = created.body.token ?? '';
 
-      const brief = await client.callTool({
+      const denied = await client.callTool({
         name: 'coach_game',
         arguments: { game_id: gameId, personality: 'club-coach' }
       });
+      expect(denied.isError).toBe(true);
+      expect(textOf(denied)).toMatch(/seat_token/iu);
+
+      const brief = await client.callTool({
+        name: 'coach_game',
+        arguments: { game_id: gameId, personality: 'club-coach', seat_token: token }
+      });
       expect(brief.isError).toBeFalsy();
       expect(textOf(brief)).toContain('Coach attached.');
-      const attached = await getCoach(server.base, gameId);
+      const attached = await getCoach(server.base, gameId, token);
       expect(attached.coach?.config.name).toBe('Coach Sam');
 
       const said = await client.callTool({
         name: 'coach_say',
-        arguments: { game_id: gameId, message: 'Welcome to the game.' }
+        arguments: { game_id: gameId, message: 'Welcome to the game.', seat_token: token }
       });
       expect(said.isError).toBeFalsy();
       expect(textOf(said)).toContain('Sent to the player');
-      const afterSay = await getCoach(server.base, gameId);
+      const afterSay = await getCoach(server.base, gameId, token);
       expect(afterSay.coach?.messages).toHaveLength(1);
       const coachMessageId = afterSay.coach?.messages[0]?.id ?? '';
 
@@ -557,7 +567,8 @@ describe('coach MCP tools', { tags: ['integration'] }, () => {
           game_id: gameId,
           since_ply: 0,
           since_message_id: coachMessageId,
-          timeout_seconds: 5
+          timeout_seconds: 5,
+          seat_token: token
         }
       });
       const posted = await send(
@@ -575,10 +586,10 @@ describe('coach MCP tools', { tags: ['integration'] }, () => {
 
       const reply = await client.callTool({
         name: 'coach_say',
-        arguments: { game_id: gameId, message: 'Solid, keep developing.' }
+        arguments: { game_id: gameId, message: 'Solid, keep developing.', seat_token: token }
       });
       expect(reply.isError).toBeFalsy();
-      const final = await getCoach(server.base, gameId);
+      const final = await getCoach(server.base, gameId, token);
       expect(final.coach?.messages.map((message) => message.role)).toEqual([
         'coach',
         'player',

@@ -150,9 +150,11 @@ export class CoachService {
 
   /**
    * Block until a player chat message or a new move arrives, the game ends, or
-   * the timeout elapses. A missing or unknown `sinceMessageId` replays the
-   * whole transcript. Mirrors waitForMove's baseline rules for plies: omitting
-   * `sincePly` waits for moves after the current position.
+   * the timeout elapses. Omitting `sinceMessageId` waits for messages posted
+   * after the wait begins (an unknown id replays the whole transcript). Omitting
+   * `sincePly` waits for moves after the current position; a game that was
+   * already over is not treated as an event, so post-game chat can still be
+   * awaited.
    */
   waitForEvent(
     gameId: string,
@@ -173,17 +175,24 @@ export class CoachService {
     }
 
     const baselinePly = options.sincePly ?? initial.moveCount;
-    const markerIndex =
+    const baselineCount =
       options.sinceMessageId === undefined
         ? initialEntry.messages.length
-        : initialEntry.messages.findIndex((message) => message.id === options.sinceMessageId);
-    const baselineCount = markerIndex === -1 ? 0 : markerIndex + 1;
+        : (() => {
+            const markerIndex = initialEntry.messages.findIndex(
+              (message) => message.id === options.sinceMessageId
+            );
+            return markerIndex === -1 ? 0 : markerIndex + 1;
+          })();
 
     const playerMessagesSince = (entry: Readonly<CoachEntry>): readonly CoachMessage[] =>
       entry.messages.slice(baselineCount).filter((message) => message.role === 'player');
 
+    // Only a game that ends during the wait is new activity; a game that was
+    // already over leaves the wait open for chat messages.
+    const startedPlaying = initial.isPlaying;
     const moved = (game: Readonly<GameView>): boolean =>
-      game.moveCount > baselinePly || !game.isPlaying;
+      game.moveCount > baselinePly || (startedPlaying && !game.isPlaying);
 
     const result = (
       timedOut: boolean,

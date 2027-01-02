@@ -1,8 +1,10 @@
 import type { McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod/v4';
 
+import { UserError } from '../../errors.js';
 import type { GameView } from '../../game.js';
 import { formatState } from '../../format.js';
+import type { GameStore } from '../../store.js';
 import type { McpContext } from '../context.js';
 import { textResult } from '../result.js';
 import { GAME_ID } from '../schemas.js';
@@ -42,6 +44,34 @@ function formatBrief(state: Readonly<CoachState>, game: Readonly<GameView>): str
 
 const PERSONALITY_IDS = COACH_PERSONALITIES.map((personality) => personality.id).join(', ');
 
+/**
+ * The coach agent acts for the player, so it authenticates with the player's
+ * seat token. A hotseat game has no seat tokens, so anyone at the board may
+ * attach or read its coach.
+ */
+function requireCoachSeat(
+  store: Readonly<GameStore>,
+  gameId: string,
+  seatToken: string | undefined
+): void {
+  const game = store.get(gameId);
+  if (game.seats.white.kind === 'open' && game.seats.black.kind === 'open') return;
+  if (!seatToken) {
+    throw new UserError(
+      "Pass the player's seat_token so only that player's coach can read and post in the chat."
+    );
+  }
+  store.playerSeat(gameId, seatToken);
+}
+
+const SEAT_TOKEN_INPUT = z
+  .string()
+  .min(1)
+  .optional()
+  .describe(
+    "The player's seat_token in this game (required in seated games; hotseat games need none)."
+  );
+
 /** Coach agent tools: attach a coach, wait for player activity, and reply. */
 export function registerCoachTools(server: McpServer, ctx: Readonly<McpContext>): void {
   const { store, coach } = ctx;
@@ -77,11 +107,13 @@ export function registerCoachTools(server: McpServer, ctx: Readonly<McpContext>)
           .min(1)
           .max(4_000)
           .optional()
-          .describe('Coaching instructions the LLM must follow on every reply.')
+          .describe('Coaching instructions the LLM must follow on every reply.'),
+        seat_token: SEAT_TOKEN_INPUT
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false }
     },
-    ({ game_id, personality, name, avatar, system_prompt }) => {
+    ({ game_id, personality, name, avatar, system_prompt, seat_token }) => {
+      requireCoachSeat(store, game_id, seat_token);
       const existing = coach.state(game_id);
       const requested =
         personality !== undefined ||
@@ -161,11 +193,13 @@ export function registerCoachTools(server: McpServer, ctx: Readonly<McpContext>)
           .min(1)
           .max(120)
           .default(30)
-          .describe('Maximum time to wait, in seconds.')
+          .describe('Maximum time to wait, in seconds.'),
+        seat_token: SEAT_TOKEN_INPUT
       }),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true }
     },
-    async ({ game_id, since_ply, since_message_id, timeout_seconds }) => {
+    async ({ game_id, since_ply, since_message_id, timeout_seconds, seat_token }) => {
+      requireCoachSeat(store, game_id, seat_token);
       const baselinePly = since_ply ?? store.get(game_id).moveCount;
       const result = await coach.waitForEvent(game_id, {
         ...(since_ply === undefined ? {} : { sincePly: since_ply }),
@@ -177,9 +211,11 @@ export function registerCoachTools(server: McpServer, ctx: Readonly<McpContext>)
 
       let prefix: string;
       if (result.timedOut) {
-        prefix =
-          `No new player message or move within ${timeout_seconds} seconds. ` +
-          'Call wait_for_coach_event again while the game is active.';
+        prefix = game.isPlaying
+          ? `No new player message or move within ${timeout_seconds} seconds. ` +
+            'Call wait_for_coach_event again while the game is active.'
+          : `The game is over (${game.currentStatus.reason}) and no new chat arrived within ` +
+            `${timeout_seconds} seconds. Send a final coach_say if needed; no more moves will arrive.`;
       } else {
         const changes: string[] = [];
         const moves = game.moveCount - baselinePly;
@@ -197,9 +233,11 @@ export function registerCoachTools(server: McpServer, ctx: Readonly<McpContext>)
             `${result.newMessages.length} new player ${result.newMessages.length === 1 ? 'message' : 'messages'}`
           );
         }
-        prefix =
-          `${changes.length > 0 ? `New activity: ${changes.join('; ')}.` : 'There is new activity.'} ` +
-          'Reply with coach_say, then call wait_for_coach_event again.';
+        const summary =
+          changes.length > 0 ? `New activity: ${changes.join('; ')}.` : 'There is new activity.';
+        prefix = game.isPlaying
+          ? `${summary} Reply with coach_say, then call wait_for_coach_event again.`
+          : `${summary} Reply with coach_say if a final comment helps; the game is over, so no more moves will arrive.`;
       }
 
       return textResult([prefix, '', formatBrief(result.coach, game)].join('\n'));
@@ -221,11 +259,13 @@ export function registerCoachTools(server: McpServer, ctx: Readonly<McpContext>)
           .int()
           .min(0)
           .optional()
-          .describe('Ply the comment refers to; default is a general chat message.')
+          .describe('Ply the comment refers to; default is a general chat message.'),
+        seat_token: SEAT_TOKEN_INPUT
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false }
     },
-    ({ game_id, message, ply }) => {
+    ({ game_id, message, ply, seat_token }) => {
+      requireCoachSeat(store, game_id, seat_token);
       const state = coach.coachMessage(game_id, message, ply);
       return textResult(
         [

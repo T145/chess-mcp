@@ -41,12 +41,17 @@ function CoachAvatar({ avatar, small = false }: Readonly<{ avatar: string; small
   );
 }
 
-function agentPrompt(game: Readonly<PublicGame>, origin: string): string {
+function agentPrompt(
+  game: Readonly<PublicGame>,
+  origin: string,
+  token: string | undefined
+): string {
+  const auth = token ? ` seat_token="${token}"` : '';
   return [
     `Use the chess MCP server at ${origin}/mcp (Streamable HTTP).`,
-    `Coach game ${game.id}: call coach_game(game_id="${game.id}") to read your personality, the current board, and the chat.`,
-    `Then loop: call wait_for_coach_event(game_id="${game.id}", since_ply=<last ply you saw>, since_message_id="<last message id>"),`,
-    `and reply in the player's chat bar with coach_say(game_id="${game.id}", message="<short coaching reply>", ply=<ply you are commenting on>).`,
+    `Coach game ${game.id}: call coach_game(game_id="${game.id}"${auth}) to read your personality, the current board, and the chat.`,
+    `Then loop: call wait_for_coach_event(game_id="${game.id}", since_ply=<last ply you saw>, since_message_id="<last message id>"${auth}),`,
+    `and reply in the player's chat bar with coach_say(game_id="${game.id}", message="<short coaching reply>", ply=<ply you are commenting on>${auth}).`,
     `Comment on the player's moves, answer their questions, and keep each reply short.`,
     `Game link: ${origin}/game/${game.id}`
   ].join(' ');
@@ -95,7 +100,7 @@ function Transcript({
  * runs. Coach replies and player messages arrive over WebSocket.
  */
 export function CoachPanel({ game, token }: Readonly<CoachPanelProps>) {
-  const { coaches } = useLive();
+  const { coaches, connected } = useLive();
   const live = coaches[game.id];
   const [fetched, setFetched] = useState<CoachState | null | undefined>();
   const [selected, setSelected] = useState(DEFAULT_COACH_PERSONALITY.id);
@@ -110,18 +115,22 @@ export function CoachPanel({ game, token }: Readonly<CoachPanelProps>) {
   useEffect(() => {
     let active = true;
     void api
-      .getCoach(game.id)
+      .getCoach(game.id, token)
       .then(({ coach: current }) => {
-        if (active) setFetched(current);
+        if (!active) return true;
+        setFetched(current);
+        // While connected, the fetched state is the authoritative snapshot, so
+        // it replaces any cached transcript that a dropped socket may have missed.
+        if (connected) mergeCoach(game.id, current);
         return true;
       })
       .catch(() => {
-        if (active) setFetched(null);
+        if (active) setFetched((current) => current ?? null);
       });
     return () => {
       active = false;
     };
-  }, [game.id]);
+  }, [game.id, connected, token]);
 
   const apply = (next: CoachState | null): void => {
     setFetched(next);
@@ -179,7 +188,7 @@ export function CoachPanel({ game, token }: Readonly<CoachPanelProps>) {
     }
   };
 
-  const prompt = agentPrompt(game, origin);
+  const prompt = agentPrompt(game, origin, token);
   const promptBlock = (
     <details className="shrink-0 border-t border-line px-3 py-1.5">
       <summary className="cursor-pointer select-none text-[11px] font-semibold text-muted">

@@ -101,8 +101,9 @@ export function formatTokenNotice(color: Color, name: string, token: string): st
   ].join('\n');
 }
 
-function plyLabel(ply: number, color: Color): string {
-  const moveNumber = Math.ceil(ply / 2);
+/** Move label for a ply; `startsBlack` covers positions where Black moves first. */
+function plyLabel(ply: number, color: Color, startsBlack = false): string {
+  const moveNumber = startsBlack ? Math.floor(ply / 2) + 1 : Math.ceil(ply / 2);
   return color === 'white' ? `${moveNumber}.` : `${moveNumber}...`;
 }
 
@@ -141,6 +142,7 @@ export function formatReview(review: ReviewSummary): string {
     countsLine(review, 'black')
   ];
 
+  const startsBlack = review.moves[0]?.color === 'black';
   const moments = review.moves.filter((move) =>
     [
       'ingenious',
@@ -159,7 +161,7 @@ export function formatReview(review: ReviewSummary): string {
       const best =
         move.bestMoveSan && move.bestMoveSan !== move.san ? `, best ${move.bestMoveSan}` : '';
       lines.push(
-        `  ${plyLabel(move.ply, move.color)} ${move.san} ${move.quality}` +
+        `  ${plyLabel(move.ply, move.color, startsBlack)} ${move.san} ${move.quality}` +
           ` (${formatEval(move.evalBeforeCp)} → ${formatEval(move.evalAfterCp)}${best})`
       );
     }

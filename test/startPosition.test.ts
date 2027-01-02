@@ -29,6 +29,33 @@ describe('starting positions', { tags: ['unit'] }, () => {
     expect(playableStartFen(DEFAULT_POSITION)).toBe(DEFAULT_POSITION);
   });
 
+  it('clears castling and en passant rights the board cannot support', () => {
+    // No rooks on the back rank: KQ cannot castle.
+    expect(normalizeStartFen('4k3/8/8/8/8/8/P7/4K3 w KQ - 0 1')).toBe(
+      '4k3/8/8/8/8/8/P7/4K3 w - - 0 1'
+    );
+    // Only the h1 rook: K survives, Q is dropped.
+    expect(normalizeStartFen('4k3/8/8/8/8/8/8/4K2R w KQ - 0 1')).toBe(
+      '4k3/8/8/8/8/8/8/4K2R w K - 0 1'
+    );
+    // Both sides castled-ready: every right stays.
+    expect(normalizeStartFen('r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1')).toBe(
+      'r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1'
+    );
+    // e6 names a capture with no black pawn on e5 to capture.
+    expect(normalizeStartFen('4k3/8/8/3P4/8/8/8/4K3 w - e6 0 1')).toBe(
+      '4k3/8/8/3P4/8/8/8/4K3 w - - 0 1'
+    );
+    // A real double push (white e2-e4) keeps the target square.
+    expect(normalizeStartFen('4k3/8/8/8/4P3/8/8/4K3 b - e3 0 1')).toBe(
+      '4k3/8/8/8/4P3/8/8/4K3 b - e3 0 1'
+    );
+    // The origin square e2 is still occupied, so no double push happened.
+    expect(normalizeStartFen('4k3/8/8/8/4P3/8/4P3/4K3 b - e3 0 1')).toBe(
+      '4k3/8/8/8/4P3/8/4P3/4K3 b - - 0 1'
+    );
+  });
+
   it('refuses a position that is already over', () => {
     expect(() => playableStartFen(FOOLS_MATE)).toThrow(/already over \(checkmate\)/u);
     expect(() => playableStartFen(STALEMATE)).toThrow(/already over \(stalemate\)/u);

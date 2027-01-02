@@ -19,11 +19,13 @@ interface PuzzleRow {
   published_at: number | null;
   image_url: string | null;
   source_url: string | null;
+  popularity: number;
+  plays: number;
 }
 
 const COLUMNS =
   'id, fen, moves, solver, rating, themes, opening_tags, game_url, setup_move, source, ' +
-  'title, published_at, image_url, source_url';
+  'title, published_at, image_url, source_url, popularity, plays';
 
 function toStoredPuzzle(row: Readonly<PuzzleRow>): StoredPuzzle {
   return {
@@ -40,7 +42,9 @@ function toStoredPuzzle(row: Readonly<PuzzleRow>): StoredPuzzle {
     title: row.title,
     publishedAt: row.published_at,
     imageUrl: row.image_url,
-    sourceUrl: row.source_url
+    sourceUrl: row.source_url,
+    popularity: row.popularity,
+    plays: row.plays
   };
 }
 
@@ -83,12 +87,14 @@ export class PuzzleStorage {
         string | null,
         number | null,
         string | null,
-        string | null
+        string | null,
+        number,
+        number
       ]
     >(
       `INSERT INTO puzzles (id, fen, moves, solver, rating, themes, opening_tags, game_url,
-         setup_move, source, title, published_at, image_url, source_url)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         setup_move, source, title, published_at, image_url, source_url, popularity, plays)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET
          fen = excluded.fen,
          moves = excluded.moves,
@@ -102,7 +108,9 @@ export class PuzzleStorage {
          title = excluded.title,
          published_at = excluded.published_at,
          image_url = excluded.image_url,
-         source_url = excluded.source_url`
+         source_url = excluded.source_url,
+         popularity = excluded.popularity,
+         plays = excluded.plays`
     );
 
     this.db.transaction(() => {
@@ -121,7 +129,9 @@ export class PuzzleStorage {
           puzzle.title,
           puzzle.publishedAt,
           puzzle.imageUrl,
-          puzzle.sourceUrl
+          puzzle.sourceUrl,
+          puzzle.popularity,
+          puzzle.plays
         );
       }
     })();

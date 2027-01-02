@@ -1185,6 +1185,16 @@ never move a signed-in account's rating; counters, streaks, hints, and attempts
 still work. The Puzzles page has **Daily puzzle** and **Random puzzle** buttons
 and shows the puzzle's title as a link to its Chess.com page.
 
+### Puzzle metadata
+
+Every puzzle view carries the metadata its source publishes: Lichess rows keep
+their `popularity` and `plays` counts from the CSV, while Chess.com rows keep
+`title`, `publishedAt`, `imageUrl`, and `sourceUrl` (and report 0 for the
+Lichess-only counts). Both carry `moveCount` (the number of solver moves in the
+solution) and the puzzle's tags. The Puzzles page renders these as a compact
+details row under the theme chips: solution length, plays, popularity, publish
+date, and the first opening tags.
+
 ### Puzzle counters
 
 The Solved / Attempted / Streak / Best counters belong to the signed-in account:

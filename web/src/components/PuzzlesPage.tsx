@@ -450,6 +450,24 @@ export function PuzzlesPage({ account }: Readonly<{ account: StoredAccount | nul
                 ))}
               </div>
 
+              {puzzle && (
+                <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-muted">
+                  <span>
+                    {puzzle.moveCount} {puzzle.moveCount === 1 ? 'move' : 'moves'}
+                  </span>
+                  {puzzle.plays > 0 && <span>· {puzzle.plays.toLocaleString('en-US')} plays</span>}
+                  {puzzle.popularity !== 0 && <span>· popularity {puzzle.popularity}</span>}
+                  {puzzle.publishedAt !== null && (
+                    <span>· {new Date(puzzle.publishedAt).toISOString().slice(0, 10)}</span>
+                  )}
+                  {puzzle.openingTags.slice(0, 3).map((tag) => (
+                    <span key={tag} className="chip">
+                      {tag.replaceAll('_', ' ')}
+                    </span>
+                  ))}
+                </div>
+              )}
+
               {feedback.text.length > 0 && (
                 <p
                   className={`mt-3 rounded-lg border px-3 py-2 text-sm ${

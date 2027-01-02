@@ -44,6 +44,25 @@ describe('Lichess puzzle rows', { tags: ['integration'] }, () => {
   it('exposes the setup move for board highlighting', () => {
     expect(puzzleView(samplePuzzle()).lastMove).toEqual({ from: 'e8', to: 'd7' });
   });
+
+  it('keeps popularity, plays, and solution length in the row and view', () => {
+    const row = parseLichessCsvLine(SAMPLE);
+    expect(row?.popularity).toBe(83);
+    expect(row?.plays).toBe(72);
+
+    const puzzle = samplePuzzle();
+    expect(puzzle.popularity).toBe(83);
+    expect(puzzle.plays).toBe(72);
+    const view = puzzleView(puzzle);
+    expect(view.popularity).toBe(83);
+    expect(view.plays).toBe(72);
+    expect(view.moveCount).toBe(2);
+    expect(view.openingTags).toEqual(['Italian_Game', 'Italian_Game_Classical_Variation']);
+    expect(view.title).toBeNull();
+    expect(view.publishedAt).toBeNull();
+    expect(view.imageUrl).toBeNull();
+    expect(view.sourceUrl).toBeNull();
+  });
 });
 
 describe('puzzle hints', { tags: ['integration'] }, () => {
@@ -122,12 +141,18 @@ describe('PuzzleStorage', { tags: ['integration'] }, () => {
         title: null,
         publishedAt: null,
         imageUrl: null,
-        sourceUrl: null
+        sourceUrl: null,
+        popularity: 70,
+        plays: 120
       };
       storage.insertMany([samplePuzzle(), fork]);
 
       expect(storage.count()).toBe(2);
       expect(storage.get('00sHx')?.moves).toBe('a2e6 d7d8 f7f8');
+      expect(storage.get('00sHx')?.popularity).toBe(83);
+      expect(storage.get('00sHx')?.plays).toBe(72);
+      expect(storage.get('fork-1')?.popularity).toBe(70);
+      expect(storage.get('fork-1')?.plays).toBe(120);
       expect(storage.next({ rating: 1700, theme: 'mateIn2' })?.id).toBe('00sHx');
       expect(storage.next({ theme: 'fork' })?.id).toBe('fork-1');
       // No puzzle matches both filters, so the search falls back to any puzzle.
@@ -187,6 +212,8 @@ describe('puzzle import', { tags: ['integration'] }, () => {
       expect(count).toBe(2);
       expect(storage.get('00sHx')).not.toBeNull();
       expect(storage.get('00sHy')).not.toBeNull();
+      expect(storage.get('00sHx')?.popularity).toBe(83);
+      expect(storage.get('00sHx')?.plays).toBe(72);
     } finally {
       storage.close();
       rmSync(dir, { recursive: true, force: true });
@@ -693,7 +720,9 @@ describe('puzzle step bounds', { tags: ['unit'] }, () => {
       title: null,
       publishedAt: null,
       imageUrl: null,
-      sourceUrl: null
+      sourceUrl: null,
+      popularity: 0,
+      plays: 0
     };
 
     expect(() => attemptPuzzle(puzzle, 'a2a3', 1)).toThrow(RangeError);

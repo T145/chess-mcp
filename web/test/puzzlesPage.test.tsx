@@ -37,7 +37,14 @@ const PUZZLE: PuzzleView = {
   openingTags: [],
   gameUrl: null,
   lastMove: null,
-  source: 'lichess'
+  source: 'lichess',
+  popularity: 0,
+  plays: 0,
+  moveCount: 0,
+  title: null,
+  publishedAt: null,
+  imageUrl: null,
+  sourceUrl: null
 };
 
 const READY: PuzzleStatus = {
@@ -295,5 +302,25 @@ describe('puzzle counters', { tags: ['component'] }, () => {
     await screen.findByRole('link', { name: 'The Right Pieces At The Right Time' });
     expect(mocks.api.getRandomPuzzle).toHaveBeenCalledTimes(1);
     expect(screen.queryByText(/Move the rook on a1/u)).toBeNull();
+  });
+
+  it('shows per-puzzle metadata: moves, plays, popularity, and opening tags', async () => {
+    mocks.api.nextPuzzle.mockResolvedValue({
+      puzzle: {
+        ...PUZZLE,
+        popularity: 83,
+        plays: 1234,
+        moveCount: 3,
+        openingTags: ['Italian_Game', 'Italian_Game_Classical_Variation']
+      }
+    });
+
+    render(<PuzzlesPage account={null} />);
+
+    await screen.findByText('3 moves');
+    expect(screen.getByText(/1,234 plays/u)).toBeTruthy();
+    expect(screen.getByText(/popularity 83/u)).toBeTruthy();
+    expect(screen.getByText('Italian Game')).toBeTruthy();
+    expect(screen.getByText('Italian Game Classical Variation')).toBeTruthy();
   });
 });

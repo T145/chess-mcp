@@ -47,7 +47,14 @@ export const PUZZLE: PuzzleView = {
   openingTags: [],
   gameUrl: null,
   lastMove: { from: 'e8', to: 'd7' },
-  source: 'lichess'
+  source: 'lichess',
+  popularity: 0,
+  plays: 0,
+  moveCount: 1,
+  title: null,
+  publishedAt: null,
+  imageUrl: null,
+  sourceUrl: null
 };
 
 /** Status a fake puzzle service reports once its index is ready. */

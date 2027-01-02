@@ -27,6 +27,7 @@ import {
   attemptPuzzle,
   hintFor,
   puzzleView,
+  solverMoveCount,
   type PuzzleAttemptOutcome,
   type StoredPuzzle
 } from './core.js';
@@ -497,9 +498,3 @@ export class PuzzleService {
 }
 
 const USER_AGENT = 'Mozilla/5.0 (compatible; chess-mcp; puzzles)';
-
-/** Solver moves in a stored solution: every other entry, starting with the solver. */
-function solverMoveCount(moves: string): number {
-  const count = moves.split(' ').filter((entry) => entry.length > 0).length;
-  return Math.ceil(count / 2);
-}

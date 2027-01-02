@@ -24,13 +24,23 @@ describe('Chess.com puzzle payloads', { tags: ['integration'] }, () => {
     expect(stored.publishedAt).toBe(1_798_790_400_000);
     expect(stored.sourceUrl).toBe('https://www.chess.com/daily/2027-01-01');
     expect(stored.imageUrl).toContain('dynboard');
+    expect(stored.popularity).toBe(0);
+    expect(stored.plays).toBe(0);
     expect(meta).toEqual({
       title: 'The New You',
       url: 'https://www.chess.com/daily/2027-01-01',
       publishTime: 1_798_790_400_000,
       imageUrl: CHESSCOM_DAILY.image
     });
-    expect(puzzleView(stored).rating).toBeNull();
+    const view = puzzleView(stored);
+    expect(view.rating).toBeNull();
+    expect(view.moveCount).toBe(2);
+    expect(view.title).toBe('The New You');
+    expect(view.publishedAt).toBe(1_798_790_400_000);
+    expect(view.imageUrl).toContain('dynboard');
+    expect(view.sourceUrl).toBe('https://www.chess.com/daily/2027-01-01');
+    expect(view.popularity).toBe(0);
+    expect(view.plays).toBe(0);
 
     // The parsed solution plays through the ordinary attempt checker.
     const first = attemptPuzzle(stored, 'e8h8', 0);

@@ -103,7 +103,9 @@ CREATE TABLE IF NOT EXISTS puzzles (
   title        TEXT,
   published_at INTEGER,
   image_url    TEXT,
-  source_url   TEXT
+  source_url   TEXT,
+  popularity   INTEGER NOT NULL DEFAULT 0,
+  plays        INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS puzzles_rating_idx ON puzzles(rating);
 CREATE INDEX IF NOT EXISTS puzzles_source_idx ON puzzles(source);
@@ -244,6 +246,12 @@ function addMissingColumns(db: Readonly<SqliteDatabase>): void {
   }
   if (puzzleColumns.length > 0 && !puzzleColumns.includes('source_url')) {
     db.exec('ALTER TABLE puzzles ADD COLUMN source_url TEXT');
+  }
+  if (puzzleColumns.length > 0 && !puzzleColumns.includes('popularity')) {
+    db.exec('ALTER TABLE puzzles ADD COLUMN popularity INTEGER NOT NULL DEFAULT 0');
+  }
+  if (puzzleColumns.length > 0 && !puzzleColumns.includes('plays')) {
+    db.exec('ALTER TABLE puzzles ADD COLUMN plays INTEGER NOT NULL DEFAULT 0');
   }
 
   // Board themes and drop backdrops arrived after the first preference column.

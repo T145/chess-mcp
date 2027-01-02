@@ -52,11 +52,24 @@ describe('Chess.com puzzles', { tags: ['integration'] }, () => {
       expect(first.puzzle.rating).toBeNull();
       expect(first.puzzle.source).toBe('chesscom');
       expect(first.puzzle.lastMove).toBeNull();
+      expect(first.puzzle.moveCount).toBe(2);
+      expect(first.puzzle.title).toBe('The New You');
+      expect(first.puzzle.publishedAt).toBe(1_798_790_400_000);
+      expect(first.puzzle.sourceUrl).toBe('https://www.chess.com/daily/2027-01-01');
+      expect(first.puzzle.popularity).toBe(0);
+      expect(first.puzzle.plays).toBe(0);
       expect(first.meta.title).toBe('The New You');
       expect(first.meta.url).toBe('https://www.chess.com/daily/2027-01-01');
       expect(first.meta.publishTime).toBe(1_798_790_400_000);
       expect(calls).toEqual(['https://api.chess.com/pub/puzzle']);
-      expect(storage.get(DAILY_ID)?.moves).toBe('e8h8 g7h8 f7f8n');
+      const stored = storage.get(DAILY_ID);
+      expect(stored?.moves).toBe('e8h8 g7h8 f7f8n');
+      expect(stored?.title).toBe('The New You');
+      expect(stored?.publishedAt).toBe(1_798_790_400_000);
+      expect(stored?.sourceUrl).toBe('https://www.chess.com/daily/2027-01-01');
+      expect(stored?.imageUrl).toContain('dynboard');
+      expect(stored?.popularity).toBe(0);
+      expect(stored?.plays).toBe(0);
 
       // The stored copy answers the rest of the day without another request.
       const second = await service.daily();

@@ -56,6 +56,20 @@ export interface PuzzleView {
   /** The opponent's setup move, so the board can highlight it. */
   readonly lastMove: PuzzleMove | null;
   readonly source: string;
+  /** Lichess popularity score; 0 when the source publishes none. */
+  readonly popularity: number;
+  /** Times the puzzle was played on the source; 0 when unknown. */
+  readonly plays: number;
+  /** Solver moves in the solution. */
+  readonly moveCount: number;
+  /** Chess.com's puzzle title; null for sources that publish none. */
+  readonly title: string | null;
+  /** Epoch ms the source published the puzzle; null when unknown. */
+  readonly publishedAt: number | null;
+  /** Image URL published with the puzzle; null when unknown. */
+  readonly imageUrl: string | null;
+  /** The source's page for the puzzle; null when unknown. */
+  readonly sourceUrl: string | null;
 }
 
 /** Metadata Chess.com publishes alongside a daily or random puzzle. */

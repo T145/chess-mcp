@@ -149,7 +149,9 @@ export function parseChessComPuzzle(
     title: title.length > 0 ? title : null,
     publishedAt,
     imageUrl,
-    sourceUrl: url
+    sourceUrl: url,
+    popularity: 0,
+    plays: 0
   };
   return { stored, meta: chessComMeta(stored) };
 }

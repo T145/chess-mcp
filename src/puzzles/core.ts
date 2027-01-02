@@ -152,6 +152,10 @@ export interface StoredPuzzle {
   readonly imageUrl: string | null;
   /** The source's page for the puzzle; null when unknown. */
   readonly sourceUrl: string | null;
+  /** Lichess popularity score; 0 when the source publishes none. */
+  readonly popularity: number;
+  /** Times the puzzle was played on the source; 0 when unknown. */
+  readonly plays: number;
 }
 
 /**
@@ -201,12 +205,20 @@ export function toStoredPuzzle(
     title: null,
     publishedAt: null,
     imageUrl: null,
-    sourceUrl: null
+    sourceUrl: null,
+    popularity: row.popularity,
+    plays: row.plays
   };
 }
 
 function splitTags(value: string): string[] {
   return value.split(' ').filter((tag) => tag.length > 0);
+}
+
+/** Solver moves in a stored solution: every other entry, starting with the solver. */
+export function solverMoveCount(moves: string): number {
+  const count = moves.split(' ').filter((entry) => entry.length > 0).length;
+  return Math.ceil(count / 2);
 }
 
 /** The client-safe view of a stored puzzle; the solution is not included. */
@@ -220,7 +232,14 @@ export function puzzleView(puzzle: Readonly<StoredPuzzle>): PuzzleView {
     openingTags: splitTags(puzzle.openingTags),
     gameUrl: puzzle.gameUrl,
     lastMove: puzzleMove(puzzle.setupMove),
-    source: puzzle.source
+    source: puzzle.source,
+    popularity: puzzle.popularity,
+    plays: puzzle.plays,
+    moveCount: solverMoveCount(puzzle.moves),
+    title: puzzle.title,
+    publishedAt: puzzle.publishedAt,
+    imageUrl: puzzle.imageUrl,
+    sourceUrl: puzzle.sourceUrl
   };
 }
 

@@ -5,6 +5,8 @@ import type {
   ChessComPuzzleResponse,
   PuzzleAttemptResult,
   PuzzleHint,
+  PuzzleHistoryEntry,
+  PuzzleHistoryInput,
   PuzzleOutcome,
   PuzzleProgress,
   PuzzleQuery,
@@ -32,6 +34,7 @@ import {
   type StoredPuzzle
 } from './core.js';
 import { importLichessPuzzles } from './import.js';
+import { PuzzleHistoryStore, type PuzzleHistoryStoreLike } from './history.js';
 import { PuzzleInstaller, type PuzzleInstallerOptions } from './install.js';
 import {
   PuzzleProgressStore,
@@ -87,6 +90,11 @@ interface PuzzleServiceOptions {
    * use SQLite under `dataDir`.
    */
   readonly stats?: PuzzleStatsStoreLike | null;
+  /**
+   * Settled attempts per account. Pass a store to inject one (tests), null to
+   * disable history, or omit to use SQLite under `dataDir`.
+   */
+  readonly history?: PuzzleHistoryStoreLike | null;
   readonly log?: (message: string) => void;
 }
 
@@ -101,6 +109,7 @@ export class PuzzleService {
   private readonly ratingStore: PuzzleRatingStoreLike | null;
   private readonly progressStore: PuzzleProgressStoreLike | null;
   private readonly statsStore: PuzzleStatsStoreLike | null;
+  private readonly historyStore: PuzzleHistoryStoreLike | null;
   private readonly fetchImpl: FetchLike;
   private readonly now: () => number;
   private readonly enabled: boolean;
@@ -140,6 +149,10 @@ export class PuzzleService {
       options.progress === undefined ? new PuzzleProgressStore(options.dataDir) : options.progress;
     this.statsStore =
       options.stats === undefined ? new PuzzleStatsStore(options.dataDir) : options.stats;
+    this.historyStore =
+      options.history === undefined
+        ? new PuzzleHistoryStore({ dataDir: options.dataDir })
+        : options.history;
 
     const release = this.installer.release;
     this.source = {
@@ -283,6 +296,16 @@ export class PuzzleService {
     return this.statsStore?.reset(profileId) ?? null;
   }
 
+  /** The account's settled attempts, newest first; null when history is off. */
+  history(profileId: string, limit?: number): PuzzleHistoryEntry[] | null {
+    return this.historyStore?.list(profileId, limit) ?? null;
+  }
+
+  /** Delete every stored attempt for the account. */
+  clearHistory(profileId: string): void {
+    this.historyStore?.clear(profileId);
+  }
+
   /**
    * Validate a solver move against the stored solution. Steps must be played in
    * order: the frontier the server has seen for this solver and puzzle is the
@@ -327,18 +350,17 @@ export class PuzzleService {
       if (result.correct) this.progressStore.advance(solver, puzzle.id, result.step);
     }
 
-    const hinted = this.hintsUsed(solver, puzzle.id) > 0;
+    const hintsUsed = this.hintsUsed(solver, puzzle.id);
+    const hinted = hintsUsed > 0;
     if (!solver.profileId) return { ...result, rating: null, stats: null, hinted };
-    return {
-      ...result,
-      rating: this.applyRating(solver.profileId, puzzle, result, hinted),
-      stats: this.applyStats(solver.profileId, {
-        step,
-        correct: result.correct,
-        solved: result.solved
-      }),
-      hinted
-    };
+    const rating = this.applyRating(solver.profileId, puzzle, result, hinted);
+    const stats = this.applyStats(solver.profileId, {
+      step,
+      correct: result.correct,
+      solved: result.solved
+    });
+    this.applyHistory(solver.profileId, puzzle, result, hinted, hintsUsed, rating?.delta ?? null);
+    return { ...result, rating, stats, hinted };
   }
 
   /**
@@ -392,6 +414,7 @@ export class PuzzleService {
     this.ratingStore?.close();
     this.progressStore?.close();
     this.statsStore?.close();
+    this.historyStore?.close();
   }
 
   /**
@@ -413,15 +436,7 @@ export class PuzzleService {
     // A rating-0 row is an unrated source puzzle (Chess.com), so it never
     // moves the account's rating.
     if (puzzle.rating <= 0) return null;
-    const penalty = hinted ? 0.5 : 1;
-    let score: number | null = null;
-    if (result.correct) {
-      score = result.solved ? penalty : null;
-    } else {
-      // `step` counts the solver moves accepted before the wrong move.
-      const total = solverMoveCount(puzzle.moves);
-      score = total > 0 ? (result.step / total) * penalty : 0;
-    }
+    const score = this.attemptScore(puzzle, result, hinted);
     if (score === null) return null;
     try {
       return this.ratingStore.record(profileId, {
@@ -439,6 +454,23 @@ export class PuzzleService {
   }
 
   /**
+   * The rating score of an attempt that settles, or null while the solution is
+   * still in progress. A clean solve scores 1, a miss scores the verified
+   * fraction of solver moves completed, and a hint halves either.
+   */
+  private attemptScore(
+    puzzle: Readonly<StoredPuzzle>,
+    result: PuzzleAttemptOutcome,
+    hinted: boolean
+  ): number | null {
+    const penalty = hinted ? 0.5 : 1;
+    if (result.correct) return result.solved ? penalty : null;
+    // `result.step` counts the solver moves accepted before the wrong move.
+    const total = solverMoveCount(puzzle.moves);
+    return total > 0 ? (result.step / total) * penalty : 0;
+  }
+
+  /**
    * Fold the move into the account's counters. Failures are logged and
    * swallowed, exactly like a rating hiccup: counters must never break move
    * checking. Anonymous callers keep their counters in the browser.
@@ -452,6 +484,42 @@ export class PuzzleService {
         `Puzzles: stats update for ${profileId} failed: ${error instanceof Error ? error.message : String(error)}`
       );
       return null;
+    }
+  }
+
+  /**
+   * Record a settled attempt (a miss or a solve, never an intermediate correct
+   * move) in the account's history. Like the rating and counters, a history
+   * write failure is logged and swallowed so move checking keeps working.
+   */
+  private applyHistory(
+    profileId: string,
+    puzzle: Readonly<StoredPuzzle>,
+    result: PuzzleAttemptOutcome,
+    hinted: boolean,
+    hints: number,
+    ratingDelta: number | null
+  ): void {
+    if (!this.historyStore) return;
+    if (result.correct && !result.solved) return;
+    const solved = result.correct && result.solved;
+    const score = this.attemptScore(puzzle, result, hinted) ?? 0;
+    const input: PuzzleHistoryInput = {
+      puzzleId: puzzle.id,
+      puzzleRating: puzzle.rating > 0 ? puzzle.rating : null,
+      themes: puzzle.themes.split(' ').filter((tag) => tag.length > 0),
+      solved,
+      score,
+      steps: solved ? solverMoveCount(puzzle.moves) : result.step,
+      hints,
+      ratingDelta
+    };
+    try {
+      this.historyStore.record(profileId, input);
+    } catch (error) {
+      this.log(
+        `Puzzles: history write for ${profileId} failed: ${error instanceof Error ? error.message : String(error)}`
+      );
     }
   }
 

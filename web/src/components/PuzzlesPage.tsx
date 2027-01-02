@@ -4,6 +4,8 @@ import type { MoveInput, MoveRecord } from '../../../src/shared/protocol';
 import type {
   ChessComPuzzleMeta,
   PuzzleHint,
+  PuzzleHistoryEntry,
+  PuzzleHistoryInput,
   PuzzleMove,
   PuzzleOutcome,
   PuzzleRating,
@@ -16,8 +18,10 @@ import { isRecord } from '../../../src/shared/guards';
 import { api } from '../lib/api';
 import type { StoredAccount } from '../lib/account';
 import { errorMessage } from '../lib/errors';
+import { prependPuzzleHistory, readPuzzleHistory, writePuzzleHistory } from '../lib/puzzleHistory';
 import { useFitSquare } from '../lib/useFitSquare';
 import { Board } from './Board';
+import { PuzzleHistoryPanel } from './PuzzleHistoryPanel';
 
 type FeedbackKind = 'correct' | 'wrong' | 'solved' | null;
 
@@ -130,6 +134,8 @@ export function PuzzlesPage({ account }: Readonly<{ account: StoredAccount | nul
   const [lastDelta, setLastDelta] = useState<number | null>(null);
   const [theme, setTheme] = useState('');
   const [stats, setStats] = useState<PuzzleStats>(() => readStats());
+  const [history, setHistory] = useState<PuzzleHistoryEntry[]>(() => readPuzzleHistory());
+  const [hintCount, setHintCount] = useState(0);
   const [loaded, setLoaded] = useState(false);
   // A rated miss ends the attempt; the board stays locked until the next puzzle.
   const [attemptOver, setAttemptOver] = useState(false);
@@ -222,6 +228,28 @@ export function PuzzlesPage({ account }: Readonly<{ account: StoredAccount | nul
     };
   }, [accountId]);
 
+  // Signed-in history follows the account; signed-out history lives in the
+  // browser, mirroring how the counters work.
+  useEffect(() => {
+    if (accountId === null) {
+      // oxlint-disable-next-line react/set-state-in-effect -- signing out shows the browser's own history
+      setHistory(readPuzzleHistory());
+      return () => {};
+    }
+    let active = true;
+    void (async () => {
+      try {
+        const { history: remote } = await api.getPuzzleHistory(10);
+        if (active) setHistory([...remote]);
+      } catch {
+        // History is best-effort; training works without it.
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [accountId]);
+
   const loadNext = useCallback(async (): Promise<void> => {
     setBusy(true);
     setError(null);
@@ -240,6 +268,7 @@ export function PuzzlesPage({ account }: Readonly<{ account: StoredAccount | nul
       setLastMove(next?.lastMove ?? null);
       setFeedback({ kind: null, text: '' });
       setHint(null);
+      setHintCount(0);
       setLoaded(true);
     } catch (failure) {
       setError(errorMessage(failure));
@@ -262,6 +291,7 @@ export function PuzzlesPage({ account }: Readonly<{ account: StoredAccount | nul
       setLastMove(response.puzzle.lastMove);
       setFeedback({ kind: null, text: '' });
       setHint(null);
+      setHintCount(0);
       setLoaded(true);
     } catch (failure) {
       setError(errorMessage(failure));
@@ -269,6 +299,19 @@ export function PuzzlesPage({ account }: Readonly<{ account: StoredAccount | nul
       setBusy(false);
     }
   };
+
+  const refreshHistory = useCallback(async (): Promise<void> => {
+    if (accountId === null) {
+      setHistory(readPuzzleHistory());
+      return;
+    }
+    try {
+      const { history: remote } = await api.getPuzzleHistory(10);
+      setHistory([...remote]);
+    } catch {
+      // History is best-effort; training works without it.
+    }
+  }, [accountId]);
 
   useEffect(() => {
     if (status?.phase !== 'ready' || puzzle || loaded || busy || error) return () => {};
@@ -284,6 +327,32 @@ export function PuzzlesPage({ account }: Readonly<{ account: StoredAccount | nul
       writeStats(next);
       return next;
     });
+  };
+
+  /**
+   * A settled attempt goes into the account's server history when signed in
+   * (the server already wrote it), or into this browser's history when not.
+   * Intermediate correct moves never call this.
+   */
+  const recordAttempt = (solved: boolean, hinted: boolean, ratingDelta: number | null): void => {
+    if (!puzzle) return;
+    if (accountId !== null) {
+      void refreshHistory();
+      return;
+    }
+    const total = puzzle.moveCount;
+    const fraction = solved ? 1 : total > 0 ? step / total : 0;
+    const input: PuzzleHistoryInput = {
+      puzzleId: puzzle.id,
+      puzzleRating: puzzle.rating,
+      themes: puzzle.themes,
+      solved,
+      score: fraction * (hinted ? 0.5 : 1),
+      steps: solved ? total : step,
+      hints: hintCount,
+      ratingDelta
+    };
+    setHistory(prependPuzzleHistory(readPuzzleHistory(), input, Date.now()));
   };
 
   const handleMove = async (move: Readonly<MoveInput>): Promise<void> => {
@@ -310,6 +379,7 @@ export function PuzzlesPage({ account }: Readonly<{ account: StoredAccount | nul
         // server accepts later moves but they can no longer move the rating.
         const rated = result.rating !== null;
         setAttemptOver(rated);
+        recordAttempt(false, result.hinted, result.rating?.delta ?? null);
         const hintNote = result.hinted && result.rating ? ' Hint used: half rating credit.' : '';
         setFeedback({
           kind: 'wrong',
@@ -324,7 +394,10 @@ export function PuzzlesPage({ account }: Readonly<{ account: StoredAccount | nul
 
       setStep(result.step);
       setHint(null);
-      if (result.solved) setAttemptOver(true);
+      if (result.solved) {
+        setAttemptOver(true);
+        recordAttempt(true, result.hinted, result.rating?.delta ?? null);
+      }
       const hintNote = result.hinted && result.rating ? ' Hint used: half rating credit.' : '';
       setFeedback({
         kind: result.solved ? 'solved' : 'correct',
@@ -344,6 +417,7 @@ export function PuzzlesPage({ account }: Readonly<{ account: StoredAccount | nul
     try {
       const { hint: next } = await api.puzzleHint(puzzle.id, step);
       setHint(next);
+      setHintCount((current) => current + 1);
     } catch (failure) {
       setFeedback({ kind: 'wrong', text: errorMessage(failure) });
     } finally {
@@ -373,6 +447,21 @@ export function PuzzlesPage({ account }: Readonly<{ account: StoredAccount | nul
       const next = cleared ?? EMPTY_PUZZLE_STATS;
       writeStats(next);
       setStats(next);
+    } catch (failure) {
+      setError(errorMessage(failure));
+    }
+  };
+
+  const clearHistory = async (): Promise<void> => {
+    setError(null);
+    if (accountId === null) {
+      writePuzzleHistory([]);
+      setHistory([]);
+      return;
+    }
+    try {
+      await api.clearPuzzleHistory();
+      setHistory([]);
     } catch (failure) {
       setError(errorMessage(failure));
     }
@@ -599,6 +688,13 @@ export function PuzzlesPage({ account }: Readonly<{ account: StoredAccount | nul
               <Stat label="Streak" value={stats.streak} />
               <Stat label="Best" value={stats.bestStreak} />
             </div>
+
+            <PuzzleHistoryPanel
+              history={history}
+              onClear={() => {
+                void clearHistory();
+              }}
+            />
 
             <p className="text-[11px] leading-5 text-muted">
               {account

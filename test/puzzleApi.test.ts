@@ -5,11 +5,12 @@ import type { PuzzleRoutes } from '../src/server/app.js';
 import type {
   ChessComPuzzleResponse,
   PuzzleAttemptResult,
+  PuzzleHistoryEntry,
   PuzzleQuery,
   PuzzleStatus,
   PuzzleView
 } from '../src/shared/puzzles.js';
-import { startServer } from './appServer.js';
+import { sessionCookie, startServer } from './appServer.js';
 import { PUZZLE, READY } from './puzzleFixtures.js';
 
 async function post<T>(
@@ -201,6 +202,81 @@ describe('puzzle API', { tags: ['integration'] }, () => {
     try {
       expect((await fetch(`${server.base}/api/puzzles/daily`)).status).toBe(503);
       expect((await fetch(`${server.base}/api/puzzles/random`)).status).toBe(503);
+    } finally {
+      await server.close();
+    }
+  });
+
+  it('serves signed-in history and clears it, empty while signed out', async () => {
+    const entry: PuzzleHistoryEntry = {
+      id: 1,
+      puzzleId: 'p1',
+      puzzleRating: 800,
+      themes: ['mateIn1'],
+      solved: true,
+      score: 1,
+      steps: 1,
+      hints: 0,
+      ratingDelta: 12,
+      createdAt: 1_700_000_000_000
+    };
+    const limits: (number | undefined)[] = [];
+    const cleared: string[] = [];
+    const fake = fakeRoutes({
+      history: (_profileId, limit) => {
+        limits.push(limit);
+        return [entry];
+      },
+      clearHistory: (profileId) => {
+        cleared.push(profileId);
+      }
+    });
+    const server = await startServer({ puzzles: fake.routes });
+    try {
+      const anonymous = await fetch(`${server.base}/api/puzzles/history`);
+      expect(anonymous.status).toBe(200);
+      expect(await anonymous.json()).toEqual({ history: [] });
+
+      const anonymousDelete = await fetch(`${server.base}/api/puzzles/history`, {
+        method: 'DELETE'
+      });
+      expect(anonymousDelete.status).toBe(401);
+
+      const signup = await fetch(`${server.base}/api/auth/signup`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: 'alice', password: 'correct horse' })
+      });
+      const cookie = sessionCookie(signup);
+
+      const listed = await fetch(`${server.base}/api/puzzles/history?limit=5`, {
+        headers: { Cookie: cookie }
+      });
+      expect(listed.status).toBe(200);
+      expect(await listed.json()).toEqual({ history: [entry] });
+      expect(limits).toEqual([5]);
+
+      // An invalid limit falls back to the service default.
+      await fetch(`${server.base}/api/puzzles/history?limit=0`, { headers: { Cookie: cookie } });
+      expect(limits).toEqual([5, undefined]);
+
+      const clearedResponse = await fetch(`${server.base}/api/puzzles/history`, {
+        method: 'DELETE',
+        headers: { Cookie: cookie }
+      });
+      expect(clearedResponse.status).toBe(200);
+      expect(await clearedResponse.json()).toEqual({ history: [] });
+      expect(cleared).toHaveLength(1);
+    } finally {
+      await server.close();
+    }
+  });
+
+  it('reports 503 for clearing history when the service does not offer it', async () => {
+    const server = await startServer({ puzzles: fakeRoutes().routes });
+    try {
+      const response = await fetch(`${server.base}/api/puzzles/history`, { method: 'DELETE' });
+      expect(response.status).toBe(503);
     } finally {
       await server.close();
     }

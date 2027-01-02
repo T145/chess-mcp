@@ -157,6 +157,24 @@ CREATE TABLE IF NOT EXISTS puzzle_stats (
   best_streak INTEGER NOT NULL DEFAULT 0,
   updated_at  INTEGER NOT NULL
 );
+
+-- Settled puzzle attempts per account, newest last. Deliberately has no FK to
+-- puzzles(id) so history survives the index being wiped and re-imported.
+CREATE TABLE IF NOT EXISTS puzzle_history (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  profile_id    TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  puzzle_id     TEXT NOT NULL,
+  puzzle_rating INTEGER,
+  themes        TEXT NOT NULL DEFAULT '',
+  solved        INTEGER NOT NULL,
+  score         REAL NOT NULL,
+  steps         INTEGER NOT NULL,
+  hints         INTEGER NOT NULL DEFAULT 0,
+  rating_delta  INTEGER,
+  created_at    INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS puzzle_history_profile_idx
+  ON puzzle_history(profile_id, created_at DESC);
 `;
 
 /**

@@ -13,6 +13,7 @@ import type {
   ChessComPuzzleResponse,
   PuzzleAttemptResult,
   PuzzleHint,
+  PuzzleHistoryEntry,
   PuzzleQuery,
   PuzzleRating,
   PuzzleStats,
@@ -86,6 +87,13 @@ export interface PuzzleRoutes {
   adoptStats?(profileId: string, stats: Readonly<PuzzleStats>): PuzzleStats | null;
   /** Zero the account's training counters. */
   resetStats?(profileId: string): PuzzleStats | null;
+  /**
+   * The account's recent settled attempts, newest first. Optional for older
+   * fakes; the route answers `{ history: [] }` when it is absent.
+   */
+  history?(profileId: string, limit?: number): readonly PuzzleHistoryEntry[] | null;
+  /** Clear the account's attempt history; the route answers 503 when absent. */
+  clearHistory?(profileId: string): void;
 }
 
 /** Optional collaborators the app wires in; each is disabled when absent. */

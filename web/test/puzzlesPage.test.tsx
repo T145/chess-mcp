@@ -5,6 +5,7 @@ import type {
   ChessComPuzzleResponse,
   PuzzleAttemptResult,
   PuzzleHint,
+  PuzzleHistoryEntry,
   PuzzleRatingResponse,
   PuzzleStats,
   PuzzleStatsResponse,
@@ -20,6 +21,7 @@ import type { StoredAccount } from '../src/lib/account';
  * both are faked; the board is reduced to a button that plays one move.
  */
 const STATS_KEY = 'chess-mcp:puzzle-stats';
+const HISTORY_KEY = 'chess-mcp:puzzle-history';
 const ACCOUNT: StoredAccount = {
   id: 'alice',
   username: 'alice',
@@ -82,7 +84,9 @@ const mocks = vi.hoisted(() => {
     getPuzzleRating: vi.fn<() => Promise<PuzzleRatingResponse>>(),
     getPuzzleStats: vi.fn<() => Promise<PuzzleStatsResponse>>(),
     adoptPuzzleStats: vi.fn<(stats: PuzzleStats) => Promise<PuzzleStatsResponse>>(),
-    resetPuzzleStats: vi.fn<() => Promise<PuzzleStatsResponse>>()
+    resetPuzzleStats: vi.fn<() => Promise<PuzzleStatsResponse>>(),
+    getPuzzleHistory: vi.fn<() => Promise<{ history: PuzzleHistoryEntry[] }>>(),
+    clearPuzzleHistory: vi.fn<() => Promise<{ history: PuzzleHistoryEntry[] }>>()
   };
   return { api };
 });
@@ -114,7 +118,11 @@ function saveLocalStats(stats: PuzzleStats): void {
 }
 
 function statValue(label: string): string | null {
-  return screen.getByText(label).previousElementSibling?.textContent ?? null;
+  for (const element of screen.getAllByText(label)) {
+    const value = element.previousElementSibling?.textContent ?? null;
+    if (value !== null) return value;
+  }
+  return null;
 }
 
 function attemptResult(stats: PuzzleStats | null): PuzzleAttemptResult {
@@ -157,6 +165,8 @@ beforeEach(() => {
   mocks.api.resetPuzzleStats.mockResolvedValue({
     stats: { solved: 0, attempted: 0, streak: 0, bestStreak: 0 }
   });
+  mocks.api.getPuzzleHistory.mockResolvedValue({ history: [] });
+  mocks.api.clearPuzzleHistory.mockResolvedValue({ history: [] });
 });
 
 describe('puzzle counters', { tags: ['component'] }, () => {
@@ -322,5 +332,87 @@ describe('puzzle counters', { tags: ['component'] }, () => {
     expect(screen.getByText(/popularity 83/u)).toBeTruthy();
     expect(screen.getByText('Italian Game')).toBeTruthy();
     expect(screen.getByText('Italian Game Classical Variation')).toBeTruthy();
+  });
+
+  it('keeps signed-out attempt history in the browser and clears it', async () => {
+    const entry: PuzzleHistoryEntry = {
+      id: 1,
+      puzzleId: 'p1',
+      puzzleRating: 800,
+      themes: ['fork'],
+      solved: true,
+      score: 1,
+      steps: 2,
+      hints: 0,
+      ratingDelta: null,
+      createdAt: 1_700_000_000_000
+    };
+    window.localStorage.setItem(HISTORY_KEY, JSON.stringify([entry]));
+    mocks.api.nextPuzzle.mockResolvedValue({
+      puzzle: { ...PUZZLE, moveCount: 2, themes: ['fork'] }
+    });
+
+    render(<PuzzlesPage account={null} />);
+    await screen.findByTestId('board');
+    expect(screen.getByText('Recent attempts')).toBeTruthy();
+    expect(screen.getByText(/800 rated · fork/u)).toBeTruthy();
+    expect(screen.getByText(/2 moves · score 100%/u)).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId('board'));
+    await waitFor(() => {
+      const stored = JSON.parse(
+        window.localStorage.getItem(HISTORY_KEY) ?? '[]'
+      ) as PuzzleHistoryEntry[];
+      expect(stored).toHaveLength(2);
+      expect(stored[0]).toMatchObject({
+        puzzleId: 'p1',
+        solved: true,
+        score: 1,
+        steps: 2,
+        themes: ['fork']
+      });
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear history' }));
+    await waitFor(() => {
+      expect(screen.getByText('No attempts yet.')).toBeTruthy();
+    });
+    expect(JSON.parse(window.localStorage.getItem(HISTORY_KEY) ?? 'null')).toEqual([]);
+    expect(mocks.api.getPuzzleHistory).not.toHaveBeenCalled();
+  });
+
+  it('loads signed-in history from the server and refreshes after an attempt', async () => {
+    const entry: PuzzleHistoryEntry = {
+      id: 7,
+      puzzleId: 'p1',
+      puzzleRating: 1760,
+      themes: ['mateIn2'],
+      solved: false,
+      score: 0.5,
+      steps: 1,
+      hints: 1,
+      ratingDelta: -10,
+      createdAt: 1_700_000_000_000
+    };
+    mocks.api.getPuzzleHistory.mockResolvedValue({ history: [entry] });
+
+    render(<PuzzlesPage account={ACCOUNT} />);
+    expect(await screen.findByText(/1760 rated · mateIn2/u)).toBeTruthy();
+    expect(screen.getByText(/1 move · score 50% · 1 hint/u)).toBeTruthy();
+    expect(mocks.api.getPuzzleHistory).toHaveBeenCalledTimes(1);
+    const board = await screen.findByTestId('board');
+
+    fireEvent.click(board);
+    await waitFor(() => {
+      expect(mocks.api.getPuzzleHistory).toHaveBeenCalledTimes(2);
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear history' }));
+    await waitFor(() => {
+      expect(mocks.api.clearPuzzleHistory).toHaveBeenCalledTimes(1);
+    });
+    await waitFor(() => {
+      expect(screen.getByText('No attempts yet.')).toBeTruthy();
+    });
   });
 });

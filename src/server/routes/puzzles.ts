@@ -2,6 +2,7 @@ import type { Express } from 'express';
 
 import type {
   PuzzleHintResponse,
+  PuzzleHistoryResponse,
   PuzzleRatingResponse,
   PuzzleStatsResponse
 } from '../../shared/puzzles.js';
@@ -55,6 +56,29 @@ export function registerPuzzleRoutes(app: Express, ctx: Readonly<ServerContext>)
     }
     const profile = requireSession(ctx.profiles, req);
     res.json({ stats: puzzles.resetStats ? puzzles.resetStats(profile.id) : null });
+  });
+
+  app.get('/api/puzzles/history', (req, res) => {
+    // Signed-out solvers keep history in localStorage, so the server answers
+    // empty rather than refusing the read.
+    const profile = sessionProfile(ctx.profiles, req);
+    const limitParam = Number(req.query.limit);
+    const limit =
+      Number.isInteger(limitParam) && limitParam > 0 && limitParam <= 200 ? limitParam : undefined;
+    const history = profile && puzzles?.history ? (puzzles.history(profile.id, limit) ?? []) : [];
+    const body: PuzzleHistoryResponse = { history };
+    res.json(body);
+  });
+
+  app.delete('/api/puzzles/history', (req, res) => {
+    if (!puzzles?.clearHistory) {
+      res.status(503).json({ error: 'Puzzle history is not enabled on this server.' });
+      return;
+    }
+    const profile = requireSession(ctx.profiles, req);
+    puzzles.clearHistory(profile.id);
+    const body: PuzzleHistoryResponse = { history: [] };
+    res.json(body);
   });
 
   app.post('/api/puzzles/install', (_req, res) => {

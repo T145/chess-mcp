@@ -1207,12 +1207,26 @@ keeping it, so stale local counters are not re-adopted — and the page clears i
 local mirror. Signed-out play keeps the `localStorage` counters.
 
 Ratings live in `puzzle_ratings`, the once-per-puzzle ledger in `puzzle_attempts`,
-the verified frontiers and hint counts in `puzzle_progress`, and the counters in
-`puzzle_stats` (schema v10). All four cascade with the account and survive puzzle
-re-imports. The
+the verified frontiers and hint counts in `puzzle_progress`, the counters in
+`puzzle_stats`, and the attempt log in `puzzle_history` (schema v10). All cascade
+with the account and survive puzzle re-imports. The
 app assumes one server process per data directory: a second process would race
 the ledger, and the loser's rating update is logged and skipped rather than
 double-counted.
+
+### Attempt history
+
+Every settled attempt (a miss or a clean solve, never an intermediate correct
+move) is recorded for the signed-in account in `puzzle_history`, with the
+puzzle's rating and themes, solved/missed, the score (hint penalty included),
+solver moves completed, hints used, the rating delta when the attempt settled an
+Elo update, and the timestamp. History has no FK to the puzzle index, so it
+survives re-imports, and it cascades with the account. `GET /api/puzzles/history?limit=…`
+returns the newest attempts first (`{ history: [] }` while signed out or when
+history is off) and `DELETE /api/puzzles/history` clears the account's history.
+Signed-out play keeps the same entries in the browser's `localStorage`. The
+Puzzles page shows the latest attempts under the counters with a Clear history
+button and refreshes them after each settled attempt.
 
 ## Game review
 
@@ -1624,6 +1638,8 @@ Guest games still use the per-game seat token returned by create/join.
 | `GET /api/puzzles/daily`                          | Chess.com's daily puzzle (stored locally, unrated, with its title/url/publish time/image); `?refresh=1` re-fetches today's copy                                                                                                                                                                                                                      |
 | `GET /api/puzzles/random`                         | A random past Chess.com puzzle, fetched and stored on every call                                                                                                                                                                                                                                                                                     |
 | `POST /api/puzzles/:id/hint`                      | Progressive hint for the solver move at `{ step }` within the verified frontier; recorded for the rating penalty                                                                                                                                                                                                                                     |
+| `GET /api/puzzles/history?limit=…`                | The signed-in account's recent settled attempts newest first: puzzle, themes, solved/missed, score, steps, hints, rating delta, time (`{ history: [] }` when signed out)                                                                                                                                                                             |
+| `DELETE /api/puzzles/history`                     | Clear the signed-in account's attempt history                                                                                                                                                                                                                                                                                                        |
 | `POST /api/puzzles/:id/attempt`                   | Check a UCI solution move `{ move, step }` in order; rates the settled attempt and updates the counters for signed-in callers                                                                                                                                                                                                                        |
 | `GET /api/games/:id/review`                       | Review state, loading a saved review if present                                                                                                                                                                                                                                                                                                      |
 | `POST /api/games/:id/review`                      | Start (or reuse) a review; `400` while the game is running                                                                                                                                                                                                                                                                                           |

@@ -50,6 +50,7 @@ import type {
   PuzzleAttemptRequest,
   PuzzleAttemptResult,
   PuzzleHintResponse,
+  PuzzleHistoryResponse,
   PuzzleQuery,
   PuzzleRatingResponse,
   PuzzleStats,
@@ -395,6 +396,17 @@ export const api = {
   /** Zero the signed-in account's puzzle counters. */
   resetPuzzleStats(): Promise<PuzzleStatsResponse> {
     return request('/api/puzzles/stats/reset', { method: 'POST' });
+  },
+
+  /** The signed-in account's recent settled attempts, newest first. */
+  getPuzzleHistory(limit = 20): Promise<PuzzleHistoryResponse> {
+    const query = new URLSearchParams({ limit: String(limit) });
+    return request(`/api/puzzles/history?${query.toString()}`, { cache: 'no-store' });
+  },
+
+  /** Clear the signed-in account's attempt history. */
+  clearPuzzleHistory(): Promise<PuzzleHistoryResponse> {
+    return request('/api/puzzles/history', { method: 'DELETE' });
   },
 
   installPuzzles(): Promise<{ puzzles: PuzzleStatus }> {

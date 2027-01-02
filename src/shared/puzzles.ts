@@ -242,3 +242,29 @@ export interface PuzzleRatingResponse {
 export interface PuzzleStatsResponse {
   readonly stats: PuzzleStats | null;
 }
+
+/** One settled puzzle attempt, as recorded in the attempt history. */
+export interface PuzzleHistoryEntry {
+  readonly id: number;
+  readonly puzzleId: string;
+  /** The puzzle's source rating; null for an unrated source puzzle. */
+  readonly puzzleRating: number | null;
+  readonly themes: readonly string[];
+  readonly solved: boolean;
+  /** Rating score of the attempt: 1 clean solve, a fraction for a miss, halved by hints. */
+  readonly score: number;
+  /** Solver moves completed (on a solve, the whole solution). */
+  readonly steps: number;
+  readonly hints: number;
+  /** The rating change when this attempt settled an Elo update, else null. */
+  readonly ratingDelta: number | null;
+  readonly createdAt: number;
+}
+
+/** The fields a caller supplies; the store assigns the id and timestamp. */
+export type PuzzleHistoryInput = Omit<PuzzleHistoryEntry, 'id' | 'createdAt'>;
+
+/** Response for `GET /api/puzzles/history`: empty while signed out. */
+export interface PuzzleHistoryResponse {
+  readonly history: readonly PuzzleHistoryEntry[];
+}

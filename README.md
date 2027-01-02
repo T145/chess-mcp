@@ -476,7 +476,8 @@ are allowed there).
 
 **New game → Opponent: Coach** seats a bot opposite you and attaches an LLM coach with a
 chosen personality: each preset bundles a name, an emoji avatar, and a system prompt that
-shapes its replies. Any game page also has a **Play coach** panel where you pick a preset
+shapes its replies. Coach sessions are untimed, so the clock never runs while the coach
+talks with you. Any game page also has a **Play coach** panel where you pick a preset
 and click **Attach coach**.
 
 The coach is an MCP agent, not an engine. Copy **Coach agent prompt** from the panel into

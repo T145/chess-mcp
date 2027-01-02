@@ -91,6 +91,8 @@ describe('the new game dialog', { tags: ['component'] }, () => {
     render(<NewGameDialog open account={null} onClose={vi.fn<() => void>()} />);
 
     fireEvent.click(screen.getByRole('button', { name: /Play a bot with an LLM coach/u }));
+    expect(screen.getByText(/Coach sessions are untimed/u)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'No clock' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /Endgame Ed/u }));
     fireEvent.click(screen.getByRole('button', { name: 'Create game' }));
 
@@ -100,6 +102,7 @@ describe('the new game dialog', { tags: ['component'] }, () => {
     expect(mocks.createGame).toHaveBeenCalledWith(
       expect.objectContaining({
         color: 'white',
+        timeControl: null,
         bot: { presetId: 'maia3', rating: 1500 }
       })
     );

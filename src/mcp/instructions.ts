@@ -6,4 +6,6 @@ export const GAME_INSTRUCTIONS =
   'join_game, and it then works as a seat_token in every game that account holds. Play by ' +
   'looping wait_for_move then make_move until the game ends; make_move enforces turn and token. ' +
   'as="none" opens a hotseat game with no seats, so it cannot seat a bot. review_game scores a ' +
-  'finished game only, never a live position.';
+  'finished game only, never a live position. To coach a live game for the player, attach with ' +
+  'coach_game, wait for a player message or move with wait_for_coach_event, and reply with ' +
+  'coach_say.';

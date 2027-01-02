@@ -2,6 +2,7 @@ import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import type { Transport } from '@modelcontextprotocol/server';
 
 import type { BotInstallStatus } from './bots/seat.js';
+import type { CoachRoutes } from './coach/service.js';
 import { createMcpServer } from './mcp.js';
 import type { ProfileRoutes } from './profiles/store.js';
 import type { WebReaderRoutes } from './research/reader.js';
@@ -16,6 +17,8 @@ interface StdioMcpOptions {
   readonly bots?: Readonly<BotInstallStatus> | null;
   /** Web research behind read_url; omitted in tests that have no reader. */
   readonly research?: Readonly<WebReaderRoutes> | null;
+  /** Live-game coaching behind the coach tools; omitted when unavailable. */
+  readonly coach?: Readonly<CoachRoutes> | null;
   /** Out-of-band transport errors (reporting only; never written to the stream). */
   readonly onError?: (error: Readonly<Error>) => void;
   /** Override the transport; defaults to the process's stdin/stdout. Used by tests. */
@@ -43,7 +46,8 @@ export function serveStdioMcp(options: Readonly<StdioMcpOptions>): StdioMcpHandl
         options.profiles ?? null,
         null,
         options.bots ?? null,
-        options.research ?? null
+        options.research ?? null,
+        options.coach ?? null
       ),
     {
       ...(options.transport ? { transport: options.transport } : {}),

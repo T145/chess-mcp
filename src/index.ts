@@ -5,6 +5,7 @@ import path from 'node:path';
 import type { ViteDevServer } from 'vite';
 
 import { CourseStore } from './courses/store.js';
+import { CoachService } from './coach/service.js';
 import { ProgressStore } from './courses/progress.js';
 import { BotDriver } from './bots/driver.js';
 import { installBots, isPresetInstalled } from './bots/cache.js';
@@ -259,6 +260,7 @@ async function main(): Promise<void> {
     : null;
   bots?.start();
   const research = new WebReader({ dataDir: options.dataDir });
+  const coach = new CoachService({ store, dataDir: options.dataDir });
 
   // Fetch missing bot engines and networks in the background, the same way the
   // managed Stockfish build and opening book are fetched. Requests are already
@@ -302,7 +304,8 @@ async function main(): Promise<void> {
     profiles,
     engine,
     bots: botStatus,
-    research
+    research,
+    coach
   });
   const server = createHttpServer((req, res) => {
     app(req, res);
@@ -311,7 +314,8 @@ async function main(): Promise<void> {
     allowViteHmr: options.dev,
     review,
     courses,
-    courseProgress
+    courseProgress,
+    coach
   });
 
   // A client that launches the package can speak MCP on stdin/stdout while the
@@ -323,6 +327,7 @@ async function main(): Promise<void> {
         profiles,
         bots: botStatus,
         research,
+        coach,
         onError: (error) => {
           console.error('MCP stdio error:', error);
         }
@@ -409,6 +414,7 @@ async function main(): Promise<void> {
       puzzles.dispose();
       courseProgress.dispose();
       courses.dispose();
+      coach.dispose();
       profiles.dispose();
       store.dispose();
     } catch (error) {

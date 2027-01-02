@@ -1,16 +1,20 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { AttachCoachRequest, CoachResponse } from '../../src/shared/coach';
 import type { CreateGameRequest, CreateGameResponse } from '../../src/shared/protocol';
 import { publicGame } from '../../test/web/fixtures.js';
 import { NewGameDialog } from '../src/components/NewGameDialog';
 
 const mocks = vi.hoisted(() => ({
   createGame: vi.fn<(body: CreateGameRequest) => Promise<CreateGameResponse>>(),
+  attachCoach: vi.fn<(id: string, body: AttachCoachRequest) => Promise<CoachResponse>>(),
   mergeGame: vi.fn<(game: CreateGameResponse['game']) => void>()
 }));
 
-vi.mock('../src/lib/api', () => ({ api: { createGame: mocks.createGame } }));
+vi.mock('../src/lib/api', () => ({
+  api: { createGame: mocks.createGame, attachCoach: mocks.attachCoach }
+}));
 vi.mock('../src/lib/live', () => ({ mergeGame: mocks.mergeGame }));
 
 beforeEach(() => {
@@ -22,6 +26,7 @@ beforeEach(() => {
     seat: null,
     token: null
   });
+  mocks.attachCoach.mockResolvedValue({ coach: null });
 });
 
 describe('the new game dialog', { tags: ['component'] }, () => {
@@ -75,5 +80,34 @@ describe('the new game dialog', { tags: ['component'] }, () => {
 
     expect(screen.getByText(/not a valid FEN/u)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Create game' })).toHaveProperty('disabled', true);
+  });
+
+  it('creates a player-vs-bot game with a coach attached', async () => {
+    mocks.createGame.mockResolvedValue({
+      game: publicGame({ id: 'coachgame' }),
+      seat: 'white',
+      token: 'seat-token'
+    });
+    render(<NewGameDialog open account={null} onClose={vi.fn<() => void>()} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Play a bot with an LLM coach/u }));
+    fireEvent.click(screen.getByRole('button', { name: /Endgame Ed/u }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create game' }));
+
+    await waitFor(() => {
+      expect(mocks.attachCoach).toHaveBeenCalledTimes(1);
+    });
+    expect(mocks.createGame).toHaveBeenCalledWith(
+      expect.objectContaining({
+        color: 'white',
+        bot: { presetId: 'maia3', rating: 1500 }
+      })
+    );
+    expect(mocks.attachCoach).toHaveBeenCalledWith('coachgame', {
+      personalityId: 'endgame-coach',
+      token: 'seat-token'
+    });
+    expect(mocks.mergeGame).toHaveBeenCalled();
+    expect(window.location.pathname).toBe('/game/coachgame');
   });
 });

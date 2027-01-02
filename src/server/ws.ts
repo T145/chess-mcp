@@ -3,6 +3,7 @@ import type { IncomingMessage, Server } from 'node:http';
 import { WebSocket, WebSocketServer } from 'ws';
 
 import type { WsServerMessage } from '../shared/protocol.js';
+import type { CoachRoutes } from '../coach/service.js';
 import type { ReviewRoutes } from '../review/service.js';
 import type { ProgressRoutes } from '../courses/progress.js';
 import type { CourseRoutes } from '../courses/store.js';
@@ -59,6 +60,7 @@ interface WebSocketOptions {
   readonly review?: ReviewRoutes | null;
   readonly courses?: CourseRoutes | null;
   readonly courseProgress?: ProgressRoutes | null;
+  readonly coach?: CoachRoutes | null;
 }
 
 export function attachWebSocket(
@@ -145,6 +147,11 @@ export function attachWebSocket(
       broadcast(wss.clients, { type: 'engine', engine });
     }) ?? (() => {});
 
+  const unsubscribeCoach =
+    options.coach?.subscribe((event) => {
+      broadcast(wss.clients, { type: 'coach', id: event.gameId, coach: event.coach });
+    }) ?? (() => {});
+
   const heartbeat = setInterval(() => {
     for (const client of wss.clients) {
       if (client.readyState === WebSocket.OPEN) client.ping();
@@ -159,6 +166,7 @@ export function attachWebSocket(
     unsubscribeCourses();
     unsubscribeProgress();
     unsubscribeEngine();
+    unsubscribeCoach();
   });
 
   return wss;

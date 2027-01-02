@@ -1,4 +1,5 @@
 import type { PositionEngine } from '../courses/analysis.js';
+import type { CoachRoutes } from '../coach/service.js';
 import type { ProgressRoutes } from '../courses/progress.js';
 import type { CourseRoutes } from '../courses/store.js';
 import type { BotInstallStatus } from '../bots/seat.js';
@@ -22,6 +23,8 @@ import type {
 } from '../shared/puzzles.js';
 import type { PieceThemeRoutes } from '../pieceThemes/service.js';
 import type { GameStore } from '../store.js';
+
+export type { CoachRoutes } from '../coach/service.js';
 
 /** The slice of the bot installer the HTTP API needs (easy to fake in tests). */
 export type BotsRoutes = BotInstallStatus;
@@ -116,6 +119,8 @@ export interface AppOptions {
   readonly bots?: BotsRoutes | null;
   /** Web research behind the read_url tool; disabled when absent. */
   readonly research?: WebReaderRoutes | null;
+  /** LLM coaching for live games; defaults to an in-memory coach service. */
+  readonly coach?: CoachRoutes | null;
 }
 
 /**
@@ -140,6 +145,8 @@ export interface ServerContext {
   readonly courseProgress: ProgressRoutes;
   readonly engine: PositionEngine | null;
   readonly bots: BotsRoutes | null;
+  /** Coach chat and the agent loop are always enabled. */
+  readonly coach: CoachRoutes;
 }
 
 /** Engine status used when engine review is not configured. */

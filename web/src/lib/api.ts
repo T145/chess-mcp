@@ -3,6 +3,11 @@ import type {
   AnalysisResponse,
   PositionAnalysis
 } from '../../../src/shared/analysis';
+import type {
+  AttachCoachRequest,
+  CoachMessageRequest,
+  CoachResponse
+} from '../../../src/shared/coach';
 import type { BoardCatalogResponse } from '../../../src/shared/boardTypes';
 import { isRecord } from '../../../src/shared/guards';
 import type { PieceThemeCatalogResponse } from '../../../src/shared/pieceThemes';
@@ -329,6 +334,35 @@ export const api = {
 
   getEngine(): Promise<{ engine: EngineStatus }> {
     return request('/api/engine');
+  },
+
+  /** The coach attached to a game, or null when there is none. */
+  getCoach(id: string): Promise<CoachResponse> {
+    return request(`/api/games/${encodeURIComponent(id)}/coach`, { cache: 'no-store' });
+  },
+
+  /** Attach or replace a game's coach on the player's side. */
+  attachCoach(id: string, body: Readonly<AttachCoachRequest>): Promise<CoachResponse> {
+    return request(`/api/games/${encodeURIComponent(id)}/coach`, {
+      method: 'POST',
+      body: JSON.stringify(body)
+    });
+  },
+
+  /** Remove the coach and its transcript from a game. */
+  removeCoach(id: string, token?: string): Promise<CoachResponse> {
+    return request(`/api/games/${encodeURIComponent(id)}/coach`, {
+      method: 'DELETE',
+      body: JSON.stringify({ token: requestToken(token) })
+    });
+  },
+
+  /** Send a chat message from the player to the attached coach. */
+  sendCoachMessage(id: string, body: Readonly<CoachMessageRequest>): Promise<CoachResponse> {
+    return request(`/api/games/${encodeURIComponent(id)}/coach/messages`, {
+      method: 'POST',
+      body: JSON.stringify(body)
+    });
   },
 
   /**

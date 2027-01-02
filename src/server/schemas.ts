@@ -2,6 +2,7 @@ import * as z from 'zod/v4';
 
 import { UserError } from '../errors.js';
 import type { AnalysisRequest } from '../shared/analysis.js';
+import type { AttachCoachRequest, CoachMessageRequest } from '../shared/coach.js';
 import type {
   CourseMoveInput,
   CreateCourseRequest,
@@ -197,6 +198,23 @@ export const analysisRequestSchema = z.object({
   depth: z.number().int().optional(),
   multipv: z.number().int().optional()
 }) satisfies z.ZodType<AnalysisRequest>;
+
+export const attachCoachSchema = z.object({
+  personalityId: z.string().min(1).max(40).nullish(),
+  name: z.string().min(1).max(40).optional(),
+  avatar: z.string().min(1).max(PROFILE_IMAGE_MAX_LENGTH).optional(),
+  systemPrompt: z.string().min(1).max(4_000).optional(),
+  token: z.string().min(1).optional()
+}) satisfies z.ZodType<AttachCoachRequest>;
+
+export const coachMessageSchema = z.object({
+  text: z.string().min(1).max(2_000),
+  token: z.string().min(1).optional()
+}) satisfies z.ZodType<CoachMessageRequest>;
+
+export const coachTokenSchema = z.object({
+  token: z.string().min(1).optional()
+});
 
 /** Parse a request body, turning a schema failure into a 400 `UserError`. */
 export function parseBody<T>(schema: z.ZodType<T>, body: unknown): T {

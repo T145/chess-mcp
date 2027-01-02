@@ -114,6 +114,7 @@ in one SQLite database at `<data-dir>/chess-mcp.db`:
 
 - `games` stores each game snapshot as a JSON document plus `created_at`/`updated_at`;
 - `reviews` stores review summaries, cascading when their game is deleted;
+- `game_coaches` and `coach_messages` store attached coaches and chat transcripts, cascading with their game;
 - `accounts` stores usernames, scrypt password parameters, and name/timestamps;
 - `sessions` stores SHA-256 session-token hashes with an expiry index;
 - `courses` stores validated course snapshots and status;
@@ -470,6 +471,22 @@ impossible positions and positions that are already checkmate, stalemate, or dra
 and the PGN carries `SetUp`/`FEN` headers. On the **Analysis** board, expand
 **Starting position** in the panel to analyse from a custom FEN (finished positions
 are allowed there).
+
+### Play coach
+
+**New game → Opponent: Coach** seats a bot opposite you and attaches an LLM coach with a
+chosen personality: each preset bundles a name, an emoji avatar, and a system prompt that
+shapes its replies. Any game page also has a **Play coach** panel where you pick a preset
+and click **Attach coach**.
+
+The coach is an MCP agent, not an engine. Copy **Coach agent prompt** from the panel into
+an LLM connected to `/mcp`: the agent calls `coach_game` to read its brief (system prompt,
+board, transcript), blocks on `wait_for_coach_event` for the player’s next move or chat
+message, and replies with `coach_say`. The player’s **Message the coach** bar writes to the
+same transcript, and every change arrives over WebSocket. `coach_game` takes a preset
+`personality` (`club-coach`, `tactics-coach`, `openings-coach`, `endgame-coach`) or custom
+`name`, `avatar`, and `system_prompt`; the chat transcript is stored in SQLite and
+cascades with its game.
 
 ### Watch an LLM play a bot
 
@@ -1586,6 +1603,9 @@ courses are not games. A connecting client has both before its first tool call.
 | `resign`                  | Concede the game immediately; `draw` offers or accepts a draw instead.                                                                                                                                                                                                                      |
 | `review_game`             | Review a finished game: Stockfish over every move, with accuracy, move labels, and key moments. Waits briefly for the engine download/analysis.                                                                                                                                             |
 | `read_url`                | Read an http(s) page as clean Markdown with title, author, site, and publish date for web research. Cached locally for a day; `refresh` re-fetches, `max_chars` caps the output.                                                                                                            |
+| `coach_game`              | Attach an LLM coach to a live game (a preset personality or custom name/avatar/system_prompt) and return its system prompt, board, and chat brief.                                                                                                                                          |
+| `wait_for_coach_event`    | Long-poll for the player’s next chat message, a new move, or the end of the game; returns the updated brief for the coach agent.                                                                                                                                                            |
+| `coach_say`               | Post a coaching reply to the player’s chat bar during a game, optionally tied to the ply it comments on.                                                                                                                                                                                    |
 
 Game state includes a text board, so an agent can play without extra round trips:
 
@@ -1666,7 +1686,11 @@ Guest games still use the per-game seat token returned by create/join.
 | `POST /api/courses/:id/lessons/:lessonId/attempt` | Grade a step move `{ learnerId, ply, move }`; `learnerId` is used only while signed out. Refused while the lesson is locked                                                                                                                                                                                                                          |
 | `POST /api/courses/:id/lessons/:lessonId/read`    | Mark an informational lesson as read or a video lesson as watched `{ learnerId }`; refused for interactive or practice lessons, and for locked lessons                                                                                                                                                                                               |
 | `POST /api/courses/:id/quizzes/:quizId/answer`    | Grade a quiz answer `{ learnerId, answer }`; `learnerId` is used only while signed out. Refused while the lesson, chapter test, or course review is locked                                                                                                                                                                                           |
-| `GET /ws`                                         | WebSocket: server sends `snapshot`, `game`, `deleted`, `review`, `engine`, `courses`, `course`, `course-deleted`, `course-progress`, `hello`, `pong`; the client's only message is `ping`                                                                                                                                                            |
+| `GET /api/games/:id/coach`                        | The attached coach: personality, system prompt, and chat transcript (`{ coach: null }` when none)                                                                                                                                                                                                                                                    |
+| `POST /api/games/:id/coach`                       | Attach or replace the game’s coach `{ personalityId?, name?, avatar?, systemPrompt?, token? }` with the player’s seat token, session cookie, or hotseat                                                                                                                                                                                              |
+| `DELETE /api/games/:id/coach`                     | Remove the coach and its transcript `{ token? }` with the player’s seat token, session cookie, or hotseat                                                                                                                                                                                                                                            |
+| `POST /api/games/:id/coach/messages`              | Send a player chat message to the coach `{ text, token? }`; the coach agent reads it through wait_for_coach_event                                                                                                                                                                                                                                    |
+| `GET /ws`                                         | WebSocket: server sends `snapshot`, `game`, `deleted`, `review`, `engine`, `coach`, `courses`, `course`, `course-deleted`, `course-progress`, `hello`, `pong`; the client’s only message is `ping`                                                                                                                                                   |
 
 ## Architecture
 
@@ -1789,6 +1813,7 @@ src/
   courseMcp.ts        Course-authoring MCP server (mounted at /mcp/courses)
   courses/            Course validation, SQLite repositories, in-memory CourseStore
   research/           Page reader, Markdown disk cache, read_url MCP tool
+  coach/              Live-game LLM coach: personalities, chat service, SQLite rows
   format.ts           Text formatting for MCP tool results and reviews
   server/app.ts       Express REST routes + MCP mount + error handling
   server/ws.ts        WebSocket server, Origin check, game/course/review broadcast

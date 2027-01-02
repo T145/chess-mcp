@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 
 import type { CourseProgress, PublicCourse } from '../../../src/shared/course';
+import type { CoachState } from '../../../src/shared/coach';
 import { isRecord } from '../../../src/shared/guards';
 import type {
   EngineStatus,
@@ -15,6 +16,7 @@ import { getLearnerId } from './learner';
 export interface LiveState {
   readonly games: Readonly<Record<string, PublicGame>>;
   readonly reviews: Readonly<Record<string, ReviewState>>;
+  readonly coaches: Readonly<Record<string, CoachState | null>>;
   readonly courses: Readonly<Record<string, PublicCourse>>;
   readonly progress: Readonly<Record<string, CourseProgress>>;
   readonly engine: EngineStatus | null;
@@ -28,6 +30,7 @@ type Listener = () => void;
 let state: LiveState = {
   games: {},
   reviews: {},
+  coaches: {},
   courses: {},
   progress: {},
   engine: null,
@@ -104,6 +107,14 @@ function isWsServerMessage(value: unknown): value is WsServerMessage {
       );
     case 'engine':
       return isRecord(value.engine) && typeof value.engine.phase === 'string';
+    case 'coach':
+      return (
+        typeof value.id === 'string' &&
+        (value.coach === null ||
+          (isRecord(value.coach) &&
+            isRecord(value.coach.config) &&
+            Array.isArray(value.coach.messages)))
+      );
     case 'courses':
       return (
         Array.isArray(value.courses) &&
@@ -145,11 +156,18 @@ function handleMessage(raw: string): void {
     delete games[message.id];
     const reviews = { ...state.reviews };
     delete reviews[message.id];
-    setState({ ...state, games, reviews });
+    const coaches = { ...state.coaches };
+    delete coaches[message.id];
+    setState({ ...state, games, reviews, coaches });
   } else if (message.type === 'review') {
     setState({
       ...state,
       reviews: { ...state.reviews, [message.id]: message.review }
+    });
+  } else if (message.type === 'coach') {
+    setState({
+      ...state,
+      coaches: { ...state.coaches, [message.id]: message.coach }
     });
   } else if (message.type === 'engine') {
     setState({ ...state, engine: message.engine });
@@ -391,6 +409,10 @@ export function mergeGame(game: Readonly<PublicGame>): void {
 
 export function mergeReview(review: Readonly<ReviewState>): void {
   setState({ ...state, reviews: { ...state.reviews, [review.gameId]: review } });
+}
+
+export function mergeCoach(gameId: string, coach: CoachState | null): void {
+  setState({ ...state, coaches: { ...state.coaches, [gameId]: coach } });
 }
 
 export function mergeCourse(course: Readonly<PublicCourse>): void {

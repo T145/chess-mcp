@@ -4,6 +4,7 @@ import { createMcpHandler } from '@modelcontextprotocol/server';
 import type { Express, NextFunction, Request, Response } from 'express';
 
 import { createCourseMcpServer } from '../courseMcp.js';
+import { CoachService } from '../coach/service.js';
 import { ProgressStore } from '../courses/progress.js';
 import { CourseStore } from '../courses/store.js';
 import { UserError } from '../errors.js';
@@ -13,6 +14,7 @@ import { ProfileStore } from '../profiles/store.js';
 import type { GameStore } from '../store.js';
 import { registerAnalysisRoutes } from './routes/analysis.js';
 import { registerAuthRoutes } from './routes/auth.js';
+import { registerCoachRoutes } from './routes/coach.js';
 import { registerCourseRoutes } from './routes/courses.js';
 import { registerGameRoutes } from './routes/games.js';
 import { registerPuzzleRoutes } from './routes/puzzles.js';
@@ -23,6 +25,7 @@ import type { AppOptions, ServerContext } from './types.js';
 export type {
   AppOptions,
   BotsRoutes,
+  CoachRoutes,
   OpeningsRoutes,
   PuzzleRoutes,
   ServerContext
@@ -49,6 +52,7 @@ export function createApp(store: Readonly<GameStore>, options: AppOptions = {}):
 
   const profiles = options.profiles ?? new ProfileStore();
   const platforms = options.platforms ?? new PlatformService({ profiles, store });
+  const coach = options.coach ?? new CoachService({ store });
   const mcpHandler = createMcpHandler(() =>
     createMcpServer(
       store,
@@ -56,7 +60,8 @@ export function createApp(store: Readonly<GameStore>, options: AppOptions = {}):
       profiles,
       platforms,
       options.bots ?? null,
-      options.research ?? null
+      options.research ?? null,
+      coach
     )
   );
   const nodeHandler = toNodeHandler(mcpHandler);
@@ -95,13 +100,15 @@ export function createApp(store: Readonly<GameStore>, options: AppOptions = {}):
     courses,
     courseProgress,
     engine: options.engine ?? null,
-    bots: options.bots ?? null
+    bots: options.bots ?? null,
+    coach
   };
 
   registerSystemRoutes(app, ctx);
   registerAnalysisRoutes(app, ctx);
   registerAuthRoutes(app, ctx);
   registerGameRoutes(app, ctx);
+  registerCoachRoutes(app, ctx);
   registerCourseRoutes(app, ctx);
   registerPuzzleRoutes(app, ctx);
 

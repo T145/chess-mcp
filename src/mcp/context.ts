@@ -1,4 +1,5 @@
 import type { BotInstallStatus } from '../bots/seat.js';
+import type { CoachRoutes } from '../coach/service.js';
 import type { PlatformRoutes } from '../profiles/platforms.js';
 import type { ProfileRoutes } from '../profiles/store.js';
 import type { WebReaderRoutes } from '../research/reader.js';
@@ -15,4 +16,6 @@ export interface McpContext {
   readonly bots: Readonly<BotInstallStatus> | null;
   /** Web research; null when the server was started without a reader. */
   readonly research: Readonly<WebReaderRoutes> | null;
+  /** LLM coaching for live games; null disables the coach tools. */
+  readonly coach: Readonly<CoachRoutes> | null;
 }

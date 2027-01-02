@@ -40,6 +40,7 @@ import { useCopyToClipboard } from '../lib/useCopyToClipboard';
 import type { StoredAccount } from '../lib/account';
 import { navigate } from '../lib/router';
 import { describeStatus, resultLabel } from '../lib/status';
+import { CoachPanel } from './CoachPanel';
 import { CopyButton } from './CopyButton';
 import { DeleteButton } from './DeleteButton';
 import { Dialog } from './Dialog';
@@ -592,6 +593,8 @@ function GameSession({
               <GameInfoTab game={game} opening={opening} />
             )}
           </div>
+
+          <CoachPanel game={game} token={identity?.token} />
 
           <div className="flex shrink-0 flex-col gap-2">
             {openSeatCount > 0 && (

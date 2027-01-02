@@ -1,3 +1,4 @@
+import type { CoachState } from './coach.js';
 import type { CourseProgress, PublicCourse } from './course.js';
 
 export type Color = 'white' | 'black';
@@ -434,6 +435,7 @@ export type WsServerMessage =
   | { readonly type: 'deleted'; readonly id: string }
   | { readonly type: 'review'; readonly id: string; readonly review: ReviewState }
   | { readonly type: 'engine'; readonly engine: EngineStatus }
+  | { readonly type: 'coach'; readonly id: string; readonly coach: CoachState | null }
   | { readonly type: 'courses'; readonly courses: readonly PublicCourse[] }
   | { readonly type: 'course'; readonly course: PublicCourse }
   | { readonly type: 'course-deleted'; readonly id: string }

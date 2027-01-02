@@ -418,6 +418,8 @@ describe('ProfileStore accounts', { tags: ['integration'] }, () => {
       expect(tables).toContain('puzzle_attempts');
       expect(tables).toContain('puzzle_progress');
       expect(tables).toContain('puzzle_stats');
+      expect(tables).toContain('game_coaches');
+      expect(tables).toContain('coach_messages');
       expect(db.pragma('user_version', { simple: true })).toBe(10);
     } finally {
       db?.close();

@@ -175,6 +175,25 @@ CREATE TABLE IF NOT EXISTS puzzle_history (
 );
 CREATE INDEX IF NOT EXISTS puzzle_history_profile_idx
   ON puzzle_history(profile_id, created_at DESC);
+
+-- A coach attached to a game: its personality profile and when it joined. The
+-- config is a JSON document; rows cascade when the game is deleted.
+CREATE TABLE IF NOT EXISTS game_coaches (
+  game_id    TEXT PRIMARY KEY REFERENCES games(id) ON DELETE CASCADE,
+  config     TEXT NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
+-- The chat transcript between the player and the LLM coach, oldest first.
+CREATE TABLE IF NOT EXISTS coach_messages (
+  id         TEXT PRIMARY KEY,
+  game_id    TEXT NOT NULL REFERENCES games(id) ON DELETE CASCADE,
+  role       TEXT NOT NULL,
+  text       TEXT NOT NULL,
+  ply        INTEGER,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS coach_messages_game_idx ON coach_messages(game_id, created_at);
 `;
 
 /**

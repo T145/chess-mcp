@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   state: {
     games: {},
     reviews: {},
+    coaches: {},
     courses: {},
     progress: {},
     engine: null,
@@ -29,6 +30,7 @@ vi.mock('../src/lib/live', () => ({
   useLive: () => mocks.state,
   mergeGame: mocks.mergeGame,
   mergeReview: () => {},
+  mergeCoach: () => {},
   mergeEngine: () => {},
   mergeCourse: () => {},
   removeGame: () => {}
@@ -38,6 +40,7 @@ vi.mock('../src/lib/api', () => ({
   api: {
     getReview: () => Promise.resolve({ review: null }),
     getEngine: () => Promise.resolve({ engine: null }),
+    getCoach: () => Promise.resolve({ coach: null }),
     refreshGameMetadata: mocks.refreshGameMetadata
   }
 }));

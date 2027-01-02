@@ -1,8 +1,10 @@
 import { McpServer } from '@modelcontextprotocol/server';
 
 import type { BotInstallStatus } from './bots/seat.js';
+import type { CoachRoutes } from './coach/service.js';
 import type { McpContext } from './mcp/context.js';
 import { GAME_INSTRUCTIONS } from './mcp/instructions.js';
+import { registerCoachTools } from './mcp/tools/coachTools.js';
 import { registerGameTools } from './mcp/tools/gameTools.js';
 import { registerProfileTools } from './mcp/tools/profileTools.js';
 import { registerReviewTools } from './mcp/tools/reviewTools.js';
@@ -19,7 +21,8 @@ import { VERSION } from './version.js';
  * tools register first so they appear ahead of the game tools in the list.
  * `bots` is the installer probe used by create_game to seat a bot; null when
  * the server runs with --no-bots. `research` adds the read_url tool; null when
- * the server was started without a web reader.
+ * the server was started without a web reader. `coach` adds the live-coaching
+ * tools; null disables them.
  */
 export function createMcpServer(
   store: Readonly<GameStore>,
@@ -27,7 +30,8 @@ export function createMcpServer(
   profiles: Readonly<ProfileRoutes> | null = null,
   platforms: Readonly<PlatformRoutes> | null = null,
   bots: Readonly<BotInstallStatus> | null = null,
-  research: Readonly<WebReaderRoutes> | null = null
+  research: Readonly<WebReaderRoutes> | null = null,
+  coach: Readonly<CoachRoutes> | null = null
 ): McpServer {
   const server = new McpServer(
     {
@@ -37,10 +41,11 @@ export function createMcpServer(
     { instructions: GAME_INSTRUCTIONS }
   );
 
-  const ctx: McpContext = { store, review, profiles, platforms, bots, research };
+  const ctx: McpContext = { store, review, profiles, platforms, bots, research, coach };
   registerProfileTools(server, ctx);
   registerGameTools(server, ctx);
   registerReviewTools(server, ctx);
+  registerCoachTools(server, ctx);
   registerResearchTools(server, research);
 
   return server;

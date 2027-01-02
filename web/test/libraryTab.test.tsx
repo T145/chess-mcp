@@ -2,6 +2,9 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type {
+  AnalysisCollection,
+  AnalysisCollectionListResponse,
+  AnalysisCollectionResponse,
   SavedAnalysis,
   SavedAnalysisListResponse,
   SavedAnalysisResponse
@@ -13,8 +16,17 @@ const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 const mocks = vi.hoisted(() => ({
   listAnalyses: vi.fn<() => Promise<SavedAnalysisListResponse>>(),
   updateAnalysis:
-    vi.fn<(id: string, body: Readonly<{ name?: string }>) => Promise<SavedAnalysisResponse>>(),
+    vi.fn<
+      (
+        id: string,
+        body: Readonly<{ name?: string; collectionId?: string | null }>
+      ) => Promise<SavedAnalysisResponse>
+    >(),
   deleteAnalysis: vi.fn<(id: string) => Promise<{ ok: true }>>(),
+  listCollections: vi.fn<() => Promise<AnalysisCollectionListResponse>>(),
+  createCollection: vi.fn<(name: string) => Promise<AnalysisCollectionResponse>>(),
+  renameCollection: vi.fn<(id: string, name: string) => Promise<AnalysisCollectionResponse>>(),
+  deleteCollection: vi.fn<(id: string) => Promise<{ ok: true }>>(),
   downloadText: vi.fn<(filename: string, text: string, mime: string) => void>()
 }));
 
@@ -22,7 +34,11 @@ vi.mock('../src/lib/api', () => ({
   api: {
     listAnalyses: mocks.listAnalyses,
     updateAnalysis: mocks.updateAnalysis,
-    deleteAnalysis: mocks.deleteAnalysis
+    deleteAnalysis: mocks.deleteAnalysis,
+    listCollections: mocks.listCollections,
+    createCollection: mocks.createCollection,
+    renameCollection: mocks.renameCollection,
+    deleteCollection: mocks.deleteCollection
   }
 }));
 
@@ -41,6 +57,18 @@ function savedAnalysis(overrides: Readonly<Partial<SavedAnalysis>> = {}): SavedA
       { uci: 'e2e4', san: 'e4' },
       { uci: 'e7e5', san: 'e5' }
     ],
+    collectionId: null,
+    createdAt: UPDATED_AT,
+    updatedAt: UPDATED_AT,
+    ...overrides
+  };
+}
+
+function collection(overrides: Readonly<Partial<AnalysisCollection>> = {}): AnalysisCollection {
+  return {
+    id: 'col00001',
+    name: 'Openings',
+    analysisCount: 0,
     createdAt: UPDATED_AT,
     updatedAt: UPDATED_AT,
     ...overrides
@@ -50,10 +78,24 @@ function savedAnalysis(overrides: Readonly<Partial<SavedAnalysis>> = {}): SavedA
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.listAnalyses.mockResolvedValue({ analyses: [savedAnalysis()] });
+  mocks.listCollections.mockResolvedValue({ collections: [] });
   mocks.updateAnalysis.mockImplementation((id, body) =>
-    Promise.resolve({ analysis: savedAnalysis({ id, ...(body.name ? { name: body.name } : {}) }) })
+    Promise.resolve({
+      analysis: {
+        ...savedAnalysis({ id }),
+        ...(body.name === undefined ? {} : { name: body.name }),
+        ...(body.collectionId === undefined ? {} : { collectionId: body.collectionId })
+      }
+    })
   );
   mocks.deleteAnalysis.mockResolvedValue({ ok: true });
+  mocks.createCollection.mockImplementation((name) =>
+    Promise.resolve({ collection: collection({ id: 'col-new1', name }) })
+  );
+  mocks.renameCollection.mockImplementation((id, name) =>
+    Promise.resolve({ collection: collection({ id, name }) })
+  );
+  mocks.deleteCollection.mockResolvedValue({ ok: true });
 });
 
 describe('LibraryTab', { tags: ['component'] }, () => {
@@ -133,5 +175,126 @@ describe('LibraryTab', { tags: ['component'] }, () => {
     mocks.listAnalyses.mockRejectedValueOnce(new Error('Request failed (500)'));
     render(<LibraryTab onLoad={() => {}} />);
     expect(await screen.findByText('Request failed (500)')).toBeTruthy();
+  });
+
+  it('creates a collection and shows it as a filter', async () => {
+    render(<LibraryTab onLoad={() => {}} />);
+    await screen.findByText('Opening prep');
+
+    const input = screen.getByRole('textbox', { name: 'New collection name' });
+    fireEvent.change(input, { target: { value: 'Openings' } });
+    fireEvent.click(screen.getByRole('button', { name: 'New collection' }));
+
+    await waitFor(() => {
+      expect(mocks.createCollection).toHaveBeenCalledWith('Openings');
+    });
+    expect(await screen.findByRole('button', { name: 'Openings 0' })).toBeTruthy();
+    expect(input).toHaveProperty('value', '');
+  });
+
+  it('filters analyses by collection and uncollected', async () => {
+    const openings = collection({ id: 'col00001', name: 'Openings' });
+    const endgames = collection({ id: 'col00002', name: 'Endgames' });
+    mocks.listCollections.mockResolvedValue({ collections: [openings, endgames] });
+    mocks.listAnalyses.mockResolvedValue({
+      analyses: [
+        savedAnalysis({ id: 'a1', name: 'Ruy Lopez', collectionId: openings.id }),
+        savedAnalysis({
+          id: 'a2',
+          name: 'Rook endgame',
+          moves: [{ uci: 'e2e4', san: 'e4' }],
+          collectionId: endgames.id
+        }),
+        savedAnalysis({ id: 'a3', name: 'Loose line', collectionId: null })
+      ]
+    });
+    render(<LibraryTab onLoad={() => {}} />);
+    await screen.findByText('Ruy Lopez');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Openings 1' }));
+    expect(screen.getByText('Ruy Lopez')).toBeTruthy();
+    expect(screen.queryByText('Rook endgame')).toBeNull();
+    expect(screen.queryByText('Loose line')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Uncollected 1' }));
+    expect(screen.queryByText('Ruy Lopez')).toBeNull();
+    expect(screen.getByText('Loose line')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'All 3' }));
+    expect(screen.getByText('Ruy Lopez')).toBeTruthy();
+    expect(screen.getByText('Rook endgame')).toBeTruthy();
+    expect(screen.getByText('Loose line')).toBeTruthy();
+  });
+
+  it('assigns an analysis to a collection from its selector', async () => {
+    const openings = collection({ id: 'col00001', name: 'Openings' });
+    mocks.listCollections.mockResolvedValue({ collections: [openings] });
+    render(<LibraryTab onLoad={() => {}} />);
+    await screen.findByText('Opening prep');
+
+    const select = screen.getByRole('combobox', { name: 'Collection for Opening prep' });
+    expect(select).toHaveProperty('value', '');
+    fireEvent.change(select, { target: { value: openings.id } });
+
+    await waitFor(() => {
+      expect(mocks.updateAnalysis).toHaveBeenCalledWith('abc12345', {
+        collectionId: openings.id
+      });
+    });
+    await waitFor(() => {
+      expect(select).toHaveProperty('value', openings.id);
+    });
+    expect(screen.getByRole('button', { name: 'Openings 1' })).toBeTruthy();
+  });
+
+  it('renames and deletes a collection while keeping its analyses', async () => {
+    const openings = collection({ id: 'col00001', name: 'Openings' });
+    mocks.listCollections.mockResolvedValue({ collections: [openings] });
+    mocks.listAnalyses.mockResolvedValue({
+      analyses: [savedAnalysis({ collectionId: openings.id })]
+    });
+    render(<LibraryTab onLoad={() => {}} />);
+    await screen.findByText('Opening prep');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Openings 1' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Rename collection' }));
+    const nameInput = screen.getByRole('textbox', { name: 'Collection name' });
+    expect(nameInput).toHaveProperty('value', 'Openings');
+    fireEvent.change(nameInput, { target: { value: 'Sicilian' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save collection' }));
+
+    await waitFor(() => {
+      expect(mocks.renameCollection).toHaveBeenCalledWith('col00001', 'Sicilian');
+    });
+    expect(await screen.findByRole('button', { name: 'Sicilian 1' })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete collection' }));
+
+    await waitFor(() => {
+      expect(mocks.deleteCollection).toHaveBeenCalledWith('col00001');
+    });
+    // The analysis is still there, now uncollected.
+    expect(screen.getByText('Opening prep')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Sicilian/u })).toBeNull();
+    expect(screen.getByRole('combobox', { name: 'Collection for Opening prep' })).toHaveProperty(
+      'value',
+      ''
+    );
+    expect(screen.getByRole('button', { name: 'All 1' })).toBeTruthy();
+  });
+
+  it('shows an error from a failed collection action', async () => {
+    mocks.createCollection.mockRejectedValueOnce(
+      new Error('A collection named "Openings" already exists.')
+    );
+    render(<LibraryTab onLoad={() => {}} />);
+    await screen.findByText('Opening prep');
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'New collection name' }), {
+      target: { value: 'Openings' }
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'New collection' }));
+
+    expect(await screen.findByText('A collection named "Openings" already exists.')).toBeTruthy();
   });
 });

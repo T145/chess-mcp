@@ -5,6 +5,7 @@ import {
   analysisFileName,
   analysisLineJson,
   analysisPgn as analysisDocumentPgn,
+  type AnalysisCollection,
   type AnalysisLine,
   type SavedAnalysis
 } from '../../../src/shared/analysisLibrary';
@@ -218,6 +219,8 @@ export function AnalysisPage() {
   const [libraryRefresh, setLibraryRefresh] = useState(0);
   const [saveOpen, setSaveOpen] = useState(false);
   const [saveName, setSaveName] = useState('');
+  const [saveCollections, setSaveCollections] = useState<readonly AnalysisCollection[]>([]);
+  const [saveCollectionId, setSaveCollectionId] = useState('');
   const [saveBusy, setSaveBusy] = useState(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -371,8 +374,17 @@ export function AnalysisPage() {
   const openSave = useCallback((): void => {
     setSaveOpen(true);
     setSaveName(`Analysis ${new Date().toISOString().slice(0, 10)}`);
+    setSaveCollectionId('');
     setSaveError(null);
     setSaveMessage(null);
+    void (async () => {
+      try {
+        const { collections } = await api.listCollections();
+        setSaveCollections(collections);
+      } catch {
+        setSaveCollections([]);
+      }
+    })();
   }, []);
 
   const submitSave = async (event: SubmitEvent<HTMLFormElement>): Promise<void> => {
@@ -384,6 +396,7 @@ export function AnalysisPage() {
       const trimmed = saveName.trim();
       const { analysis: saved } = await api.createAnalysis({
         ...(trimmed.length > 0 ? { name: trimmed } : {}),
+        ...(saveCollectionId.length > 0 ? { collectionId: saveCollectionId } : {}),
         startFen,
         moves: line.moves.map((move) => ({ uci: move.uci }))
       });
@@ -620,6 +633,23 @@ export function AnalysisPage() {
                         setSaveName(event.target.value);
                       }}
                     />
+                    {saveCollections.length > 0 && (
+                      <select
+                        className="input py-1 text-xs"
+                        aria-label="Collection"
+                        value={saveCollectionId}
+                        onChange={(event) => {
+                          setSaveCollectionId(event.target.value);
+                        }}
+                      >
+                        <option value="">Uncollected</option>
+                        {saveCollections.map((collection) => (
+                          <option key={collection.id} value={collection.id}>
+                            {collection.name}
+                          </option>
+                        ))}
+                      </select>
+                    )}
                     <button
                       type="submit"
                       className="btn btn-primary px-2 py-1 text-[10px]"

@@ -7,7 +7,7 @@ export type SqliteDatabase = Database.Database;
 
 export const DATABASE_FILE = 'chess-mcp.db';
 
-const SCHEMA_VERSION = 10;
+const SCHEMA_VERSION = 11;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS accounts (
@@ -195,15 +195,25 @@ CREATE TABLE IF NOT EXISTS coach_messages (
 );
 CREATE INDEX IF NOT EXISTS coach_messages_game_idx ON coach_messages(game_id, created_at);
 
+-- Collections that group saved analyses; deleting one leaves its analyses
+-- uncollected.
+CREATE TABLE IF NOT EXISTS analysis_collections (
+  id         TEXT PRIMARY KEY,
+  name       TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
 -- Analysis lines saved from the analysis board. The moves column is a JSON
 -- array of { uci, san } objects replayed from the start_fen position.
 CREATE TABLE IF NOT EXISTS saved_analyses (
-  id         TEXT PRIMARY KEY,
-  name       TEXT NOT NULL,
-  start_fen  TEXT NOT NULL,
-  moves      TEXT NOT NULL,
-  created_at INTEGER NOT NULL,
-  updated_at INTEGER NOT NULL
+  id            TEXT PRIMARY KEY,
+  name          TEXT NOT NULL,
+  start_fen     TEXT NOT NULL,
+  moves         TEXT NOT NULL,
+  collection_id TEXT REFERENCES analysis_collections(id) ON DELETE SET NULL,
+  created_at    INTEGER NOT NULL,
+  updated_at    INTEGER NOT NULL
 );
 `;
 
@@ -321,5 +331,16 @@ function addMissingColumns(db: Readonly<SqliteDatabase>): void {
   }
   if (preferenceColumns.length > 0 && !preferenceColumns.includes('board_background_id')) {
     db.exec('ALTER TABLE account_preferences ADD COLUMN board_background_id TEXT');
+  }
+
+  // Collections arrived after the first saved-analysis table.
+  const analysisColumns = db
+    .prepare<[], { name: string }>('PRAGMA table_info(saved_analyses)')
+    .all()
+    .map((column) => column.name);
+  if (analysisColumns.length > 0 && !analysisColumns.includes('collection_id')) {
+    db.exec(
+      'ALTER TABLE saved_analyses ADD COLUMN collection_id TEXT REFERENCES analysis_collections(id) ON DELETE SET NULL'
+    );
   }
 }

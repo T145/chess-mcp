@@ -10,6 +10,24 @@ import { normalizeFen } from './openings.js';
 export const STANDARD_START_FEN = DEFAULT_POSITION;
 export const MAX_ANALYSIS_MOVES = 500;
 export const MAX_ANALYSIS_NAME = 80;
+export const MAX_COLLECTION_NAME = 60;
+/** Collection filter value for saved analyses that belong to no collection. */
+export const UNCOLLECTED_FILTER = 'uncollected';
+
+/** A library collection that groups saved analyses. */
+export interface AnalysisCollection {
+  readonly id: string;
+  readonly name: string;
+  /** Number of saved analyses currently filed in this collection. */
+  readonly analysisCount: number;
+  readonly createdAt: number;
+  readonly updatedAt: number;
+}
+
+/** Name payload for creating or renaming a collection. */
+export interface CollectionRequest {
+  readonly name: string;
+}
 
 /** One move in a saved line: canonical UCI and SAN. */
 export interface SavedAnalysisMove {
@@ -28,6 +46,8 @@ export interface SavedAnalysis {
   readonly name: string;
   readonly startFen: string;
   readonly moves: readonly SavedAnalysisMove[];
+  /** Collection this analysis belongs to, or null when uncollected. */
+  readonly collectionId: string | null;
   readonly createdAt: number;
   readonly updatedAt: number;
 }
@@ -42,10 +62,13 @@ export interface CreateAnalysisRequest {
   readonly name?: string;
   readonly startFen: string;
   readonly moves: readonly SavedAnalysisMoveInput[];
+  readonly collectionId?: string | null;
 }
 
 export interface UpdateAnalysisRequest {
   readonly name?: string;
+  /** Move the analysis into this collection, or null to unfile it. */
+  readonly collectionId?: string | null;
 }
 
 export interface SavedAnalysisResponse {
@@ -54,6 +77,14 @@ export interface SavedAnalysisResponse {
 
 export interface SavedAnalysisListResponse {
   readonly analyses: readonly SavedAnalysis[];
+}
+
+export interface AnalysisCollectionResponse {
+  readonly collection: AnalysisCollection;
+}
+
+export interface AnalysisCollectionListResponse {
+  readonly collections: readonly AnalysisCollection[];
 }
 
 const UCI_MOVE = /^([a-h][1-8])([a-h][1-8])([qrbn])?$/u;

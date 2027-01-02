@@ -9,6 +9,8 @@ import type {
   CoachResponse
 } from '../../../src/shared/coach';
 import type {
+  AnalysisCollectionListResponse,
+  AnalysisCollectionResponse,
   CreateAnalysisRequest,
   SavedAnalysisListResponse,
   SavedAnalysisResponse,
@@ -436,6 +438,32 @@ export const api = {
   /** Delete a saved analysis. */
   deleteAnalysis(id: string): Promise<{ ok: true }> {
     return request(`/api/analyses/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  },
+
+  /** Library collections with their analysis counts. */
+  listCollections(): Promise<AnalysisCollectionListResponse> {
+    return request('/api/analysis-collections', { cache: 'no-store' });
+  },
+
+  /** Create a library collection. */
+  createCollection(name: string): Promise<AnalysisCollectionResponse> {
+    return request('/api/analysis-collections', {
+      method: 'POST',
+      body: JSON.stringify({ name })
+    });
+  },
+
+  /** Rename a library collection. */
+  renameCollection(id: string, name: string): Promise<AnalysisCollectionResponse> {
+    return request(`/api/analysis-collections/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ name })
+    });
+  },
+
+  /** Delete a library collection; its analyses become uncollected. */
+  deleteCollection(id: string): Promise<{ ok: true }> {
+    return request(`/api/analysis-collections/${encodeURIComponent(id)}`, { method: 'DELETE' });
   },
 
   /** Endgame tablebase probe for a position with seven pieces or fewer. */

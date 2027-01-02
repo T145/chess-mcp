@@ -5,18 +5,33 @@ import {
   analysisFileName,
   analysisJson,
   analysisPgn,
+  type AnalysisCollectionListResponse,
+  type AnalysisCollectionResponse,
   type SavedAnalysisListResponse,
   type SavedAnalysisResponse
 } from '../../shared/analysisLibrary.js';
-import { createAnalysisSchema, parseBody, updateAnalysisSchema } from '../schemas.js';
+import {
+  analysisCollectionSchema,
+  createAnalysisSchema,
+  parseBody,
+  updateAnalysisSchema
+} from '../schemas.js';
 import type { ServerContext } from '../types.js';
 
-/** Saved analyses: list, save, read, rename, delete, and PGN/JSON export. */
+/**
+ * Saved analyses and their collections: list, save, read, rename/move, delete,
+ * PGN/JSON export, and collection CRUD. Deleting a collection keeps its
+ * analyses as uncollected entries.
+ */
 export function registerAnalysisLibraryRoutes(app: Express, ctx: Readonly<ServerContext>): void {
   const { analyses } = ctx;
 
-  app.get('/api/analyses', (_req, res) => {
-    const body: SavedAnalysisListResponse = { analyses: analyses.list() };
+  app.get('/api/analyses', (req, res) => {
+    const collectionId =
+      typeof req.query.collectionId === 'string' && req.query.collectionId.length > 0
+        ? req.query.collectionId
+        : undefined;
+    const body: SavedAnalysisListResponse = { analyses: analyses.list(collectionId) };
     res.json(body);
   });
 
@@ -64,6 +79,32 @@ export function registerAnalysisLibraryRoutes(app: Express, ctx: Readonly<Server
 
   app.delete('/api/analyses/:id', (req, res) => {
     analyses.delete(req.params.id);
+    res.json({ ok: true });
+  });
+
+  app.get('/api/analysis-collections', (_req, res) => {
+    const body: AnalysisCollectionListResponse = { collections: analyses.listCollections() };
+    res.json(body);
+  });
+
+  app.post('/api/analysis-collections', (req, res) => {
+    const input = parseBody(analysisCollectionSchema, req.body);
+    const body: AnalysisCollectionResponse = {
+      collection: analyses.createCollection(input.name)
+    };
+    res.status(201).json(body);
+  });
+
+  app.patch('/api/analysis-collections/:id', (req, res) => {
+    const input = parseBody(analysisCollectionSchema, req.body);
+    const body: AnalysisCollectionResponse = {
+      collection: analyses.renameCollection(req.params.id, input.name)
+    };
+    res.json(body);
+  });
+
+  app.delete('/api/analysis-collections/:id', (req, res) => {
+    analyses.deleteCollection(req.params.id);
     res.json({ ok: true });
   });
 }

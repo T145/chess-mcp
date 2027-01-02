@@ -3,7 +3,12 @@ import * as z from 'zod/v4';
 import { UserError } from '../errors.js';
 import type { AnalysisRequest } from '../shared/analysis.js';
 import type { AttachCoachRequest, CoachMessageRequest } from '../shared/coach.js';
-import type { CreateAnalysisRequest, UpdateAnalysisRequest } from '../shared/analysisLibrary.js';
+import type {
+  CollectionRequest,
+  CreateAnalysisRequest,
+  UpdateAnalysisRequest
+} from '../shared/analysisLibrary.js';
+import { MAX_COLLECTION_NAME } from '../shared/analysisLibrary.js';
 import type {
   CourseMoveInput,
   CreateCourseRequest,
@@ -221,16 +226,26 @@ const savedAnalysisMoveSchema = z.object({
   uci: z.string().regex(/^[a-h][1-8][a-h][1-8][qrbn]?$/u, 'Expected a UCI move')
 });
 
+const collectionIdField = z.string().min(1).max(64).nullable().optional();
+
 /** Save an analysis line; the server replays it to canonicalise UCI and SAN. */
 export const createAnalysisSchema = z.object({
   name: z.string().max(80).optional(),
   startFen: z.string().min(1).max(200),
-  moves: z.array(savedAnalysisMoveSchema).max(500)
+  moves: z.array(savedAnalysisMoveSchema).max(500),
+  collectionId: collectionIdField
 }) satisfies z.ZodType<CreateAnalysisRequest>;
 
 export const updateAnalysisSchema = z.object({
-  name: z.string().min(1).max(80).optional()
+  name: z.string().min(1).max(80).optional(),
+  collectionId: collectionIdField
 }) satisfies z.ZodType<UpdateAnalysisRequest>;
+
+/** Create or rename a library collection. */
+export const analysisCollectionSchema = z.object({
+  name: z.string().min(1).max(MAX_COLLECTION_NAME)
+}) satisfies z.ZodType<CollectionRequest>;
+
 /** Parse a request body, turning a schema failure into a 400 `UserError`. */
 export function parseBody<T>(schema: z.ZodType<T>, body: unknown): T {
   const result = schema.safeParse(body ?? {});

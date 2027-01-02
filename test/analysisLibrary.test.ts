@@ -4,10 +4,12 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
+import Database from 'better-sqlite3';
 import { Chess } from 'chess.js';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { AnalysisLibrary } from '../src/analysis/library.js';
+import { DATABASE_FILE } from '../src/database.js';
 import { UserError } from '../src/errors.js';
 import { createApp } from '../src/server/app.js';
 import {
@@ -18,6 +20,9 @@ import {
   analysisPgn,
   normalizeAnalysisMoves,
   STANDARD_START_FEN,
+  UNCOLLECTED_FILTER,
+  type AnalysisCollectionListResponse,
+  type AnalysisCollectionResponse,
   type SavedAnalysis,
   type SavedAnalysisListResponse,
   type SavedAnalysisResponse
@@ -123,6 +128,7 @@ describe('analysis library helpers', { tags: ['unit'] }, () => {
       name: 'Opening prep',
       startFen: STANDARD_START_FEN,
       moves: [{ uci: 'e2e4', san: 'e4' }],
+      collectionId: null,
       createdAt: EPOCH,
       updatedAt: EPOCH
     };
@@ -256,6 +262,181 @@ describe('AnalysisLibrary', () => {
       expect(empty.list()).toEqual([]);
     } finally {
       empty.close();
+    }
+  });
+
+  it('creates, renames, lists, and deletes collections while keeping analyses', () => {
+    let now = EPOCH;
+    const library = new AnalysisLibrary({ now: () => now });
+    now += 1_000;
+    const openings = library.createCollection('  Openings  ');
+    const endgames = library.createCollection('Endgames');
+    expect(openings).toMatchObject({
+      name: 'Openings',
+      analysisCount: 0,
+      createdAt: EPOCH + 1_000
+    });
+    expect(endgames).toMatchObject({ name: 'Endgames', analysisCount: 0 });
+
+    expect(library.listCollections().map((collection) => collection.name)).toEqual([
+      'Endgames',
+      'Openings'
+    ]);
+
+    const first = library.create({
+      name: 'Ruy Lopez',
+      startFen: STANDARD_START_FEN,
+      moves: [{ uci: 'e2e4' }],
+      collectionId: openings.id
+    });
+    now += 1_000;
+    const second = library.create({
+      name: 'Rook endgame',
+      startFen: STANDARD_START_FEN,
+      moves: [],
+      collectionId: openings.id
+    });
+    const loose = library.create({ name: 'Loose line', startFen: STANDARD_START_FEN, moves: [] });
+    expect(first.collectionId).toBe(openings.id);
+    expect(loose.collectionId).toBeNull();
+    expect(library.list(openings.id).map((analysis) => analysis.id)).toEqual([second.id, first.id]);
+    expect(library.list(UNCOLLECTED_FILTER).map((analysis) => analysis.id)).toEqual([loose.id]);
+    expect(library.list(endgames.id)).toEqual([]);
+    expect(library.list()).toHaveLength(3);
+
+    expect(
+      library.listCollections().find((collection) => collection.id === openings.id)
+    ).toMatchObject({ analysisCount: 2 });
+
+    now += 1_000;
+    const renamed = library.renameCollection(endgames.id, 'Endgame technique');
+    expect(renamed.name).toBe('Endgame technique');
+    expect(renamed.updatedAt).toBe(EPOCH + 3_000);
+    expect(renamed.analysisCount).toBe(0);
+
+    // Moving an analysis between collections and clearing it.
+    const moved = library.update(loose.id, { collectionId: endgames.id, name: 'Moved line' });
+    expect(moved).toMatchObject({ name: 'Moved line', collectionId: endgames.id });
+    expect(library.update(loose.id, { collectionId: null }).collectionId).toBeNull();
+    expect(() => library.update(loose.id, { collectionId: 'missing' })).toThrow(
+      /Collection not found/u
+    );
+
+    // Deleting a collection keeps its analyses and makes them uncollected.
+    library.update(loose.id, { collectionId: endgames.id });
+    library.deleteCollection(endgames.id);
+    expect(library.listCollections().map((collection) => collection.id)).toEqual([openings.id]);
+    expect(library.get(loose.id).collectionId).toBeNull();
+    expect(
+      library
+        .list()
+        .map((analysis) => analysis.id)
+        .toSorted()
+    ).toEqual([first.id, second.id, loose.id].toSorted());
+  });
+
+  it('validates collection names and reports missing collections', () => {
+    const library = new AnalysisLibrary();
+    const openings = library.createCollection('Openings');
+    expect(() => library.createCollection('   ')).toThrow(/1-60 characters/u);
+    expect(() => library.createCollection('x'.repeat(61))).toThrow(/1-60 characters/u);
+    expect(() => library.createCollection('openings')).toThrow(
+      /A collection named "openings" already exists/u
+    );
+
+    const other = library.createCollection('Endgames');
+    expect(() => library.renameCollection(other.id, 'OPENINGS')).toThrow(/already exists/u);
+    // Renaming a collection to its own name (different case allowed) is fine.
+    expect(library.renameCollection(other.id, 'Endgames').name).toBe('Endgames');
+    expect(() => library.renameCollection('missing', 'X')).toThrow(
+      /Collection not found: missing\./u
+    );
+    expect(() => {
+      library.deleteCollection('missing');
+    }).toThrow(UserError);
+
+    expect(openings.id).toMatch(/^[a-f0-9]{8}$/u);
+    expect(() =>
+      library.create({
+        name: 'Bad link',
+        startFen: STANDARD_START_FEN,
+        moves: [],
+        collectionId: 'missing'
+      })
+    ).toThrow(/Collection not found: missing\./u);
+  });
+
+  it('persists collections and assignments across reopens', () => {
+    const dataDir = tempDir();
+    const library = new AnalysisLibrary({ dataDir, now: () => EPOCH });
+    const openings = library.createCollection('Openings');
+    const tactics = library.createCollection('Tactics');
+    const analysis = library.create({
+      name: 'Saved line',
+      startFen: STANDARD_START_FEN,
+      moves: [{ uci: 'e2e4' }, { uci: 'e7e5' }],
+      collectionId: openings.id
+    });
+    library.renameCollection(tactics.id, 'Tactics and mates');
+    library.deleteCollection(tactics.id);
+    library.close();
+
+    const reopened = new AnalysisLibrary({ dataDir });
+    try {
+      expect(reopened.listCollections()).toEqual([
+        expect.objectContaining({ id: openings.id, name: 'Openings', analysisCount: 1 })
+      ]);
+      expect(reopened.get(analysis.id)).toMatchObject({
+        name: 'Saved line',
+        collectionId: openings.id
+      });
+      // Deleting the collection after a reopen clears the assignment for good.
+      reopened.deleteCollection(openings.id);
+    } finally {
+      reopened.close();
+    }
+
+    const afterDelete = new AnalysisLibrary({ dataDir });
+    try {
+      expect(afterDelete.listCollections()).toEqual([]);
+      expect(afterDelete.get(analysis.id).collectionId).toBeNull();
+      expect(afterDelete.list(UNCOLLECTED_FILTER)).toHaveLength(1);
+    } finally {
+      afterDelete.close();
+    }
+  });
+
+  it('upgrades a schema-10 database with the collections column', () => {
+    const dataDir = tempDir();
+    const raw = new Database(path.join(dataDir, DATABASE_FILE));
+    raw.exec(`CREATE TABLE saved_analyses (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      start_fen TEXT NOT NULL,
+      moves TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    )`);
+    raw.prepare('PRAGMA user_version = 10').run();
+    raw
+      .prepare(
+        'INSERT INTO saved_analyses (id, name, start_fen, moves, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)'
+      )
+      .run('legacy01', 'Legacy line', STANDARD_START_FEN, '[]', EPOCH, EPOCH);
+    raw.close();
+
+    const library = new AnalysisLibrary({ dataDir });
+    try {
+      expect(library.get('legacy01')).toMatchObject({
+        name: 'Legacy line',
+        collectionId: null
+      });
+      const collection = library.createCollection('Imported');
+      const moved = library.update('legacy01', { collectionId: collection.id });
+      expect(moved.collectionId).toBe(collection.id);
+      expect(library.list(collection.id)).toHaveLength(1);
+    } finally {
+      library.close();
     }
   });
 });
@@ -407,6 +588,171 @@ describe('analysis library routes', { tags: ['integration'] }, () => {
       );
       expect(badFormat.status).toBe(400);
       expect(badFormat.body.error).toMatch(/Unknown export format "xml"/u);
+    } finally {
+      await server.close();
+      storage.close();
+    }
+  });
+});
+
+describe('analysis collection routes', { tags: ['integration'] }, () => {
+  it('creates, lists, renames, assigns, and deletes collections', async () => {
+    const storage = new AnalysisLibrary({ now: () => EPOCH });
+    const server = await serveAnalyses(storage);
+    try {
+      const createdCollection = await fetch(`${server.base}/api/analysis-collections`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: 'Openings' })
+      });
+      expect(createdCollection.status).toBe(201);
+      const { collection } = (await createdCollection.json()) as AnalysisCollectionResponse;
+      expect(collection).toMatchObject({ name: 'Openings', analysisCount: 0 });
+
+      const createdAnalysis = await fetch(`${server.base}/api/analyses`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: 'Ruy Lopez',
+          startFen: STANDARD_START_FEN,
+          moves: [{ uci: 'e2e4' }],
+          collectionId: collection.id
+        })
+      });
+      expect(createdAnalysis.status).toBe(201);
+      const { analysis } = (await createdAnalysis.json()) as SavedAnalysisResponse;
+      expect(analysis.collectionId).toBe(collection.id);
+
+      const loose = await fetch(`${server.base}/api/analyses`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: 'Loose line', startFen: STANDARD_START_FEN, moves: [] })
+      });
+      const { analysis: looseAnalysis } = (await loose.json()) as SavedAnalysisResponse;
+      expect(looseAnalysis.collectionId).toBeNull();
+
+      const collections = await getJson<AnalysisCollectionListResponse>(
+        `${server.base}/api/analysis-collections`
+      );
+      expect(collections.body.collections).toEqual([
+        expect.objectContaining({ id: collection.id, name: 'Openings', analysisCount: 1 })
+      ]);
+
+      const renamedCollection = await fetch(
+        `${server.base}/api/analysis-collections/${collection.id}`,
+        {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: 'White openings' })
+        }
+      );
+      expect(renamedCollection.status).toBe(200);
+      expect(((await renamedCollection.json()) as AnalysisCollectionResponse).collection.name).toBe(
+        'White openings'
+      );
+
+      const assigned = await fetch(`${server.base}/api/analyses/${looseAnalysis.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ collectionId: collection.id })
+      });
+      expect(assigned.status).toBe(200);
+      expect(((await assigned.json()) as SavedAnalysisResponse).analysis.collectionId).toBe(
+        collection.id
+      );
+
+      const filtered = await getJson<SavedAnalysisListResponse>(
+        `${server.base}/api/analyses?collectionId=${collection.id}`
+      );
+      expect(filtered.body.analyses.map((entry) => entry.id).toSorted()).toEqual(
+        [analysis.id, looseAnalysis.id].toSorted()
+      );
+      const uncollected = await getJson<SavedAnalysisListResponse>(
+        `${server.base}/api/analyses?collectionId=uncollected`
+      );
+      expect(uncollected.body.analyses).toEqual([]);
+
+      const cleared = await fetch(`${server.base}/api/analyses/${looseAnalysis.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ collectionId: null })
+      });
+      expect(((await cleared.json()) as SavedAnalysisResponse).analysis.collectionId).toBeNull();
+
+      const removed = await fetch(`${server.base}/api/analysis-collections/${collection.id}`, {
+        method: 'DELETE'
+      });
+      expect(removed.status).toBe(200);
+      const afterDelete = await getJson<SavedAnalysisResponse>(
+        `${server.base}/api/analyses/${analysis.id}`
+      );
+      expect(afterDelete.body.analysis.collectionId).toBeNull();
+      const remaining = await getJson<AnalysisCollectionListResponse>(
+        `${server.base}/api/analysis-collections`
+      );
+      expect(remaining.body.collections).toEqual([]);
+    } finally {
+      await server.close();
+      storage.close();
+    }
+  });
+
+  it('rejects duplicate collection names and unknown collection ids', async () => {
+    const storage = new AnalysisLibrary({ now: () => EPOCH });
+    const server = await serveAnalyses(storage);
+    try {
+      const first = await fetch(`${server.base}/api/analysis-collections`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: 'Endgames' })
+      });
+      expect(first.status).toBe(201);
+      const duplicatePost = await fetch(`${server.base}/api/analysis-collections`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: 'endgames' })
+      });
+      expect(duplicatePost.status).toBe(400);
+      expect(((await duplicatePost.json()) as { error: string }).error).toMatch(/already exists/u);
+
+      const created = await fetch(`${server.base}/api/analyses`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: 'Line', startFen: STANDARD_START_FEN, moves: [] })
+      });
+      const { analysis } = (await created.json()) as SavedAnalysisResponse;
+      const badAssign = await fetch(`${server.base}/api/analyses/${analysis.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ collectionId: 'missing' })
+      });
+      expect(badAssign.status).toBe(400);
+      expect(((await badAssign.json()) as { error: string }).error).toMatch(
+        /Collection not found/u
+      );
+
+      const badCreate = await fetch(`${server.base}/api/analyses`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: 'Bad',
+          startFen: STANDARD_START_FEN,
+          moves: [],
+          collectionId: 'missing'
+        })
+      });
+      expect(badCreate.status).toBe(400);
+
+      const missingRename = await fetch(`${server.base}/api/analysis-collections/missing`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: 'Nope' })
+      });
+      expect(missingRename.status).toBe(400);
+      const missingDelete = await fetch(`${server.base}/api/analysis-collections/missing`, {
+        method: 'DELETE'
+      });
+      expect(missingDelete.status).toBe(400);
     } finally {
       await server.close();
       storage.close();

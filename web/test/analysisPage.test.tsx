@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AnalysisRequest, PositionAnalysis } from '../../src/shared/analysis';
 import type {
+  AnalysisCollectionListResponse,
   CreateAnalysisRequest,
   SavedAnalysis,
   SavedAnalysisListResponse,
@@ -56,6 +57,7 @@ const mocks = vi.hoisted(() => ({
   updateAnalysis:
     vi.fn<(id: string, body: UpdateAnalysisRequest) => Promise<SavedAnalysisResponse>>(),
   deleteAnalysis: vi.fn<(id: string) => Promise<{ ok: true }>>(),
+  listCollections: vi.fn<() => Promise<AnalysisCollectionListResponse>>(),
   downloadText: vi.fn<(filename: string, text: string, mime: string) => void>(),
   mergeEngine: vi.fn<(engine: EngineStatus) => void>()
 }));
@@ -74,7 +76,8 @@ vi.mock('../src/lib/api', () => ({
     listAnalyses: mocks.listAnalyses,
     createAnalysis: mocks.createAnalysis,
     updateAnalysis: mocks.updateAnalysis,
-    deleteAnalysis: mocks.deleteAnalysis
+    deleteAnalysis: mocks.deleteAnalysis,
+    listCollections: mocks.listCollections
   }
 }));
 
@@ -194,6 +197,7 @@ beforeEach(() => {
           uci: move.uci,
           san: sans[move.uci] ?? move.uci
         })),
+        collectionId: body.collectionId ?? null,
         createdAt: 1,
         updatedAt: 1
       }
@@ -206,12 +210,14 @@ beforeEach(() => {
         name: body.name ?? 'Analysis',
         startFen: START_FEN,
         moves: [],
+        collectionId: body.collectionId ?? null,
         createdAt: 1,
         updatedAt: 1
       }
     })
   );
   mocks.deleteAnalysis.mockResolvedValue({ ok: true });
+  mocks.listCollections.mockResolvedValue({ collections: [] });
 });
 
 /** The latest stream request asked for this position with `multipv` lines. */
@@ -575,6 +581,39 @@ describe('the analysis board', { tags: ['component'] }, () => {
     expect(screen.queryByRole('textbox', { name: 'Analysis name' })).toBeNull();
   });
 
+  it('saves the current line into a chosen collection', async () => {
+    mocks.listCollections.mockResolvedValue({
+      collections: [
+        {
+          id: 'col00001',
+          name: 'Openings',
+          analysisCount: 3,
+          createdAt: 1,
+          updatedAt: 1
+        }
+      ]
+    });
+    render(<AnalysisPage />);
+    await screen.findByText(/d4 is best/u);
+    fireEvent.click(screen.getByTestId('board'));
+    await screen.findByText(/e4 is excellent/u);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    const collectionSelect = await screen.findByRole('combobox', { name: 'Collection' });
+    fireEvent.change(collectionSelect, { target: { value: 'col00001' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save line' }));
+
+    await waitFor(() => {
+      expect(mocks.createAnalysis).toHaveBeenCalledWith(
+        expect.objectContaining({
+          collectionId: 'col00001',
+          startFen: START_FEN,
+          moves: [{ uci: 'e2e4' }]
+        })
+      );
+    });
+  });
+
   it('shows a save error from the server', async () => {
     mocks.createAnalysis.mockRejectedValueOnce(
       new Error('An analysis can hold at most 500 moves.')
@@ -628,6 +667,7 @@ describe('the analysis board', { tags: ['component'] }, () => {
         { uci: 'e2e4', san: 'e4' },
         { uci: 'e7e5', san: 'e5' }
       ],
+      collectionId: null,
       createdAt: 1,
       updatedAt: 1
     };

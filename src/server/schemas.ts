@@ -48,6 +48,7 @@ export const createGameSchema = z.object({
   color: z.enum(['white', 'black', 'random', 'none']),
   kind: z.enum(['human', 'llm']).optional(),
   timeControl: z.string().min(1).max(20).nullish(),
+  fen: z.string().max(200).nullish(),
   profileToken: z.string().min(1).nullish(),
   bot: botSeatSchema.nullish(),
   // Two entries (one per side) is the bot-vs-bot case the web app creates.

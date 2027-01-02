@@ -132,6 +132,7 @@ export function registerGameRoutes(app: Express, ctx: Readonly<ServerContext>): 
       name: profile?.name ?? body.name,
       kind: body.kind ?? 'human',
       timeControl,
+      fen: body.fen ?? null,
       profileId: profile?.id ?? null
     });
 

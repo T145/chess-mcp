@@ -45,6 +45,7 @@ import { EngineLines } from './analysis/EngineLines';
 import { ExploreTab } from './analysis/ExploreTab';
 import { GamesTab } from './analysis/GamesTab';
 import { MovePreviewCard } from './analysis/MovePreviewCard';
+import { StartPositionForm } from './analysis/StartPositionForm';
 import { CopyButton } from './CopyButton';
 import { AnalysisIcon, CheckIcon, PlusIcon } from './Icons';
 import { MoveControls } from './MoveControls';
@@ -316,6 +317,17 @@ export function AnalysisPage() {
     setPreview(null);
   }, []);
 
+  const applyStartFen = useCallback((nextFen: string): void => {
+    setStartFen(nextFen);
+    setHistory([]);
+    setPly(0);
+    setActiveGameId(null);
+    setClassifications({});
+    setPendingReview(null);
+    setPreview(null);
+    setTab('analysis');
+  }, []);
+
   const copyPgn = useCallback((): void => {
     void copy(analysisPgn(startFen, history), COPY_KEY);
   }, [copy, history, startFen]);
@@ -441,6 +453,13 @@ export function AnalysisPage() {
                 selectedPly={ply}
                 onSelectPly={selectPly}
                 preview={previewHandlers}
+              />
+
+              <StartPositionForm
+                key={startFen}
+                startFen={startFen}
+                onApply={applyStartFen}
+                onReset={resetBoard}
               />
 
               <div className="shrink-0 space-y-2 border-t border-line px-3 py-2">

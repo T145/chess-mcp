@@ -953,6 +953,42 @@ describe('HTTP API and WebSocket', { tags: ['integration'] }, () => {
   });
 });
 
+describe('custom starting positions API', { tags: ['integration'] }, () => {
+  it('creates a game from a custom starting FEN and validates it', async () => {
+    const server = await startServer();
+    try {
+      const fen = '4k3/8/8/8/8/8/4P3/4K3 w - - 0 1';
+      const created = await post<CreateGameResponse>(server.base, '/api/games', {
+        name: 'Alice',
+        color: 'white',
+        fen
+      });
+      expect(created.status).toBe(201);
+      expect(created.body.game.initialFen).toBe(fen);
+      expect(created.body.game.fen).toBe(fen);
+      expect(created.body.game.legalMoves).toContain('e4');
+
+      const badFen = await post<{ error: string }>(server.base, '/api/games', {
+        name: 'Alice',
+        color: 'white',
+        fen: 'not-a-fen'
+      });
+      expect(badFen.status).toBe(400);
+      expect(badFen.body.error).toMatch(/valid FEN/iu);
+
+      const finished = await post<{ error: string }>(server.base, '/api/games', {
+        name: 'Alice',
+        color: 'white',
+        fen: 'rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3'
+      });
+      expect(finished.status).toBe(400);
+      expect(finished.body.error).toMatch(/already over/iu);
+    } finally {
+      await server.close();
+    }
+  });
+});
+
 describe('analysis board API', { tags: ['integration'] }, () => {
   const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 

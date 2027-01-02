@@ -453,4 +453,32 @@ describe('the analysis board', { tags: ['component'] }, () => {
     expect(await screen.findByText(/Checkmate — the position is decided/u)).toBeTruthy();
     expect(screen.queryByTestId('engine-lines')).toBeNull();
   });
+
+  it('analyses a custom starting FEN entered in the panel', async () => {
+    render(<AnalysisPage />);
+    await screen.findByText(/d4 is best/u);
+    const fen = '4k3/8/8/8/8/8/4P3/4K3 w - - 0 1';
+
+    fireEvent.change(screen.getByLabelText('Starting FEN'), { target: { value: fen } });
+    fireEvent.click(screen.getByRole('button', { name: 'Set' }));
+
+    await waitFor(() => {
+      expect(mocks.analyzePosition).toHaveBeenLastCalledWith(
+        { fen, multipv: 3 },
+        expect.any(Function),
+        expect.any(AbortSignal)
+      );
+    });
+    expect(screen.getByText(/Starting position · Custom FEN/u)).toBeTruthy();
+  });
+
+  it('explains a malformed starting FEN instead of applying it', async () => {
+    render(<AnalysisPage />);
+    await screen.findByText(/d4 is best/u);
+
+    fireEvent.change(screen.getByLabelText('Starting FEN'), { target: { value: 'nope' } });
+
+    expect(screen.getByText(/not a valid FEN/u)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Set' })).toHaveProperty('disabled', true);
+  });
 });

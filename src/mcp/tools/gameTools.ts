@@ -27,8 +27,9 @@ export function registerGameTools(server: McpServer, ctx: Readonly<McpContext>):
       title: 'Create a chess game',
       description:
         'Start a new game: claim the white seat, the black seat, or no seat (as="none", a hotseat game). ' +
-        'Optionally set a clock preset, and seat a bot opposite you with bot (preset id) and bot_rating ' +
-        'for an LLM-vs-bot game: the server answers the bot moves, so your loop is only wait_for_move / make_move. ' +
+        'Optionally set a clock preset, a custom starting position with fen, and seat a bot opposite you ' +
+        'with bot (preset id) and bot_rating for an LLM-vs-bot game: the server answers the bot moves, ' +
+        'so your loop is only wait_for_move / make_move. ' +
         'Use join_game instead to take an open seat in a game that already exists. ' +
         'Returns a game id and, when you hold a seat, a seat token.',
       inputSchema: z.object({
@@ -48,6 +49,15 @@ export function registerGameTools(server: McpServer, ctx: Readonly<McpContext>):
           .describe(
             `Optional clock preset: ${timeControlIds()}. Omit for an untimed game. ` +
               'The side to move is flagged when its time runs out.'
+          ),
+        fen: z
+          .string()
+          .min(1)
+          .max(200)
+          .optional()
+          .describe(
+            'Starting position as a FEN, e.g. "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1". ' +
+              'Omit for the standard initial position.'
           ),
         bot: z
           .string()
@@ -71,7 +81,7 @@ export function registerGameTools(server: McpServer, ctx: Readonly<McpContext>):
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false }
     },
-    ({ as, name, time_control, profile_token, bot, bot_rating }) => {
+    ({ as, name, time_control, fen, profile_token, bot, bot_rating }) => {
       let timeControl: ClockConfig | null = null;
       if (time_control) {
         const preset = findTimeControlPreset(time_control);
@@ -106,6 +116,7 @@ export function registerGameTools(server: McpServer, ctx: Readonly<McpContext>):
         name: displayName,
         kind: 'llm',
         timeControl,
+        fen: fen ?? null,
         profileId: profile?.id ?? null
       });
       if (botSeat && created.seat) {

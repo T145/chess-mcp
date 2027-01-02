@@ -596,4 +596,36 @@ describe('MCP tools', { tags: ['integration'] }, () => {
       await harness.close();
     }
   });
+
+  it('creates a game from a custom starting FEN', async () => {
+    const harness = setup();
+    try {
+      const a = await harness.connect();
+      const fen = '4k3/8/8/8/8/8/4P3/4K3 w - - 0 1';
+      const created = await a.callTool({
+        name: 'create_game',
+        arguments: { as: 'white', name: 'Alice', fen }
+      });
+      const text = textOf(created);
+      expect(text).toContain(`FEN: ${fen}`);
+      expect(text).toContain('Legal moves (6)');
+      const gameId = gameIdFrom(text);
+
+      const invalid = await a.callTool({
+        name: 'create_game',
+        arguments: { as: 'white', name: 'Alice', fen: 'nonsense' }
+      });
+      expect(invalid.isError).toBe(true);
+      expect(textOf(invalid)).toMatch(/valid FEN/iu);
+
+      const played = await a.callTool({
+        name: 'make_move',
+        arguments: { game_id: gameId, move: 'e4', seat_token: tokenFrom(text) }
+      });
+      expect(played.isError).toBeFalsy();
+      expect(textOf(played)).toContain('Played e4.');
+    } finally {
+      await harness.close();
+    }
+  });
 });

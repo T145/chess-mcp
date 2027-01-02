@@ -200,6 +200,7 @@ export const api = {
       name: string;
       color: CreateGameColor;
       timeControl?: string | null;
+      fen?: string | null;
       profileToken?: string | null;
       bot?: BotSeatRequest | null;
       bots?: readonly BotSeatRequest[] | null;

@@ -13,6 +13,7 @@ import { api } from '../lib/api';
 import { errorMessage } from '../lib/errors';
 import { mergeGame } from '../lib/live';
 import { getPlayerName, saveIdentity, setPlayerName } from '../lib/player';
+import { checkGameStartFen } from '../lib/startPosition';
 import type { StoredAccount } from '../lib/account';
 import { navigate } from '../lib/router';
 import { Dialog } from './Dialog';
@@ -127,6 +128,7 @@ export function NewGameDialog({
   const [name, setName] = useState(() => account?.name ?? getPlayerName());
   const [color, setColor] = useState<CreateGameColor>('white');
   const [timeControl, setTimeControl] = useState<string | null>(DEFAULT_TIME_CONTROL);
+  const [fenInput, setFenInput] = useState('');
   const [opponent, setOpponent] = useState<OpponentMode>('human');
   const [botId, setBotId] = useState(DEFAULT_BOT_PRESET.id);
   const [rating, setRating] = useState(DEFAULT_BOT_PRESET.defaultRating);
@@ -140,6 +142,7 @@ export function NewGameDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const fenCheck = checkGameStartFen(fenInput);
   const botPreset = findBotPreset(botId) ?? DEFAULT_BOT_PRESET;
   const whiteBot = findBotPreset(whiteBotId) ?? DEFAULT_BOT_PRESET;
   const blackBot = findBotPreset(blackBotId) ?? DEFAULT_BOT_PRESET;
@@ -181,6 +184,7 @@ export function NewGameDialog({
         name: account?.name ?? trimmed,
         color: seated ? color : 'none',
         timeControl,
+        ...(fenCheck.fen === null ? {} : { fen: fenCheck.fen }),
         bot:
           opponent === 'bot'
             ? {
@@ -422,6 +426,44 @@ export function NewGameDialog({
 
         <fieldset>
           <legend className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted">
+            Starting position
+          </legend>
+          <div className="flex items-start gap-2">
+            <input
+              className="input font-mono text-[11px]"
+              value={fenInput}
+              onChange={(event) => {
+                setFenInput(event.target.value);
+              }}
+              maxLength={200}
+              placeholder="Standard start — or paste a FEN"
+              aria-label="Starting FEN"
+              aria-invalid={fenCheck.error !== null}
+            />
+            {fenInput.trim().length > 0 && (
+              <button
+                type="button"
+                className="btn btn-ghost shrink-0 px-2.5 py-2 text-xs"
+                onClick={() => {
+                  setFenInput('');
+                }}
+              >
+                Standard
+              </button>
+            )}
+          </div>
+          {fenCheck.error ? (
+            <p className="mt-1.5 text-[11px] leading-4 text-danger">{fenCheck.error}</p>
+          ) : (
+            <p className="mt-1.5 text-[11px] leading-4 text-muted">
+              Leave blank for the normal starting board, or enter a FEN to play from a custom
+              position.
+            </p>
+          )}
+        </fieldset>
+
+        <fieldset>
+          <legend className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted">
             Time control
           </legend>
           <div className="space-y-2.5">
@@ -486,7 +528,11 @@ export function NewGameDialog({
           <button type="button" className="btn btn-ghost" onClick={onClose} disabled={busy}>
             Cancel
           </button>
-          <button type="submit" className="btn btn-primary" disabled={busy}>
+          <button
+            type="submit"
+            className="btn btn-primary"
+            disabled={busy || fenCheck.error !== null}
+          >
             {busy ? 'Creating…' : opponent === 'spectate' ? 'Start watching' : 'Create game'}
           </button>
         </div>

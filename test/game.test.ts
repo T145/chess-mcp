@@ -513,4 +513,25 @@ describe('Game clock', { tags: ['unit'] }, () => {
   it('keeps untimed games without a clock', () => {
     expect(makeGame().toPublic().clock).toBeNull();
   });
+
+  it('starts from a custom FEN, writes the PGN headers, and restores from a snapshot', () => {
+    const fen = '4k3/8/8/8/8/8/4P3/4K3 w - - 0 1';
+    const game = makeGame(fen);
+
+    expect(game.initialFen).toBe(fen);
+    expect(game.toPublic().fen).toBe(fen);
+    expect(game.legalMoves()).toContain('e4');
+    expect(game.legalMoves()).not.toContain('Nf3');
+
+    game.applyMove('e4');
+    const pgn = game.toPublic().pgn;
+    expect(pgn).toContain('[SetUp "1"]');
+    expect(pgn).toContain(`[FEN "${fen}"]`);
+    expect(pgn).toContain('1. e4');
+
+    const restored = Game.fromSnapshot(game.toSnapshot());
+    expect(restored.initialFen).toBe(fen);
+    expect(restored.sanMoves).toEqual(['e4']);
+    expect(restored.toPublic().fen).toBe(game.fen);
+  });
 });

@@ -2,6 +2,7 @@ import { UserError } from './errors.js';
 import { Game, type ImportedGameMetadata, type SeatState } from './game.js';
 import { generateGameId } from './ids.js';
 import { Emitter } from './shared/emitter.js';
+import { playableStartFen } from './shared/startPosition.js';
 import { cleanDisplayName, samePlayerName } from './shared/text.js';
 import { GameStorage, type GameStorageView } from './storage.js';
 import { hashToken, newToken } from './tokens.js';
@@ -21,6 +22,8 @@ interface CreateGameOptions {
   kind: SeatKind;
   /** Omit or pass null for an untimed game. */
   timeControl?: ClockConfig | null;
+  /** Starting FEN; omit or pass blank for the standard initial position. */
+  fen?: string | null;
   /** Attach the seat to a saved profile; its name overrides `name`. */
   profileId?: string | null;
 }
@@ -197,6 +200,8 @@ export class GameStore {
   }
 
   create(options: Readonly<CreateGameOptions>): CreatedGame {
+    // Validate the starting position before anything is created or evicted.
+    const fen = options.fen?.trim() ? playableStartFen(options.fen) : null;
     this.evictIfNeeded();
 
     const id = generateGameId((candidate) => this.games.has(candidate));
@@ -207,6 +212,7 @@ export class GameStore {
       const game = new Game({
         id,
         seats: { white: openSeat(), black: openSeat() },
+        ...(fen === null ? {} : { fen }),
         clock: options.timeControl ?? null
       });
       this.games.set(id, game);
@@ -226,7 +232,12 @@ export class GameStore {
         ? { white: caller, black: openSeat() }
         : { white: openSeat(), black: caller };
 
-    const game = new Game({ id, seats, clock: options.timeControl ?? null });
+    const game = new Game({
+      id,
+      seats,
+      ...(fen === null ? {} : { fen }),
+      clock: options.timeControl ?? null
+    });
     this.games.set(id, game);
     this.publish(game);
     return { game: this.publicGame(game), seat: options.as, token };

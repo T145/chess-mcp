@@ -51,4 +51,29 @@ describe('the new game dialog', { tags: ['component'] }, () => {
     expect(onClose).toHaveBeenCalled();
     expect(window.location.pathname).toBe('/game/llmvsbot');
   });
+
+  it('creates a game from a custom starting FEN', async () => {
+    render(<NewGameDialog open account={null} onClose={vi.fn<() => void>()} />);
+    const fen = '4k3/8/8/8/8/8/4P3/4K3 w - - 0 1';
+
+    fireEvent.change(screen.getByLabelText('Starting FEN'), {
+      target: { value: '  4k3/8/8/8/8/8/4P3/4K3 w - -  ' }
+    });
+    expect(screen.queryByText(/not a valid FEN/u)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Create game' }));
+
+    await waitFor(() => {
+      expect(mocks.createGame).toHaveBeenCalledTimes(1);
+    });
+    expect(mocks.createGame).toHaveBeenCalledWith(expect.objectContaining({ fen }));
+  });
+
+  it('refuses to submit an invalid starting FEN', () => {
+    render(<NewGameDialog open account={null} onClose={vi.fn<() => void>()} />);
+
+    fireEvent.change(screen.getByLabelText('Starting FEN'), { target: { value: 'not a fen' } });
+
+    expect(screen.getByText(/not a valid FEN/u)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Create game' })).toHaveProperty('disabled', true);
+  });
 });

@@ -272,4 +272,28 @@ describe('GameStore', { tags: ['unit'] }, () => {
     expect(store.list().map((game) => game.id)).toEqual([second.game.id]);
     expect(() => store.get(first.game.id)).toThrow(/not found/iu);
   });
+
+  it('creates a game from a custom FEN and refuses invalid or finished positions', () => {
+    const store = new GameStore();
+    const fen = '4k3/8/8/8/8/8/4P3/4K3 w - - 0 1';
+    const created = store.create({ as: 'white', name: 'Alice', kind: 'human', fen });
+
+    expect(created.game.initialFen).toBe(fen);
+    expect(created.game.fen).toBe(fen);
+    expect(created.game.legalMoves).toContain('e4');
+    expect(() => store.create({ as: 'white', name: 'Alice', kind: 'human', fen: 'bad' })).toThrow(
+      /not a valid FEN/u
+    );
+    const mate = 'rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3';
+    expect(() => store.create({ as: 'white', name: 'Alice', kind: 'human', fen: mate })).toThrow(
+      /already over/u
+    );
+
+    const played = store.move(created.game.id, 'e4', created.token ?? '');
+    expect(played.moves[0]?.san).toBe('e4');
+    expect(played.pgn).toContain(`[FEN "${fen}"]`);
+    // A blank FEN is the standard start, not an error.
+    const standard = store.create({ as: 'white', name: 'Alice', kind: 'human', fen: '  ' });
+    expect(standard.game.initialFen).toContain('rnbqkbnr/pppppppp');
+  });
 });

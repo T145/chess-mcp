@@ -64,6 +64,13 @@ describe('analysis board helpers', { tags: ['unit'] }, () => {
     expect(analysisPgn(START_FEN, [])).toBe('*');
   });
 
+  it('keeps SetUp/FEN headers when the line starts from a custom FEN', () => {
+    const fen = '4k3/8/8/8/8/8/4P3/4K3 w - - 0 1';
+    const history = replayMoves(fen, [{ san: 'e4' }]);
+
+    expect(analysisPgn(fen, history)).toBe(`[SetUp "1"]\n[FEN "${fen}"]\n\n1. e4 *`);
+  });
+
   it('parses UCI moves from a book or engine line', () => {
     expect(parseUciMove('e2e4')).toEqual({ from: 'e2', to: 'e4' });
     expect(parseUciMove('e7e8q')).toEqual({ from: 'e7', to: 'e8', promotion: 'q' });

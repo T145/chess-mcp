@@ -455,6 +455,8 @@ export interface CreateGameRequest {
   readonly kind?: CreatorKind;
   /** Preset id such as "10+5", or omit/null for an untimed game. */
   readonly timeControl?: string | null;
+  /** Starting position as a FEN; omit or pass null for the standard start. */
+  readonly fen?: string | null;
   /** Profile token; when valid, its name and id are attached to the seat. */
   readonly profileToken?: string | null;
   /** Seat a bot in the game when the game is created. */

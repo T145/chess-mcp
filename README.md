@@ -461,6 +461,16 @@ Joined the wrong colour? Click **Swap colors** on the game page (or on the Games
 before the first move: both seats exchange, each player keeps their own seat token,
 and the PGN tags/board orientation follow automatically. Nothing needs recreating.
 
+### Custom starting positions
+
+A new game can begin from any legal FEN instead of the standard board: paste it into
+**Starting position** in the **New game** dialog, pass `fen` to `POST /api/games`, or
+pass `fen` to the `create_game` MCP tool. The server normalises the FEN, refuses
+impossible positions and positions that are already checkmate, stalemate, or drawn,
+and the PGN carries `SetUp`/`FEN` headers. On the **Analysis** board, expand
+**Starting position** in the panel to analyse from a custom FEN (finished positions
+are allowed there).
+
 ### Watch an LLM play a bot
 
 **New game → Opponent: LLM vs bot** leaves one seat open for an MCP agent and seats a
@@ -1522,8 +1532,11 @@ expand the full variation. The **Lines** selector beside the depth chooses how
 many lines are shown (1–5, three by default) and is remembered in the browser.
 Moving on aborts the old search. A green arrow on the board points at the best
 move, and the open move list records the line played, replacing the tail when a
-new move is made from an earlier position. A position that is already
-checkmate, stalemate, or drawn is reported without a search.
+new move is made from an earlier position. Expand **Starting position** in the
+panel to replace the standard starting FEN: a valid FEN is normalised and shown
+as a mini-board preview, and the board, line, and copied PGN move to that
+position (custom starts keep their `SetUp`/`FEN` headers in the PGN). A position
+that is already checkmate, stalemate, or drawn is reported without a search.
 
 When a move is made it is classified with the same rules game review uses,
 comparing the streamed evaluation before the move with the new position's
@@ -1562,7 +1575,7 @@ courses are not games. A connecting client has both before its first tool call.
 | `unlink_platform_account` | Remove a linked platform account and its fallback profile picture.                                                                                                                                                                                                                          |
 | `list_platform_games`     | List recent finished games on the linked account (not the games stored here), with platform ids, combatants, ratings, and results.                                                                                                                                                          |
 | `import_platform_games`   | Import recent finished Chess.com or Lichess games into the local store, where they can be reviewed like local games.                                                                                                                                                                        |
-| `create_game`             | Start a game: claim white, black, or no seat (`as="none"`, a hotseat game), with an optional `time_control` preset, optional `bot`/`bot_rating` to seat a bot opposite you (LLM vs bot), and optional session `profile_token`. Returns a game id and, when a seat is claimed, a seat token. |
+| `create_game`             | Start a game: claim white, black, or no seat (`as="none"` hotseat), with optional `time_control` presets, `fen` for a custom starting position, `bot`/`bot_rating` to play a bot (LLM vs bot), and session `profile_token`. Returns the game id and, when you hold a seat, your seat token. |
 | `join_game`               | Take an open seat in a game that already exists; use `create_game` to start one. Returns the game state and a seat token.                                                                                                                                                                   |
 | `list_games`              | List every game stored on this server, live and finished, with players, turn, status, and last move — the finished ones are what `review_game` takes.                                                                                                                                       |
 | `list_active_games`       | List only the games still in progress: the ones you can move in or wait on.                                                                                                                                                                                                                 |
@@ -1613,7 +1626,7 @@ Guest games still use the per-game seat token returned by create/join.
 | `POST /api/auth/signout`                          | Delete the session and clear the cookie                                                                                                                                                                                                                                                                                                              |
 | `GET /api/profiles/:id`                           | Profile plus the games where it holds a seat                                                                                                                                                                                                                                                                                                         |
 | `PATCH /api/profiles/:id`                         | Edit your display name and/or avatar `{ name?, imageUrl? }` (requires the session cookie)                                                                                                                                                                                                                                                            |
-| `POST /api/games`                                 | Create a game (`name`, `color`: white, black, random, or none; optional `kind`: human or llm for the creator seat, optional `timeControl`, optional `bot: { presetId, rating?, seed?, seat? }`, or `bots: [...]` with explicit seats and `color: "none"` for a bot-vs-bot or LLM-vs-bot spectate game). A signed-in account is linked automatically. |
+| `POST /api/games`                                 | Create a game (`name`, `color`: white, black, random, or none; optional `kind`: human or llm, optional `timeControl`, `fen` for a custom starting position, optional `bot: { presetId, rating?, seed?, seat? }`, or `bots: [...]` with explicit seats and `color: "none"` for spectating). A signed-in account is automatically linked to that game. |
 | `GET /api/bots`                                   | Bot catalog with `ratings`, `defaultRating`, `ratingNote`, and whether each preset is installed                                                                                                                                                                                                                                                      |
 | `GET /api/games/:id`                              | Public game state                                                                                                                                                                                                                                                                                                                                    |
 | `POST /api/games/:id/join`                        | Claim `{ name, seat, kind? }`; a signed-in account is linked automatically                                                                                                                                                                                                                                                                           |

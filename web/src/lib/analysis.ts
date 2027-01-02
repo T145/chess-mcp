@@ -3,6 +3,7 @@ import { Chess, DEFAULT_POSITION } from 'chess.js';
 import type { PositionAnalysis } from '../../../src/shared/analysis';
 import { analysisLineCp } from '../../../src/shared/analysis';
 import { MATE_CP } from '../../../src/shared/eval';
+import { isStandardStart } from '../../../src/shared/openings';
 import type { Color, MoveInput, MoveRecord } from '../../../src/shared/protocol';
 import { bestLineMoves } from './review';
 
@@ -106,7 +107,22 @@ export function positionFen(
   return history[Math.min(ply, history.length) - 1]?.fen ?? startFen;
 }
 
-/** Copyable PGN movetext for the line, without chess.js's placeholder headers. */
+/** Movetext from chess.js output, dropping its placeholder headers. */
+function movetextOf(pgn: string): string {
+  const bodyStart = pgn.indexOf('\n\n');
+  if (bodyStart !== -1) return pgn.slice(bodyStart + 2).trim();
+  // chess.js omits the blank line when there is no movetext at all.
+  return pgn
+    .split('\n')
+    .filter((line) => !line.startsWith('['))
+    .join('\n')
+    .trim();
+}
+
+/**
+ * Copyable PGN for the line. Standard starts carry just the movetext; a custom
+ * starting FEN keeps the SetUp/FEN headers so the PGN replays from that position.
+ */
 export function analysisPgn(startFen: string, moves: readonly AnalysisMove[]): string {
   const chess = new Chess(startFen);
   for (const move of moves) {
@@ -116,15 +132,9 @@ export function analysisPgn(startFen: string, moves: readonly AnalysisMove[]): s
       break;
     }
   }
-  const pgn = chess.pgn();
-  const bodyStart = pgn.indexOf('\n\n');
-  if (bodyStart !== -1) return pgn.slice(bodyStart + 2).trim();
-  // chess.js omits the blank line when there is no movetext at all.
-  return pgn
-    .split('\n')
-    .filter((line) => !line.startsWith('['))
-    .join('\n')
-    .trim();
+  const movetext = movetextOf(chess.pgn());
+  if (isStandardStart(startFen)) return movetext;
+  return `[SetUp "1"]\n[FEN "${startFen}"]\n\n${movetext}`;
 }
 
 /** Parse a UCI move from a book or engine line into board input, or null. */

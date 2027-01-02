@@ -9,7 +9,10 @@ import {
   type GlossaryCategory,
   type GlossaryEntry
 } from '../../../src/shared/glossary';
+import { HOW_TO_PLAY_SECTIONS, type HowToPlayBlock } from '../../../src/shared/howToPlay';
+import { Link } from '../lib/router';
 import { SearchIcon } from './Icons';
+import { MiniBoard } from './MiniBoard';
 import { PanelTabs, type PanelTab } from './PanelTabs';
 
 type LearnTab = 'how-to-play' | 'glossary';
@@ -82,10 +85,79 @@ function GlossaryCard({
   );
 }
 
+/** Stable key for a guide block: its own content, never a list index. */
+function blockKey(block: HowToPlayBlock): string {
+  if (block.type === 'paragraph') return `p:${block.text}`;
+  if (block.type === 'list') return `l:${block.items.join('|')}`;
+  return `d:${block.fen}`;
+}
+
+function GuideBlock({ block }: Readonly<{ block: HowToPlayBlock }>) {
+  if (block.type === 'paragraph') {
+    return <p className="text-sm leading-6 text-muted">{block.text}</p>;
+  }
+  if (block.type === 'list') {
+    return (
+      <ul className="list-disc space-y-1.5 pl-5 text-sm leading-6 text-muted">
+        {block.items.map((item) => (
+          <li key={item}>{item}</li>
+        ))}
+      </ul>
+    );
+  }
+  return (
+    <figure className="max-w-xs">
+      <MiniBoard
+        fen={block.fen}
+        {...(block.highlight ? { highlight: block.highlight } : {})}
+        className="w-full"
+      />
+      <figcaption className="mt-1.5 text-[11px] leading-5 text-muted">{block.caption}</figcaption>
+    </figure>
+  );
+}
+
 function HowToPlayPanel() {
   return (
-    <div className="p-6 text-sm leading-6 text-muted">
-      <p>The step-by-step beginner&apos;s guide to the rules and to playing here is on its way.</p>
+    <div className="grid gap-6 p-4 sm:p-5 lg:grid-cols-[12rem_minmax(0,1fr)]">
+      <nav
+        aria-label="Guide sections"
+        className="flex flex-wrap gap-1 lg:sticky lg:top-4 lg:flex-col lg:self-start"
+      >
+        {HOW_TO_PLAY_SECTIONS.map((section, index) => (
+          <a
+            key={section.id}
+            href={`#guide-${section.id}`}
+            className="flex items-baseline gap-2 rounded-md px-2 py-1 text-xs text-muted transition-colors hover:bg-white/5 hover:text-ink"
+          >
+            <span className="font-mono text-[10px] text-accent-strong">{index + 1}</span>
+            {section.title}
+          </a>
+        ))}
+      </nav>
+
+      <div className="min-w-0 space-y-8">
+        {HOW_TO_PLAY_SECTIONS.map((section) => (
+          <section key={section.id} id={`guide-${section.id}`} className="scroll-mt-20">
+            <h2 className="text-base font-semibold text-ink">{section.title}</h2>
+            <p className="mt-1 text-sm leading-6 text-muted">{section.intro}</p>
+            <div className="mt-3 space-y-3">
+              {section.blocks.map((block) => (
+                <GuideBlock key={blockKey(block)} block={block} />
+              ))}
+            </div>
+            {section.links && section.links.length > 0 && (
+              <div className="mt-4 flex flex-wrap gap-2">
+                {section.links.map((link) => (
+                  <Link key={link.to} to={link.to} className="btn btn-secondary py-1.5 text-xs">
+                    {link.label}
+                  </Link>
+                ))}
+              </div>
+            )}
+          </section>
+        ))}
+      </div>
     </div>
   );
 }
@@ -191,7 +263,7 @@ function GlossaryPanel() {
  * here, plus a searchable glossary of chess terms.
  */
 export function LearnPage() {
-  const [tab, setTab] = useState<LearnTab>('glossary');
+  const [tab, setTab] = useState<LearnTab>('how-to-play');
 
   return (
     <div className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-6">

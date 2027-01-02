@@ -56,6 +56,10 @@ vi.mock('../src/components/Board', () => ({
   Board: () => <div data-testid="board" />
 }));
 
+vi.mock('../src/components/MiniBoard', () => ({
+  MiniBoard: () => <div data-testid="mini-board" />
+}));
+
 beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();

@@ -1125,15 +1125,22 @@ page) removes its progress as well.
 
 ## Learn
 
-The **Learn** page (`/learn`) is a reference shelf. Its **Glossary** tab lists
-chess terms alphabetically, grouped by first letter and filterable by category
-(Rules, Pieces & Moves, Tactics, Strategy, Openings, Endgames, Notation,
-Analysis & Ratings, Time Controls). The search box matches a term, its aliases
-(such as "castle" for castling), and its definition, requiring every word of
-the query to appear. Each entry links to related terms, which filters the list
-to the chosen term. The glossary content lives in `src/shared/glossary.ts`, so
-the definitions and search are tested on their own and can be reused by any
-surface.
+The **Learn** page (`/learn`) is a reference shelf with two tabs.
+
+The **How to play** tab is a beginner's guide with a table of contents and board
+diagrams: the board and starting position, how each piece moves, check and
+checkmate, the special moves (castling, en passant, promotion), how games end,
+chess notation, and how to play in this app. Its content lives in
+`src/shared/howToPlay.ts`, and the tests check every diagram is a legal position.
+
+The **Glossary** tab lists chess terms alphabetically, grouped by first letter
+and filterable by category (Rules, Pieces & Moves, Tactics, Strategy, Openings,
+Endgames, Notation, Analysis & Ratings, Time Controls). The search box matches a
+term, its aliases (such as "castle" for castling), and its definition, requiring
+every word of the query to appear. Each entry links to related terms, which
+filters the list to the chosen term. The glossary content is in
+`src/shared/glossary.ts` (entries in `src/shared/glossary/`), so the definitions
+and search are tested on their own and can be reused by any surface.
 
 ## Puzzles
 

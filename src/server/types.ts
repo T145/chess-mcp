@@ -8,6 +8,7 @@ import type { BoardRoutes } from '../boards/service.js';
 import type { ExplorerRoutes } from '../explorer/service.js';
 import type { TablebaseRoutes } from '../tablebase/service.js';
 import type { PlatformRoutes } from '../profiles/platforms.js';
+import type { PlayerOverviewRoutes } from '../profiles/overview.js';
 import type { ProfileRoutes } from '../profiles/store.js';
 import type { WebReaderRoutes } from '../research/reader.js';
 import type { ReviewRoutes } from '../review/service.js';
@@ -116,6 +117,8 @@ export interface AppOptions {
   readonly profiles?: ProfileRoutes | null;
   /** Chess.com / Lichess linking; defaults to the public platforms service. */
   readonly platforms?: PlatformRoutes | null;
+  /** Player overview; defaults to the public overview service, null disables it. */
+  readonly overview?: PlayerOverviewRoutes | null;
   /** Engine used by the course endpoint's read-only analyze_position tool. */
   readonly engine?: PositionEngine | null;
   /** Answers whether a bot preset's engine is installed on this machine. */
@@ -143,6 +146,8 @@ export interface ServerContext {
   readonly profiles: ProfileRoutes;
   /** External account linking and game import. */
   readonly platforms: PlatformRoutes;
+  /** Player overview for linked platform accounts; null when disabled. */
+  readonly overview: PlayerOverviewRoutes | null;
   readonly review: ReviewRoutes | null;
   readonly pieceThemes: PieceThemeRoutes | null;
   readonly boards: BoardRoutes | null;

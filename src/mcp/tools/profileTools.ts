@@ -3,6 +3,7 @@ import * as z from 'zod/v4';
 
 import { UserError } from '../../errors.js';
 import { formatGameLine } from '../../format.js';
+import type { OverviewColorRecord, OverviewRating, PlayerOverview } from '../../shared/overview.js';
 import { CHESS_PLATFORMS, PLATFORM_LABELS } from '../../shared/platforms.js';
 import type { McpContext } from '../context.js';
 import { requireProfile } from '../gameHelpers.js';
@@ -10,6 +11,49 @@ import { textResult } from '../result.js';
 import { PROFILE_ID, PROFILE_TOKEN } from '../schemas.js';
 
 const PLATFORM_INPUT = z.enum(CHESS_PLATFORMS).describe('Platform: chesscom or lichess.');
+
+function ratingText(rating: Readonly<OverviewRating>): string {
+  const record =
+    rating.wins !== null && rating.draws !== null && rating.losses !== null
+      ? `, ${rating.wins}W/${rating.draws}D/${rating.losses}L`
+      : '';
+  const best = rating.best === null ? '' : ` (best ${rating.best})`;
+  return `${rating.type} ${rating.rating}${best} — ${rating.games} games${record}`;
+}
+
+function colorText(record: Readonly<OverviewColorRecord>): string {
+  return `${record.wins}W/${record.draws}D/${record.losses}L (${record.winPct}% wins)`;
+}
+
+/** Plain-text summary of a player overview for an MCP client. */
+function overviewText(overview: Readonly<PlayerOverview>): string {
+  const lines = [
+    `Player overview for @${overview.username} on ${PLATFORM_LABELS[overview.platform]}`,
+    overview.ratings.length === 0
+      ? 'Ratings: none published.'
+      : `Ratings: ${overview.ratings.map(ratingText).join('; ')}`,
+    `Recent games: ${overview.totals.games} (${overview.totals.wins}W/${overview.totals.draws}D/${overview.totals.losses}L, ${overview.winPct}% wins)`,
+    `Result by color: White ${colorText(overview.resultByColor.white)} · Black ${colorText(overview.resultByColor.black)}`,
+    overview.recentForm.length === 0
+      ? 'Recent form: none'
+      : `Recent form: ${overview.recentForm.join(' ')}`,
+    `Plays like: ${overview.style.label} (${overview.style.tags.join(', ')}) — ${overview.style.description}`,
+    overview.openings.length === 0
+      ? 'Openings: none published.'
+      : `Openings: ${overview.openings
+          .map((opening) => `${opening.name} (${opening.count} games, ${opening.winPct}% wins)`)
+          .join('; ')}`,
+    overview.averageGameLength === null
+      ? 'Average game length: unknown'
+      : `Average game length: ${overview.averageGameLength} moves`,
+    overview.terminations.length === 0
+      ? 'Game endings: none recorded.'
+      : `Game endings: ${overview.terminations
+          .map((termination) => `${termination.label} (${termination.count})`)
+          .join(', ')}`
+  ];
+  return lines.join('\n');
+}
 
 /** Account tools: create / sign in / sign out, read and enrich a profile. */
 export function registerProfileTools(server: McpServer, ctx: Readonly<McpContext>): void {
@@ -294,6 +338,30 @@ export function registerProfileTools(server: McpServer, ctx: Readonly<McpContext
         summary.gameIds.length > 0 ? `Game ids: ${summary.gameIds.join(', ')}` : ''
       ];
       return textResult(lines.filter((line) => line.length > 0).join('\n'));
+    }
+  );
+
+  server.registerTool(
+    'player_overview',
+    {
+      title: 'Read a player overview',
+      description:
+        'Summarize a linked Chess.com or Lichess account: ratings, recent results, form, openings, ' +
+        'average game length, and a style profile showing how the player plays. Requires a profile ' +
+        'with a linked platform account (see link_platform_account).',
+      inputSchema: z.object({
+        profile_token: PROFILE_TOKEN,
+        platform: PLATFORM_INPUT.optional().describe(
+          'Optional linked platform: chesscom or lichess.'
+        )
+      }),
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true }
+    },
+    async ({ profile_token, platform }) => {
+      if (!ctx.overview) throw new UserError('Player overview is not enabled on this server.');
+      const profile = requireProfile(profiles, profile_token);
+      const overview = await ctx.overview.overview(profile.id, platform ?? null);
+      return textResult(overviewText(overview));
     }
   );
 }

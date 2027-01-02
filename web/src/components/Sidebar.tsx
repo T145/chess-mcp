@@ -15,6 +15,7 @@ import {
   PaletteIcon,
   PlusIcon,
   PuzzleIcon,
+  UserIcon,
   WifiIcon,
   WifiOffIcon
 } from './Icons';
@@ -108,6 +109,7 @@ export function Sidebar({
   const analysisActive = pathname.startsWith('/analysis');
   const classroomActive = pathname.startsWith('/classroom') || pathname.startsWith('/course/');
   const learnActive = pathname.startsWith('/learn');
+  const overviewActive = pathname.startsWith('/overview');
   const themesActive = pathname === '/themes';
   const puzzlesActive = pathname.startsWith('/puzzles');
 
@@ -250,6 +252,15 @@ export function Sidebar({
             onClick={closeAll}
           >
             <LearnIcon className="h-4 w-4" />
+          </SidebarLink>
+          <SidebarLink
+            to="/overview"
+            label="Player"
+            active={overviewActive}
+            compact={compact}
+            onClick={closeAll}
+          >
+            <UserIcon className="h-4 w-4" />
           </SidebarLink>
           <SidebarLink
             to="/themes"

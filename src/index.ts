@@ -14,6 +14,8 @@ import { EngineManager } from './engine/manager.js';
 import { ExplorerService } from './explorer/service.js';
 import { openInBrowser } from './openBrowser.js';
 import { OpeningService } from './openings/service.js';
+import { PlatformService } from './profiles/platforms.js';
+import { PlayerOverviewService } from './profiles/overview.js';
 import { ProfileStore } from './profiles/store.js';
 import { PuzzleService } from './puzzles/service.js';
 import { WebReader } from './research/reader.js';
@@ -185,6 +187,8 @@ async function main(): Promise<void> {
 
   const profiles = new ProfileStore({ dataDir: options.dataDir });
   const store = new GameStore({ dataDir: options.dataDir, profiles });
+  const platforms = new PlatformService({ profiles, store });
+  const overview = new PlayerOverviewService({ profiles, platforms });
 
   // stdout is the MCP channel in stdio mode, so every log line goes to stderr.
   const log: (message: string) => void = options.stdio
@@ -311,6 +315,8 @@ async function main(): Promise<void> {
     courses,
     courseProgress,
     profiles,
+    platforms,
+    overview,
     engine,
     bots: botStatus,
     research,
@@ -334,6 +340,7 @@ async function main(): Promise<void> {
         store,
         review,
         profiles,
+        overview,
         bots: botStatus,
         research,
         coach,

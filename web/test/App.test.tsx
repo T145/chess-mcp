@@ -137,4 +137,16 @@ describe('the app shell', { tags: ['component'] }, () => {
     expect(window.location.pathname).toBe('/learn');
     expect(screen.getByRole('link', { name: 'Learn' }).getAttribute('aria-current')).toBe('page');
   });
+
+  it('opens the Player overview page from the sidebar', async () => {
+    window.history.replaceState(null, '', '/');
+    render(<App />);
+    await screen.findByRole('heading', { name: 'No games yet' });
+
+    fireEvent.click(screen.getByRole('link', { name: 'Player' }));
+
+    expect(await screen.findByRole('heading', { name: 'Player overview' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Sign in to see your overview' })).toBeTruthy();
+    expect(window.location.pathname).toBe('/overview');
+  });
 });

@@ -1142,6 +1142,27 @@ filters the list to the chosen term. The glossary content is in
 `src/shared/glossary.ts` (entries in `src/shared/glossary/`), so the definitions
 and search are tested on their own and can be reused by any surface.
 
+## Player overview
+
+The **Player** page (`/overview`) reads a linked Chess.com or Lichess account and
+shows who the player is: the ratings and records the platform publishes for each
+time control, the results of the 50 most recent finished standard games, recent
+form, the openings played, average game length, game endings, and a streamed
+overview of how they play. The style read combines game length, decisive rate,
+draw rate, repertoire breadth, and colour balance into a label such as
+"Tactical attacker" or "Positional grinder" with a sentence explaining why.
+
+Sign-in is required (`GET /api/overview` answers `401` signed out), and the
+account must have a Chess.com or Lichess account linked in the account dialog;
+with no link the route answers `400` and the page points at the account dialog.
+When both platforms are linked, the page switches between them. Data comes from
+the platform's public profile and stats APIs (`api.chess.com/pub/player/...`,
+`lichess.org/api/user/...`) and the same recent-game listing used by game
+import; nothing is posted to the platform and results are cached in memory for
+five minutes (the page's **Refresh** button passes `refresh=1`). The analytics
+are pure functions in `src/profiles/overviewAnalytics.ts`, and the MCP tool
+`player_overview` renders the same summary for an agent holding a profile token.
+
 ## Puzzles
 
 The **Puzzles** page (`/puzzles`) trains tactics against a local sample of the
@@ -1634,6 +1655,7 @@ courses are not games. A connecting client has both before its first tool call.
 | `unlink_platform_account` | Remove a linked platform account and its fallback profile picture.                                                                                                                                                                                                                          |
 | `list_platform_games`     | List recent finished games on the linked account (not the games stored here), with platform ids, combatants, ratings, and results.                                                                                                                                                          |
 | `import_platform_games`   | Import recent finished Chess.com or Lichess games into the local store, where they can be reviewed like local games.                                                                                                                                                                        |
+| `player_overview`         | Summarize a linked Chess.com or Lichess account: ratings, recent results, form, openings, average game length, and the style profile that describes how the player plays. Requires a profile token and a linked account.                                                                    |
 | `create_game`             | Start a game: claim white, black, or no seat (`as="none"` hotseat), with optional `time_control` presets, `fen` for a custom starting position, `bot`/`bot_rating` to play a bot (LLM vs bot), and session `profile_token`. Returns the game id and, when you hold a seat, your seat token. |
 | `join_game`               | Take an open seat in a game that already exists; use `create_game` to start one. Returns the game state and a seat token.                                                                                                                                                                   |
 | `list_games`              | List every game stored on this server, live and finished, with players, turn, status, and last move — the finished ones are what `review_game` takes.                                                                                                                                       |
@@ -1684,6 +1706,7 @@ Guest games still use the per-game seat token returned by create/join.
 | `GET /background-assets/:backgroundId`            | Drop backdrop drawn behind the board                                                                                                                                                                                                                                                                                                                 |
 | `GET /api/games`                                  | Public game list                                                                                                                                                                                                                                                                                                                                     |
 | `GET /api/auth/session`                           | Current signed-in profile, or `{ profile: null }`                                                                                                                                                                                                                                                                                                    |
+| `GET /api/overview`                               | Player overview for the signed-in account's linked Chess.com or Lichess account (`?platform=chesscom\|lichess&refresh=1`); `401` signed out, `400` when no account is linked                                                                                                                                                                         |
 | `POST /api/auth/signup`                           | Create an account `{ username, password, name? }`; sets the session cookie                                                                                                                                                                                                                                                                           |
 | `POST /api/auth/signin`                           | Sign in `{ username, password }`; sets the session cookie                                                                                                                                                                                                                                                                                            |
 | `POST /api/auth/signout`                          | Delete the session and clear the cookie                                                                                                                                                                                                                                                                                                              |

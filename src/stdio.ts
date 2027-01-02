@@ -4,6 +4,7 @@ import type { Transport } from '@modelcontextprotocol/server';
 import type { BotInstallStatus } from './bots/seat.js';
 import type { CoachRoutes } from './coach/service.js';
 import { createMcpServer } from './mcp.js';
+import type { PlayerOverviewRoutes } from './profiles/overview.js';
 import type { ProfileRoutes } from './profiles/store.js';
 import type { WebReaderRoutes } from './research/reader.js';
 import type { ReviewRoutes } from './review/service.js';
@@ -14,6 +15,8 @@ interface StdioMcpOptions {
   readonly store: Readonly<GameStore>;
   readonly review?: ReviewRoutes | null;
   readonly profiles?: Readonly<ProfileRoutes> | null;
+  /** Player overview for linked platform accounts; null when disabled. */
+  readonly overview?: Readonly<PlayerOverviewRoutes> | null;
   /** Bot installer probe for create_game's bot option; null with --no-bots. */
   readonly bots?: Readonly<BotInstallStatus> | null;
   /** Web research behind read_url; omitted in tests that have no reader. */
@@ -51,7 +54,8 @@ export function serveStdioMcp(options: Readonly<StdioMcpOptions>): StdioMcpHandl
         options.bots ?? null,
         options.research ?? null,
         options.coach ?? null,
-        options.tablebase ?? null
+        options.tablebase ?? null,
+        options.overview ?? null
       ),
     {
       ...(options.transport ? { transport: options.transport } : {}),

@@ -21,6 +21,7 @@ import type { ExplorerResponse } from '../../../src/shared/explorer';
 import type { TablebaseResponse } from '../../../src/shared/tablebase';
 import { isRecord } from '../../../src/shared/guards';
 import type { PieceThemeCatalogResponse } from '../../../src/shared/pieceThemes';
+import type { OverviewResponse } from '../../../src/shared/overview';
 import type {
   CourseProgressResponse,
   CourseResponse,
@@ -298,6 +299,18 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ platform, count, games })
     });
+  },
+
+  /**
+   * The signed-in account's player overview from a linked platform account
+   * (the first link when `platform` is omitted). `refresh` bypasses the cache.
+   */
+  getOverview(platform?: ChessPlatform, refresh = false): Promise<OverviewResponse> {
+    const params = new URLSearchParams();
+    if (platform !== undefined) params.set('platform', platform);
+    if (refresh) params.set('refresh', '1');
+    const query = params.toString();
+    return request(`/api/overview${query.length > 0 ? `?${query}` : ''}`, { cache: 'no-store' });
   },
 
   swapSeats(id: string, token?: string): Promise<SwapSeatsResponse> {

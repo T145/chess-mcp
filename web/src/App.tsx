@@ -38,6 +38,9 @@ const AnalysisPage = lazyPage(() =>
 const LearnPage = lazyPage(() =>
   import('./components/LearnPage').then((module) => ({ default: module.LearnPage }))
 );
+const OverviewPage = lazyPage(() =>
+  import('./components/OverviewPage').then((module) => ({ default: module.OverviewPage }))
+);
 const NewGameDialog = lazyPage(() =>
   import('./components/NewGameDialog').then((module) => ({ default: module.NewGameDialog }))
 );
@@ -107,6 +110,7 @@ export function App() {
   // game page pins to the viewport from `lg` up, and scrolls on a phone.
   const classroom = pathname === '/classroom';
   const learnPage = pathname === '/learn';
+  const overviewPage = pathname === '/overview';
   const themesPage = pathname === '/themes';
   const puzzlesPage = pathname === '/puzzles';
   const analysisPage = pathname === '/analysis';
@@ -228,6 +232,13 @@ export function App() {
               />
             ) : learnPage ? (
               <LearnPage />
+            ) : overviewPage ? (
+              <OverviewPage
+                account={account}
+                onOpenAccount={() => {
+                  setAccountOpen(true);
+                }}
+              />
             ) : themesPage ? (
               <ThemesPage />
             ) : puzzlesPage ? (

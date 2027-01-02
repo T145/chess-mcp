@@ -46,6 +46,7 @@ import type {
   UpdateProfileRequest
 } from '../../../src/shared/protocol';
 import type {
+  ChessComPuzzleResponse,
   PuzzleAttemptRequest,
   PuzzleAttemptResult,
   PuzzleHintResponse,
@@ -407,6 +408,16 @@ export const api = {
     if (query.theme) params.set('theme', query.theme);
     const search = params.toString();
     return request(`/api/puzzles/next${search.length > 0 ? `?${search}` : ''}`);
+  },
+
+  /** Chess.com's daily puzzle, stored locally so attempts can be checked. */
+  getDailyPuzzle(refresh = false): Promise<ChessComPuzzleResponse> {
+    return request(`/api/puzzles/daily${refresh ? '?refresh=1' : ''}`);
+  },
+
+  /** A random past Chess.com puzzle, fetched and stored on every call. */
+  getRandomPuzzle(): Promise<ChessComPuzzleResponse> {
+    return request('/api/puzzles/random');
   },
 
   attemptPuzzle(id: string, body: Readonly<PuzzleAttemptRequest>): Promise<PuzzleAttemptResult> {

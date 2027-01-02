@@ -118,7 +118,11 @@ describe('PuzzleStorage', { tags: ['integration'] }, () => {
         openingTags: 'King_Pawn_Game',
         gameUrl: null,
         setupMove: null,
-        source: 'builtin'
+        source: 'builtin',
+        title: null,
+        publishedAt: null,
+        imageUrl: null,
+        sourceUrl: null
       };
       storage.insertMany([samplePuzzle(), fork]);
 
@@ -128,6 +132,35 @@ describe('PuzzleStorage', { tags: ['integration'] }, () => {
       expect(storage.next({ theme: 'fork' })?.id).toBe('fork-1');
       // No puzzle matches both filters, so the search falls back to any puzzle.
       expect(storage.next({ rating: 900, theme: 'mateIn2' })).not.toBeNull();
+
+      // Unrated source puzzles (rating 0, e.g. Chess.com) never come from next().
+      const unrated: StoredPuzzle = {
+        ...fork,
+        id: 'chesscom-daily-2027-01-01',
+        rating: 0,
+        source: 'chesscom'
+      };
+      storage.insertMany([unrated]);
+      for (let index = 0; index < 20; index += 1) {
+        expect(storage.next({ rating: 900 })?.id).not.toBe(unrated.id);
+        expect(storage.next()?.id).not.toBe(unrated.id);
+      }
+      expect(storage.get(unrated.id)?.rating).toBe(0);
+    } finally {
+      storage.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('serves only rated puzzles from next()', () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'chess-mcp-puzzles-'));
+    const storage = new PuzzleStorage(dir);
+    try {
+      storage.insertMany([
+        { ...samplePuzzle(), id: 'unrated-only', rating: 0, source: 'chesscom' }
+      ]);
+      expect(storage.next()).toBeNull();
+      expect(storage.next({ rating: 1200, theme: 'mateIn2' })).toBeNull();
     } finally {
       storage.close();
       rmSync(dir, { recursive: true, force: true });
@@ -656,7 +689,11 @@ describe('puzzle step bounds', { tags: ['unit'] }, () => {
       openingTags: '',
       gameUrl: null,
       setupMove: null,
-      source: 'test'
+      source: 'test',
+      title: null,
+      publishedAt: null,
+      imageUrl: null,
+      sourceUrl: null
     };
 
     expect(() => attemptPuzzle(puzzle, 'a2a3', 1)).toThrow(RangeError);

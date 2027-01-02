@@ -137,12 +137,21 @@ export interface StoredPuzzle {
   /** Space-separated UCI solution, starting with the solver's first move. */
   readonly moves: string;
   readonly solver: Color;
+  /** The source's rating; 0 marks a puzzle with no rating (Chess.com). */
   readonly rating: number;
   readonly themes: string;
   readonly openingTags: string;
   readonly gameUrl: string | null;
   readonly setupMove: string | null;
   readonly source: string;
+  /** Chess.com's puzzle title; null for sources that publish none. */
+  readonly title: string | null;
+  /** Epoch ms the source published the puzzle; null when unknown. */
+  readonly publishedAt: number | null;
+  /** Image URL published with the puzzle; null when unknown. */
+  readonly imageUrl: string | null;
+  /** The source's page for the puzzle; null when unknown. */
+  readonly sourceUrl: string | null;
 }
 
 /**
@@ -188,7 +197,11 @@ export function toStoredPuzzle(
     openingTags: row.openingTags,
     gameUrl: row.gameUrl.length > 0 ? row.gameUrl : null,
     setupMove: setup,
-    source
+    source,
+    title: null,
+    publishedAt: null,
+    imageUrl: null,
+    sourceUrl: null
   };
 }
 
@@ -202,7 +215,7 @@ export function puzzleView(puzzle: Readonly<StoredPuzzle>): PuzzleView {
     id: puzzle.id,
     fen: puzzle.fen,
     solverColor: puzzle.solver,
-    rating: puzzle.rating,
+    rating: puzzle.rating > 0 ? puzzle.rating : null,
     themes: splitTags(puzzle.themes),
     openingTags: splitTags(puzzle.openingTags),
     gameUrl: puzzle.gameUrl,

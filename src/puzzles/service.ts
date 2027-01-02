@@ -1,6 +1,8 @@
 import { UserError } from '../errors.js';
-import type { FetchLike } from '../shared/fetch.js';
+import type { FetchLike, FetchResponse } from '../shared/fetch.js';
+import { httpFetch } from '../shared/http.js';
 import type {
+  ChessComPuzzleResponse,
   PuzzleAttemptResult,
   PuzzleHint,
   PuzzleOutcome,
@@ -13,6 +15,14 @@ import type {
   PuzzleStatus,
   PuzzleView
 } from '../shared/puzzles.js';
+import {
+  CHESSCOM_DAILY_URL,
+  CHESSCOM_RANDOM_URL,
+  chessComDailyId,
+  chessComMeta,
+  parseChessComPuzzle,
+  type ChessComPuzzleKind
+} from './chesscom.js';
 import {
   attemptPuzzle,
   hintFor,
@@ -55,6 +65,8 @@ interface PuzzleServiceOptions {
   /** False when automatic downloads are disabled. */
   readonly enabled?: boolean;
   readonly fetchImpl?: FetchLike;
+  /** Clock for choosing today's stored daily puzzle; defaults to Date.now. */
+  readonly now?: () => number;
   readonly installer?: PuzzleInstallerLike;
   readonly storage?: PuzzleStorageLike;
   /**
@@ -88,6 +100,8 @@ export class PuzzleService {
   private readonly ratingStore: PuzzleRatingStoreLike | null;
   private readonly progressStore: PuzzleProgressStoreLike | null;
   private readonly statsStore: PuzzleStatsStoreLike | null;
+  private readonly fetchImpl: FetchLike;
+  private readonly now: () => number;
   private readonly enabled: boolean;
   private readonly log: (message: string) => void;
   private readonly source: PuzzleSource;
@@ -98,6 +112,8 @@ export class PuzzleService {
   constructor(options: Readonly<PuzzleServiceOptions>) {
     this.enabled = options.enabled ?? true;
     this.log = options.log ?? (() => {});
+    this.fetchImpl = options.fetchImpl ?? httpFetch;
+    this.now = options.now ?? (() => Date.now());
 
     const installerOptions: PuzzleInstallerOptions = {
       dataDir: options.dataDir,
@@ -194,6 +210,53 @@ export class PuzzleService {
     if (this.status.phase !== 'ready') return null;
     const puzzle = this.storage.next(query, skipAttemptedBy);
     return puzzle ? puzzleView(puzzle) : null;
+  }
+
+  /**
+   * Chess.com's daily puzzle, stored locally so the attempt endpoint can check
+   * it. Today's stored copy answers without a network call unless `refresh` is
+   * set; a puzzle from another day is fetched and upserted.
+   */
+  daily(options: Readonly<{ refresh?: boolean }> = {}): Promise<ChessComPuzzleResponse> {
+    if (!options.refresh) {
+      const stored = this.storage.get(chessComDailyId(this.now()));
+      if (stored)
+        return Promise.resolve({ puzzle: puzzleView(stored), meta: chessComMeta(stored) });
+    }
+    return this.fetchChessCom(CHESSCOM_DAILY_URL, 'daily');
+  }
+
+  /** A random past Chess.com puzzle, fetched and stored on every call. */
+  random(): Promise<ChessComPuzzleResponse> {
+    return this.fetchChessCom(CHESSCOM_RANDOM_URL, 'random');
+  }
+
+  private async fetchChessCom(
+    url: string,
+    kind: ChessComPuzzleKind
+  ): Promise<ChessComPuzzleResponse> {
+    let response: FetchResponse;
+    try {
+      response = await this.fetchImpl(url, {
+        headers: { 'user-agent': USER_AGENT, accept: 'application/json' }
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      throw new UserError(`Could not reach Chess.com for the ${kind} puzzle: ${message}`);
+    }
+    if (!response.ok) {
+      throw new UserError(`Chess.com answered HTTP ${response.status} for the ${kind} puzzle.`);
+    }
+    let payload: unknown;
+    try {
+      payload = JSON.parse(await response.text());
+    } catch {
+      throw new UserError(`Chess.com returned an unreadable ${kind} puzzle.`);
+    }
+    const { stored } = parseChessComPuzzle(payload, kind);
+    // The row has to exist before the client can attempt it by id.
+    this.storage.insertMany([stored]);
+    return { puzzle: puzzleView(stored), meta: chessComMeta(stored) };
   }
 
   /**
@@ -346,6 +409,9 @@ export class PuzzleService {
     hinted: boolean
   ): PuzzleRatingUpdate | null {
     if (!this.ratingStore) return null;
+    // A rating-0 row is an unrated source puzzle (Chess.com), so it never
+    // moves the account's rating.
+    if (puzzle.rating <= 0) return null;
     const penalty = hinted ? 0.5 : 1;
     let score: number | null = null;
     if (result.correct) {
@@ -429,6 +495,8 @@ export class PuzzleService {
     }
   }
 }
+
+const USER_AGENT = 'Mozilla/5.0 (compatible; chess-mcp; puzzles)';
 
 /** Solver moves in a stored solution: every other entry, starting with the solver. */
 function solverMoveCount(moves: string): number {

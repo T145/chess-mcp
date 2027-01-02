@@ -10,6 +10,7 @@ import type { ReviewRoutes } from '../review/service.js';
 import type { OpeningLine } from '../shared/openings.js';
 import type { EngineStatus, OpeningStatus } from '../shared/protocol.js';
 import type {
+  ChessComPuzzleResponse,
   PuzzleAttemptResult,
   PuzzleHint,
   PuzzleQuery,
@@ -46,6 +47,13 @@ export interface PuzzleRoutes {
    * when the pool is exhausted).
    */
   next(query?: Readonly<PuzzleQuery>, skipAttemptedBy?: string | null): PuzzleView | null;
+  /**
+   * Chess.com's daily puzzle, stored locally so attempts can be checked.
+   * Optional for older fakes; the route answers 503 when it is absent.
+   */
+  daily?(options?: Readonly<{ refresh?: boolean }>): Promise<ChessComPuzzleResponse>;
+  /** A random past Chess.com puzzle, fetched and stored on every call. */
+  random?(): Promise<ChessComPuzzleResponse>;
   /**
    * `profileId` rates the attempt for a signed-in account; omit for anonymous
    * play. `clientKey` scopes anonymous solution progress so a signed-out solver

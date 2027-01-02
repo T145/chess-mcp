@@ -48,13 +48,30 @@ export interface PuzzleView {
   /** Position with the solver to move, after the opponent's setup move. */
   readonly fen: string;
   readonly solverColor: Color;
-  readonly rating: number;
+  /** The puzzle's rating; null for unrated source puzzles such as Chess.com's. */
+  readonly rating: number | null;
   readonly themes: readonly string[];
   readonly openingTags: readonly string[];
   readonly gameUrl: string | null;
   /** The opponent's setup move, so the board can highlight it. */
   readonly lastMove: PuzzleMove | null;
   readonly source: string;
+}
+
+/** Metadata Chess.com publishes alongside a daily or random puzzle. */
+export interface ChessComPuzzleMeta {
+  readonly title: string;
+  /** Chess.com's page for the puzzle. */
+  readonly url: string | null;
+  /** Epoch ms Chess.com published the puzzle. */
+  readonly publishTime: number | null;
+  readonly imageUrl: string | null;
+}
+
+/** Response for the Chess.com daily and random puzzle endpoints. */
+export interface ChessComPuzzleResponse {
+  readonly puzzle: PuzzleView;
+  readonly meta: ChessComPuzzleMeta;
 }
 
 export interface PuzzleQuery {

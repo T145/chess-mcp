@@ -15,10 +15,15 @@ interface PuzzleRow {
   game_url: string | null;
   setup_move: string | null;
   source: string;
+  title: string | null;
+  published_at: number | null;
+  image_url: string | null;
+  source_url: string | null;
 }
 
 const COLUMNS =
-  'id, fen, moves, solver, rating, themes, opening_tags, game_url, setup_move, source';
+  'id, fen, moves, solver, rating, themes, opening_tags, game_url, setup_move, source, ' +
+  'title, published_at, image_url, source_url';
 
 function toStoredPuzzle(row: Readonly<PuzzleRow>): StoredPuzzle {
   return {
@@ -31,7 +36,11 @@ function toStoredPuzzle(row: Readonly<PuzzleRow>): StoredPuzzle {
     openingTags: row.opening_tags,
     gameUrl: row.game_url,
     setupMove: row.setup_move,
-    source: row.source
+    source: row.source,
+    title: row.title,
+    publishedAt: row.published_at,
+    imageUrl: row.image_url,
+    sourceUrl: row.source_url
   };
 }
 
@@ -60,10 +69,26 @@ export class PuzzleStorage {
   insertMany(puzzles: readonly StoredPuzzle[]): void {
     if (puzzles.length === 0) return;
     const insert = this.db.prepare<
-      [string, string, string, string, number, string, string, string | null, string | null, string]
+      [
+        string,
+        string,
+        string,
+        string,
+        number,
+        string,
+        string,
+        string | null,
+        string | null,
+        string,
+        string | null,
+        number | null,
+        string | null,
+        string | null
+      ]
     >(
-      `INSERT INTO puzzles (id, fen, moves, solver, rating, themes, opening_tags, game_url, setup_move, source)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO puzzles (id, fen, moves, solver, rating, themes, opening_tags, game_url,
+         setup_move, source, title, published_at, image_url, source_url)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET
          fen = excluded.fen,
          moves = excluded.moves,
@@ -73,7 +98,11 @@ export class PuzzleStorage {
          opening_tags = excluded.opening_tags,
          game_url = excluded.game_url,
          setup_move = excluded.setup_move,
-         source = excluded.source`
+         source = excluded.source,
+         title = excluded.title,
+         published_at = excluded.published_at,
+         image_url = excluded.image_url,
+         source_url = excluded.source_url`
     );
 
     this.db.transaction(() => {
@@ -88,7 +117,11 @@ export class PuzzleStorage {
           puzzle.openingTags,
           puzzle.gameUrl,
           puzzle.setupMove,
-          puzzle.source
+          puzzle.source,
+          puzzle.title,
+          puzzle.publishedAt,
+          puzzle.imageUrl,
+          puzzle.sourceUrl
         );
       }
     })();
@@ -127,7 +160,7 @@ export class PuzzleStorage {
       if (tried.has(key)) continue;
       tried.add(key);
 
-      const clauses: string[] = [];
+      const clauses: string[] = ['rating > 0'];
       const params: (string | number)[] = [];
       if (level.rating && rating !== undefined) {
         clauses.push('rating BETWEEN ? AND ?');

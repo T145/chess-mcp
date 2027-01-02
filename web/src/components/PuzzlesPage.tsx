@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 import type { MoveInput, MoveRecord } from '../../../src/shared/protocol';
 import type {
+  ChessComPuzzleMeta,
   PuzzleHint,
   PuzzleMove,
   PuzzleOutcome,
@@ -23,6 +24,20 @@ type FeedbackKind = 'correct' | 'wrong' | 'solved' | null;
 interface Feedback {
   readonly kind: FeedbackKind;
   readonly text: string;
+}
+
+/** Where a Chess.com puzzle came from, so its title and page stay visible. */
+interface PuzzleOrigin {
+  readonly kind: 'daily' | 'random';
+  readonly meta: ChessComPuzzleMeta;
+}
+
+/** The rating/source chip: a rating, an unrated source label, or a placeholder. */
+function puzzleBadge(puzzle: PuzzleView | null, origin: PuzzleOrigin | null): string {
+  if (!puzzle) return 'Puzzles ready';
+  if (puzzle.rating !== null) return `${puzzle.rating} rated`;
+  if (origin === null) return 'Unrated puzzle';
+  return origin.kind === 'daily' ? 'Daily puzzle' : 'Random puzzle';
 }
 
 const STATS_KEY = 'chess-mcp:puzzle-stats';
@@ -106,6 +121,7 @@ export function PuzzlesPage({ account }: Readonly<{ account: StoredAccount | nul
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<Feedback>({ kind: null, text: '' });
   const [hint, setHint] = useState<PuzzleHint | null>(null);
+  const [origin, setOrigin] = useState<PuzzleOrigin | null>(null);
   const [error, setError] = useState<string | null>(null);
   // null until the player picks a band: signed-in accounts default to 'auto',
   // which asks the server to target their own puzzle rating.
@@ -218,6 +234,7 @@ export function PuzzlesPage({ account }: Readonly<{ account: StoredAccount | nul
         ...(theme.length > 0 ? { theme } : {})
       });
       setPuzzle(next);
+      setOrigin(null);
       setFen(next?.fen ?? null);
       setStep(0);
       setLastMove(next?.lastMove ?? null);
@@ -230,6 +247,28 @@ export function PuzzlesPage({ account }: Readonly<{ account: StoredAccount | nul
       setBusy(false);
     }
   }, [rating, theme]);
+
+  const loadChessCom = async (kind: 'daily' | 'random'): Promise<void> => {
+    setBusy(true);
+    setError(null);
+    setLastDelta(null);
+    setAttemptOver(false);
+    try {
+      const response = kind === 'daily' ? await api.getDailyPuzzle() : await api.getRandomPuzzle();
+      setPuzzle(response.puzzle);
+      setOrigin({ kind, meta: response.meta });
+      setFen(response.puzzle.fen);
+      setStep(0);
+      setLastMove(response.puzzle.lastMove);
+      setFeedback({ kind: null, text: '' });
+      setHint(null);
+      setLoaded(true);
+    } catch (failure) {
+      setError(errorMessage(failure));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   useEffect(() => {
     if (status?.phase !== 'ready' || puzzle || loaded || busy || error) return () => {};
@@ -360,9 +399,23 @@ export function PuzzlesPage({ account }: Readonly<{ account: StoredAccount | nul
           <aside className="scroll-thin flex min-h-0 max-h-[42dvh] flex-col gap-3 overflow-y-auto lg:max-h-none">
             <div className="panel p-4">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="chip chip-llm">
-                  {puzzle ? `${puzzle.rating} rated` : 'Puzzles ready'}
-                </span>
+                <span className="chip chip-llm">{puzzleBadge(puzzle, origin)}</span>
+                {origin && origin.meta.title.length > 0 && (
+                  <span className="chip" title={origin.meta.title}>
+                    {origin.meta.url ? (
+                      <a
+                        href={origin.meta.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="underline"
+                      >
+                        {origin.meta.title}
+                      </a>
+                    ) : (
+                      origin.meta.title
+                    )}
+                  </span>
+                )}
                 {puzzleRating && (
                   <span
                     className="chip chip-llm"
@@ -479,6 +532,26 @@ export function PuzzlesPage({ account }: Readonly<{ account: StoredAccount | nul
                   title="Hints halve this attempt's rating credit"
                 >
                   Hint
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled={busy}
+                  onClick={() => {
+                    void loadChessCom('daily');
+                  }}
+                >
+                  Daily puzzle
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled={busy}
+                  onClick={() => {
+                    void loadChessCom('random');
+                  }}
+                >
+                  Random puzzle
                 </button>
                 {puzzle?.gameUrl && (
                   <a

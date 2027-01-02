@@ -99,7 +99,11 @@ CREATE TABLE IF NOT EXISTS puzzles (
   opening_tags TEXT NOT NULL DEFAULT '',
   game_url     TEXT,
   setup_move   TEXT,
-  source       TEXT NOT NULL
+  source       TEXT NOT NULL,
+  title        TEXT,
+  published_at INTEGER,
+  image_url    TEXT,
+  source_url   TEXT
 );
 CREATE INDEX IF NOT EXISTS puzzles_rating_idx ON puzzles(rating);
 CREATE INDEX IF NOT EXISTS puzzles_source_idx ON puzzles(source);
@@ -221,6 +225,25 @@ function addMissingColumns(db: Readonly<SqliteDatabase>): void {
     .map((column) => column.name);
   if (progressColumns.length > 0 && !progressColumns.includes('hints')) {
     db.exec('ALTER TABLE puzzle_progress ADD COLUMN hints INTEGER NOT NULL DEFAULT 0');
+  }
+
+  // Chess.com puzzles carry a title, publish time, image, and page URL that
+  // Lichess rows leave null.
+  const puzzleColumns = db
+    .prepare<[], { name: string }>('PRAGMA table_info(puzzles)')
+    .all()
+    .map((column) => column.name);
+  if (puzzleColumns.length > 0 && !puzzleColumns.includes('title')) {
+    db.exec('ALTER TABLE puzzles ADD COLUMN title TEXT');
+  }
+  if (puzzleColumns.length > 0 && !puzzleColumns.includes('published_at')) {
+    db.exec('ALTER TABLE puzzles ADD COLUMN published_at INTEGER');
+  }
+  if (puzzleColumns.length > 0 && !puzzleColumns.includes('image_url')) {
+    db.exec('ALTER TABLE puzzles ADD COLUMN image_url TEXT');
+  }
+  if (puzzleColumns.length > 0 && !puzzleColumns.includes('source_url')) {
+    db.exec('ALTER TABLE puzzles ADD COLUMN source_url TEXT');
   }
 
   // Board themes and drop backdrops arrived after the first preference column.

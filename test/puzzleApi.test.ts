@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
+import { UserError } from '../src/errors.js';
 import type { PuzzleRoutes } from '../src/server/app.js';
 import type {
+  ChessComPuzzleResponse,
   PuzzleAttemptResult,
   PuzzleQuery,
   PuzzleStatus,
@@ -147,6 +149,73 @@ describe('puzzle API', { tags: ['integration'] }, () => {
     try {
       const next = await fetch(`${server.base}/api/puzzles/next`);
       expect(next.status).toBe(503);
+    } finally {
+      await server.close();
+    }
+  });
+
+  it('serves the Chess.com daily and random puzzles', async () => {
+    const calls: (Readonly<{ refresh?: boolean }> | undefined)[] = [];
+    const response: ChessComPuzzleResponse = {
+      puzzle: { ...PUZZLE, id: 'chesscom-daily-2027-01-01', rating: null, source: 'chesscom' },
+      meta: {
+        title: 'The New You',
+        url: 'https://www.chess.com/daily/2027-01-01',
+        publishTime: 1_798_790_400_000,
+        imageUrl: null
+      }
+    };
+    const fake = fakeRoutes({
+      daily: (options) => {
+        calls.push(options);
+        return Promise.resolve(response);
+      },
+      random: () =>
+        Promise.resolve({
+          ...response,
+          puzzle: { ...response.puzzle, id: 'chesscom-random-2013-07-08-abc' }
+        })
+    });
+    const server = await startServer({ puzzles: fake.routes });
+    try {
+      const daily = await fetch(`${server.base}/api/puzzles/daily`);
+      expect(daily.status).toBe(200);
+      expect(await daily.json()).toEqual(response);
+
+      const refreshed = await fetch(`${server.base}/api/puzzles/daily?refresh=1`);
+      expect(refreshed.status).toBe(200);
+      expect(calls).toEqual([{}, { refresh: true }]);
+
+      const random = await fetch(`${server.base}/api/puzzles/random`);
+      expect(random.status).toBe(200);
+      expect(((await random.json()) as ChessComPuzzleResponse).puzzle.id).toBe(
+        'chesscom-random-2013-07-08-abc'
+      );
+    } finally {
+      await server.close();
+    }
+  });
+
+  it('answers 503 for Chess.com puzzles when the service does not offer them', async () => {
+    const server = await startServer({ puzzles: fakeRoutes().routes });
+    try {
+      expect((await fetch(`${server.base}/api/puzzles/daily`)).status).toBe(503);
+      expect((await fetch(`${server.base}/api/puzzles/random`)).status).toBe(503);
+    } finally {
+      await server.close();
+    }
+  });
+
+  it('turns a Chess.com failure into a user error response', async () => {
+    const fake = fakeRoutes({
+      daily: () =>
+        Promise.reject(new UserError('Chess.com answered HTTP 500 for the daily puzzle.'))
+    });
+    const server = await startServer({ puzzles: fake.routes });
+    try {
+      const response = await fetch(`${server.base}/api/puzzles/daily`);
+      expect(response.status).toBe(400);
+      expect(((await response.json()) as { error: string }).error).toContain('HTTP 500');
     } finally {
       await server.close();
     }

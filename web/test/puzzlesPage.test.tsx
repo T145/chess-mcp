@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type {
+  ChessComPuzzleResponse,
   PuzzleAttemptResult,
   PuzzleHint,
   PuzzleRatingResponse,
@@ -47,12 +48,30 @@ const READY: PuzzleStatus = {
   progress: null
 };
 
+const CHESSCOM_DAILY: ChessComPuzzleResponse = {
+  puzzle: {
+    ...PUZZLE,
+    id: 'chesscom-daily-2027-01-01',
+    rating: null,
+    source: 'chesscom',
+    themes: []
+  },
+  meta: {
+    title: 'The New You',
+    url: 'https://www.chess.com/daily/2027-01-01',
+    publishTime: 1_798_790_400_000,
+    imageUrl: null
+  }
+};
+
 const mocks = vi.hoisted(() => {
   const api = {
     getPuzzles: vi.fn<() => Promise<{ puzzles: PuzzleStatus }>>(),
     nextPuzzle: vi.fn<() => Promise<{ puzzle: PuzzleView | null }>>(),
     attemptPuzzle: vi.fn<() => Promise<PuzzleAttemptResult>>(),
     puzzleHint: vi.fn<() => Promise<{ hint: PuzzleHint }>>(),
+    getDailyPuzzle: vi.fn<() => Promise<ChessComPuzzleResponse>>(),
+    getRandomPuzzle: vi.fn<() => Promise<ChessComPuzzleResponse>>(),
     getPuzzleRating: vi.fn<() => Promise<PuzzleRatingResponse>>(),
     getPuzzleStats: vi.fn<() => Promise<PuzzleStatsResponse>>(),
     adoptPuzzleStats: vi.fn<(stats: PuzzleStats) => Promise<PuzzleStatsResponse>>(),
@@ -121,6 +140,12 @@ beforeEach(() => {
       text: 'Move the rook on a1. Look for a checkmate in one.',
       from: 'a1'
     }
+  });
+  mocks.api.getDailyPuzzle.mockResolvedValue(CHESSCOM_DAILY);
+  mocks.api.getRandomPuzzle.mockResolvedValue({
+    ...CHESSCOM_DAILY,
+    puzzle: { ...CHESSCOM_DAILY.puzzle, id: 'chesscom-random-2013-07-08-abc' },
+    meta: { ...CHESSCOM_DAILY.meta, title: 'The Right Pieces At The Right Time' }
   });
   mocks.api.resetPuzzleStats.mockResolvedValue({
     stats: { solved: 0, attempted: 0, streak: 0, bestStreak: 0 }
@@ -237,5 +262,38 @@ describe('puzzle counters', { tags: ['component'] }, () => {
       expect(screen.getByText(/Move the rook on a1/u)).toBeTruthy();
     });
     expect(mocks.api.puzzleHint).toHaveBeenCalledWith('p1', 0);
+  });
+
+  it('loads the Chess.com daily puzzle with its title and no rating chip', async () => {
+    render(<PuzzlesPage account={null} />);
+    await screen.findByTestId('board');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Daily puzzle' }));
+
+    const link = await screen.findByRole('link', { name: 'The New You' });
+    expect(link.getAttribute('href')).toBe('https://www.chess.com/daily/2027-01-01');
+    expect(screen.queryByText('800 rated')).toBeNull();
+    expect(mocks.api.getDailyPuzzle).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByTestId('board'));
+    await waitFor(() => {
+      expect(mocks.api.attemptPuzzle).toHaveBeenCalledWith('chesscom-daily-2027-01-01', {
+        move: 'a1a8',
+        step: 0
+      });
+    });
+  });
+
+  it('loads a random Chess.com puzzle and resets the hint', async () => {
+    render(<PuzzlesPage account={null} />);
+    await screen.findByTestId('board');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Hint' }));
+    await screen.findByText(/Move the rook on a1/u);
+    fireEvent.click(screen.getByRole('button', { name: 'Random puzzle' }));
+
+    await screen.findByRole('link', { name: 'The Right Pieces At The Right Time' });
+    expect(mocks.api.getRandomPuzzle).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(/Move the rook on a1/u)).toBeNull();
   });
 });

@@ -99,6 +99,37 @@ export function registerPuzzleRoutes(app: Express, ctx: Readonly<ServerContext>)
     res.json({ puzzle });
   });
 
+  app.get('/api/puzzles/daily', (req, res, next) => {
+    const daily = puzzles?.daily?.bind(puzzles);
+    if (!daily) {
+      res.status(503).json({ error: 'Chess.com puzzles are not enabled on this server.' });
+      return;
+    }
+    const refresh = req.query.refresh === '1' || req.query.refresh === 'true';
+    void (async () => {
+      try {
+        res.json(await daily(refresh ? { refresh: true } : {}));
+      } catch (error) {
+        next(error);
+      }
+    })();
+  });
+
+  app.get('/api/puzzles/random', (_req, res, next) => {
+    const random = puzzles?.random?.bind(puzzles);
+    if (!random) {
+      res.status(503).json({ error: 'Chess.com puzzles are not enabled on this server.' });
+      return;
+    }
+    void (async () => {
+      try {
+        res.json(await random());
+      } catch (error) {
+        next(error);
+      }
+    })();
+  });
+
   app.post('/api/puzzles/:id/hint', (req, res) => {
     if (!puzzles?.hint) {
       res.status(503).json({ error: 'Puzzle hints are not enabled on this server.' });

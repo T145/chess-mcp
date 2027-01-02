@@ -1128,7 +1128,8 @@ attempt and rates the puzzle, while a signed-out solver may simply retry. The
 page filters by rating (±200) and Lichess theme, tracks solved/attempted/streak
 counters (per account when signed in, `localStorage` when signed out), and links
 each puzzle to its source game. Because the sample is stored in SQLite, solving
-works offline after the one-time import.
+works offline after the one-time import. On demand, the page can also pull
+Chess.com's daily and random puzzles (see below).
 
 ### Puzzle ELO
 
@@ -1166,6 +1167,23 @@ halves its rating score — a clean solve scores 0.5, and a miss scores half the
 completed fraction — so a hinted solve never gains rating. Counters and streaks
 still count the solve. The Puzzles page has a **Hint** button that shows the hint
 and highlights the piece (or the move arrow at level 2).
+
+### Chess.com puzzles
+
+`GET /api/puzzles/daily` fetches Chess.com's daily puzzle from
+`https://api.chess.com/pub/puzzle`, and `GET /api/puzzles/random` fetches a
+random past puzzle from `/pub/puzzle/random`. Each response carries the stored
+puzzle plus its Chess.com metadata (`title`, `url`, `publishTime`, `imageUrl`).
+The puzzle is upserted into the local index under source `chesscom` so the
+ordinary attempt endpoint checks its moves; daily puzzles are keyed
+`chesscom-daily-YYYY-MM-DD` by publish date, and random puzzles get a stable id
+from the publish date and a digest of their page or PGN. Today's stored daily
+puzzle answers without a network call unless `?refresh=1` is passed. Chess.com
+publishes no rating for these puzzles, so they are stored unrated (internal
+rating 0, exposed as `rating: null`), never selected by `/api/puzzles/next`, and
+never move a signed-in account's rating; counters, streaks, hints, and attempts
+still work. The Puzzles page has **Daily puzzle** and **Random puzzle** buttons
+and shows the puzzle's title as a link to its Chess.com page.
 
 ### Puzzle counters
 
@@ -1593,6 +1611,8 @@ Guest games still use the per-game seat token returned by create/join.
 | `POST /api/puzzles/stats/reset`                   | Zero the signed-in account's counters                                                                                                                                                                                                                                                                                                                |
 | `POST /api/puzzles/install`                       | Retry the Lichess puzzle download/import                                                                                                                                                                                                                                                                                                             |
 | `GET /api/puzzles/next?rating=…&theme=…`          | Random puzzle near a rating and/or carrying a theme; signed-in callers default to their band and prefer unrated puzzles                                                                                                                                                                                                                              |
+| `GET /api/puzzles/daily`                          | Chess.com's daily puzzle (stored locally, unrated, with its title/url/publish time/image); `?refresh=1` re-fetches today's copy                                                                                                                                                                                                                      |
+| `GET /api/puzzles/random`                         | A random past Chess.com puzzle, fetched and stored on every call                                                                                                                                                                                                                                                                                     |
 | `POST /api/puzzles/:id/hint`                      | Progressive hint for the solver move at `{ step }` within the verified frontier; recorded for the rating penalty                                                                                                                                                                                                                                     |
 | `POST /api/puzzles/:id/attempt`                   | Check a UCI solution move `{ move, step }` in order; rates the settled attempt and updates the counters for signed-in callers                                                                                                                                                                                                                        |
 | `GET /api/games/:id/review`                       | Review state, loading a saved review if present                                                                                                                                                                                                                                                                                                      |

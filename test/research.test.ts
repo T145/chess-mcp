@@ -42,6 +42,19 @@ const PLAIN_TEXT_FETCH: FetchLike = () =>
     })
   );
 
+const HEADERLESS_HTML_FETCH: FetchLike = () => {
+  const response = htmlResponse();
+  response.headers.delete('content-type');
+  return Promise.resolve(response);
+};
+
+const LONG_PLAIN_TEXT_FETCH: FetchLike = () =>
+  Promise.resolve(
+    new Response('word '.repeat(200), {
+      headers: { 'content-type': 'text/plain; charset=utf-8' }
+    })
+  );
+
 describe('WebReader', { tags: ['integration'] }, () => {
   it('reads a page into Markdown with its metadata', async () => {
     const calls: { url: string; headers: Readonly<Record<string, string>> }[] = [];
@@ -137,7 +150,7 @@ describe('WebReader', { tags: ['integration'] }, () => {
       'word '.repeat(200) +
       '</p></article></body></html>';
     const fetchImpl: FetchLike = () => Promise.resolve(htmlResponse(html));
-    const reader = new WebReader({ dataDir: tempDir(), fetchImpl, maxHtmlBytes: 200 });
+    const reader = new WebReader({ dataDir: tempDir(), fetchImpl, maxBytes: 200 });
 
     const result = await reader.read('https://example.com/long');
 
@@ -167,5 +180,47 @@ describe('WebReader', { tags: ['integration'] }, () => {
       /not a readable page/u
     );
     await expect(reader.read('https://example.com/broken')).rejects.toThrow(/Could not reach/u);
+  });
+
+  it('decodes a page in the charset the server names', async () => {
+    const html =
+      '<html><head><title>Café Notes</title></head><body><article><h1>Café</h1>' +
+      '<p>naïve</p></article></body></html>';
+    const fetchImpl: FetchLike = () =>
+      Promise.resolve(
+        new Response(Buffer.from(html, 'latin1'), {
+          headers: { 'content-type': 'text/html; charset=iso-8859-1' }
+        })
+      );
+    const reader = new WebReader({ dataDir: tempDir(), fetchImpl });
+
+    const result = await reader.read('https://example.com/latin1');
+
+    expect(result.title).toBe('Café Notes');
+    expect(result.markdown).toContain('Café');
+    expect(result.markdown).toContain('naïve');
+    expect(result.markdown).not.toContain('\uFFFD');
+  });
+
+  it('reads HTML that arrives without a content type', async () => {
+    const reader = new WebReader({ dataDir: tempDir(), fetchImpl: HEADERLESS_HTML_FETCH });
+
+    const result = await reader.read('https://example.com/headerless');
+
+    expect(result.title).toBe('Ruy Lopez Origins');
+    expect(result.markdown).toContain('## The Spanish Opening');
+    expect(result.markdown).not.toContain('<html');
+  });
+
+  it('truncates plain text at the byte budget too', async () => {
+    const reader = new WebReader({
+      dataDir: tempDir(),
+      fetchImpl: LONG_PLAIN_TEXT_FETCH,
+      maxBytes: 200
+    });
+
+    const result = await reader.read('https://example.com/long.txt');
+
+    expect(result.markdown).toContain('[Page truncated at 200 bytes.]');
   });
 });

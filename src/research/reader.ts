@@ -12,8 +12,8 @@ import { WebCache, type CachedRead } from './cache.js';
 
 const USER_AGENT = 'Mozilla/5.0 (compatible; chess-mcp; web-read)';
 const ACCEPT = 'text/html,application/xhtml+xml;q=0.9,text/plain;q=0.8,*/*;q=0.5';
-/** HTML past this size is cut off before parsing; no article comes close. */
-const MAX_HTML_BYTES = 5_000_000;
+/** A body past this size is cut off before parsing; no article comes close. */
+const MAX_BODY_BYTES = 5_000_000;
 
 export interface WebReadResult extends CachedRead {
   /** True when the disk cache answered instead of the network. */
@@ -31,7 +31,7 @@ export interface WebReaderOptions {
   readonly fetchImpl?: FetchLike;
   readonly now?: () => number;
   readonly cacheTtlMs?: number;
-  readonly maxHtmlBytes?: number;
+  readonly maxBytes?: number;
 }
 
 /** The reader surface the MCP tools use (easy to fake in tests). */
@@ -64,22 +64,28 @@ function trimmed(value: string): string | null {
   return text.length === 0 ? null : text;
 }
 
-/** Read the body as text, stopping at `maxBytes` so a huge page is never buffered whole. */
-async function readText(
+/**
+ * Read the body as bytes, stopping at `maxBytes` so a huge page is never
+ * buffered whole. Bytes rather than text because decoding has to wait for the
+ * charset the server named in its Content-Type.
+ */
+async function readBytes(
   response: Readonly<FetchResponse>,
   maxBytes: number
-): Promise<{ text: string; truncated: boolean }> {
-  if (!response.body) return { text: await response.text(), truncated: false };
+): Promise<{ bytes: Uint8Array; truncated: boolean }> {
+  if (!response.body) {
+    return { bytes: new Uint8Array(await response.arrayBuffer()), truncated: false };
+  }
 
   const reader = response.body.getReader();
-  const chunks: Buffer[] = [];
+  const chunks: Uint8Array[] = [];
   let received = 0;
   let truncated = false;
   for (;;) {
     // oxlint-disable-next-line no-await-in-loop -- the response stream is consumed sequentially
     const read = await reader.read();
     if (read.done) break;
-    chunks.push(Buffer.from(read.value));
+    chunks.push(read.value);
     received += read.value.length;
     if (received >= maxBytes) {
       truncated = true;
@@ -87,17 +93,52 @@ async function readText(
     }
   }
   if (truncated) await reader.cancel();
+  return { bytes: Buffer.concat(chunks).subarray(0, maxBytes), truncated };
+}
+
+interface ContentType {
+  /** Lowercased media type, e.g. `text/html`. */
+  readonly mime: string;
+  /** The charset parameter, or '' when the header named none. */
+  readonly charset: string;
+}
+
+/** Split `text/html; charset=iso-8859-1` into its media type and charset. */
+function parseContentType(header: string): ContentType {
+  const [type = '', ...parameters] = header.split(';');
+  const parameter = parameters
+    .map((part) => part.trim())
+    .find((part) => part.toLowerCase().startsWith('charset='));
   return {
-    text: Buffer.concat(chunks).subarray(0, maxBytes).toString('utf8'),
-    truncated
+    mime: type.trim().toLowerCase(),
+    charset: (parameter?.slice('charset='.length).trim() ?? '').replace(/^"(.*)"$/u, '$1')
   };
 }
 
-async function extractPage(
-  html: string,
-  url: string,
-  maxBytes: number | null
-): Promise<PageContent> {
+/** Decode the body with the charset the server named; UTF-8 when it named none. */
+function decodeBody(bytes: Readonly<Uint8Array>, charset: string): string {
+  if (charset !== '') {
+    try {
+      return new TextDecoder(charset).decode(bytes);
+    } catch {
+      // An unknown charset label is not worth failing the read over.
+    }
+  }
+  return new TextDecoder('utf-8').decode(bytes);
+}
+
+/** A body that opens like HTML, for a response whose Content-Type never arrived. */
+function looksLikeHtml(text: string): boolean {
+  const head = text.slice(0, 512).toLowerCase();
+  return head.includes('<!doctype html') || head.includes('<html') || head.includes('<body');
+}
+
+/** The note appended when the body was cut off at the byte budget. */
+function withTruncationNote(markdown: string, maxBytes: number): string {
+  return `${markdown}\n\n[Page truncated at ${maxBytes.toLocaleString('en-US')} bytes.]`;
+}
+
+async function extractPage(html: string, url: string): Promise<PageContent> {
   const document = new DOMParser().parseFromString(html, 'text/html');
   // `useAsync: false` keeps extraction local: no third-party fetch fallback.
   const page = await Defuddle(document, url, { markdown: true, useAsync: false });
@@ -108,10 +149,7 @@ async function extractPage(
     author: trimmed(page.author),
     site: trimmed(page.site),
     published: trimmed(page.published),
-    markdown:
-      maxBytes === null
-        ? markdown
-        : `${markdown}\n\n[Page truncated at ${maxBytes.toLocaleString('en-US')} bytes.]`,
+    markdown,
     wordCount: page.wordCount
   };
 }
@@ -133,7 +171,7 @@ export class WebReader {
   private readonly cache: WebCache;
   private readonly fetchImpl: FetchLike;
   private readonly now: () => number;
-  private readonly maxHtmlBytes: number;
+  private readonly maxBytes: number;
 
   constructor(options: Readonly<WebReaderOptions>) {
     this.now = options.now ?? (() => Date.now());
@@ -143,7 +181,7 @@ export class WebReader {
       ...(options.cacheTtlMs === undefined ? {} : { ttlMs: options.cacheTtlMs })
     });
     this.fetchImpl = options.fetchImpl ?? httpFetch;
-    this.maxHtmlBytes = options.maxHtmlBytes ?? MAX_HTML_BYTES;
+    this.maxBytes = options.maxBytes ?? MAX_BODY_BYTES;
   }
 
   /** Read `url` as Markdown, from the cache while the stored copy is fresh. */
@@ -172,13 +210,20 @@ export class WebReader {
     }
     if (!response.ok) throw new UserError(`The page answered HTTP ${response.status}: ${url}`);
 
-    const contentType = (response.headers?.get('content-type') ?? '').toLowerCase();
-    const isHtml = contentType.includes('html');
-    if (!isHtml && contentType !== '' && !contentType.startsWith('text/plain')) {
-      throw new UserError(`The URL is not a readable page (content-type: ${contentType}): ${url}`);
+    const { mime, charset } = parseContentType(response.headers?.get('content-type') ?? '');
+    const declaredHtml = mime.includes('html');
+    if (!declaredHtml && mime !== '' && !mime.startsWith('text/plain')) {
+      throw new UserError(`The URL is not a readable page (content-type: ${mime}): ${url}`);
     }
 
-    const { text, truncated } = await readText(response, this.maxHtmlBytes);
-    return isHtml ? extractPage(text, url, truncated ? this.maxHtmlBytes : null) : plainText(text);
+    const { bytes, truncated } = await readBytes(response, this.maxBytes);
+    const text = decodeBody(bytes, charset);
+    // A server that sent no Content-Type still gets its HTML read as a page.
+    const page =
+      declaredHtml || (mime === '' && looksLikeHtml(text))
+        ? await extractPage(text, url)
+        : plainText(text);
+    if (!truncated) return page;
+    return { ...page, markdown: withTruncationNote(page.markdown, this.maxBytes) };
   }
 }

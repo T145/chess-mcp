@@ -5,7 +5,9 @@ import { describe, expect, it } from 'vitest';
 import type { BotInstallStatus } from '../src/bots/seat.js';
 import { createMcpServer } from '../src/mcp.js';
 import { ProfileStore } from '../src/profiles/store.js';
+import type { FetchLike } from '../src/shared/fetch.js';
 import { GameStore } from '../src/store.js';
+import { TablebaseService, type TablebaseRoutes } from '../src/tablebase/service.js';
 import { textOf, type ToolCaller } from './mcpResult.js';
 
 function gameIdFrom(text: string): string {
@@ -27,10 +29,15 @@ interface Harness {
   close: () => Promise<void>;
 }
 
-function setup(bots: Readonly<BotInstallStatus> | null = null): Harness {
+function setup(
+  bots: Readonly<BotInstallStatus> | null = null,
+  tablebase: Readonly<TablebaseRoutes> | null = null
+): Harness {
   const profiles = new ProfileStore();
   const store = new GameStore({ profiles });
-  const handler = createMcpHandler(() => createMcpServer(store, null, profiles, null, bots));
+  const handler = createMcpHandler(() =>
+    createMcpServer(store, null, profiles, null, bots, null, null, tablebase)
+  );
   const clients: Client[] = [];
 
   const connect = async (): Promise<Client> => {
@@ -624,6 +631,123 @@ describe('MCP tools', { tags: ['integration'] }, () => {
       });
       expect(played.isError).toBeFalsy();
       expect(textOf(played)).toContain('Played e4.');
+    } finally {
+      await harness.close();
+    }
+  });
+});
+
+describe('probe_tablebase tool', { tags: ['integration'] }, () => {
+  const ENDGAME_FEN = '8/8/8/8/8/2K5/4P3/7k w - - 0 1';
+  const PAYLOAD = {
+    checkmate: false,
+    stalemate: false,
+    insufficient_material: false,
+    dtz: 1,
+    dtm: 21,
+    category: 'win',
+    moves: [
+      {
+        uci: 'e2e4',
+        san: 'e4',
+        zeroing: true,
+        checkmate: false,
+        dtz: -2,
+        dtm: -20,
+        category: 'loss'
+      },
+      {
+        uci: 'c3d2',
+        san: 'Kd2',
+        zeroing: false,
+        checkmate: false,
+        dtz: 0,
+        dtm: 0,
+        category: 'draw'
+      }
+    ]
+  };
+
+  function tablebase(payload: unknown = PAYLOAD, status = 200): TablebaseService {
+    const fetchImpl: FetchLike = () =>
+      Promise.resolve(
+        new Response(JSON.stringify(payload), {
+          status,
+          headers: { 'content-type': 'application/json' }
+        })
+      );
+    return new TablebaseService({ fetchImpl });
+  }
+
+  it('reports the verdict, distances, and moves for a small endgame', async () => {
+    const harness = setup(null, tablebase());
+    try {
+      const client = await harness.connect();
+      const result = await client.callTool({
+        name: 'probe_tablebase',
+        arguments: { fen: ENDGAME_FEN }
+      });
+      expect(result.isError).toBeFalsy();
+      const text = textOf(result);
+      expect(text).toContain('Tablebase: 3 pieces; white to move.');
+      expect(text).toContain('Result for white: win (category: win) (DTZ 1, DTM 21).');
+      expect(text).toContain('1. e4 (e2e4) — win, DTZ 2, DTM 20, zeroing');
+      expect(text).toContain('2. Kd2 (c3d2) — draw, DTZ 0, DTM 0');
+    } finally {
+      await harness.close();
+    }
+  });
+
+  it('answers plainly for a position with more than seven pieces', async () => {
+    let fetches = 0;
+    const service = new TablebaseService({
+      fetchImpl: () => {
+        fetches += 1;
+        return Promise.reject(new Error('should not be called'));
+      }
+    });
+    const harness = setup(null, service);
+    try {
+      const client = await harness.connect();
+      const result = await client.callTool({
+        name: 'probe_tablebase',
+        arguments: {
+          fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'
+        }
+      });
+      expect(result.isError).toBeFalsy();
+      expect(textOf(result)).toContain('More than seven pieces');
+      expect(fetches).toBe(0);
+    } finally {
+      await harness.close();
+    }
+  });
+
+  it('reports a rejected position as a tool error', async () => {
+    const harness = setup(null, tablebase({ error: 'bad' }, 400));
+    try {
+      const client = await harness.connect();
+      const result = await client.callTool({
+        name: 'probe_tablebase',
+        arguments: { fen: ENDGAME_FEN }
+      });
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toMatch(/invalid or impossible/u);
+    } finally {
+      await harness.close();
+    }
+  });
+
+  it('is disabled when no tablebase is wired in', async () => {
+    const harness = setup();
+    try {
+      const client = await harness.connect();
+      const result = await client.callTool({
+        name: 'probe_tablebase',
+        arguments: { fen: ENDGAME_FEN }
+      });
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toContain('The tablebase is not enabled on this server.');
     } finally {
       await harness.close();
     }

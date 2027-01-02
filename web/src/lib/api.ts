@@ -10,6 +10,7 @@ import type {
 } from '../../../src/shared/coach';
 import type { BoardCatalogResponse } from '../../../src/shared/boardTypes';
 import type { ExplorerResponse } from '../../../src/shared/explorer';
+import type { TablebaseResponse } from '../../../src/shared/tablebase';
 import { isRecord } from '../../../src/shared/guards';
 import type { PieceThemeCatalogResponse } from '../../../src/shared/pieceThemes';
 import type {
@@ -403,6 +404,13 @@ export const api = {
     const params = new URLSearchParams({ fen });
     if (source !== undefined) params.set('source', source);
     return request(`/api/explorer?${params.toString()}`, { cache: 'no-store' });
+  },
+
+  /** Endgame tablebase probe for a position with seven pieces or fewer. */
+  getTablebase(fen: string): Promise<TablebaseResponse> {
+    return request(`/api/tablebase?${new URLSearchParams({ fen }).toString()}`, {
+      cache: 'no-store'
+    });
   },
 
   /** Raw book text; null while the server is still downloading it. */

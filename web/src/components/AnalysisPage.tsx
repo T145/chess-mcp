@@ -50,6 +50,7 @@ import { CopyButton } from './CopyButton';
 import { AnalysisIcon, CheckIcon, PlusIcon } from './Icons';
 import { MoveControls } from './MoveControls';
 import { OpeningLabel } from './OpeningLabel';
+import { TablebasePanel } from './analysis/TablebasePanel';
 
 const COPY_KEY = 'analysis-pgn';
 /** The new position has to settle to this depth before the move is labelled. */
@@ -447,6 +448,8 @@ export function AnalysisPage() {
                   </p>
                 </div>
               )}
+
+              <TablebasePanel fen={fen} onPlayUci={playUci} />
 
               <AnalysisMoves
                 moves={history}

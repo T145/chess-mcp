@@ -1578,6 +1578,12 @@ table still renders and the error is shown in the panel. A **Flip** control
 turns the board around. The board and eval bar reuse the same components and
 styling as the game review.
 
+In an endgame (seven pieces or fewer), the analysis tab also shows a
+**tablebase** panel: the Syzygy verdict for the side to move (win, draw, or
+loss), its DTZ and DTM distances, and the best moves as clickable rows. The
+probe comes from the Lichess tablebase API and is cached in memory for a day;
+positions with more pieces show none of it.
+
 ## MCP tools
 
 The game endpoint is `/mcp`; course authoring tools live separately on
@@ -1612,6 +1618,7 @@ courses are not games. A connecting client has both before its first tool call.
 | `coach_game`              | Attach an LLM coach to a live game (a preset personality or custom name/avatar/system_prompt) and return its system prompt, board, and chat brief.                                                                                                                                          |
 | `wait_for_coach_event`    | Long-poll for the player’s next chat message, a new move, or the end of the game; returns the updated brief for the coach agent.                                                                                                                                                            |
 | `coach_say`               | Post a coaching reply to the player’s chat bar during a game, optionally tied to the ply it comments on.                                                                                                                                                                                    |
+| `probe_tablebase`         | Probe the Syzygy endgame tablebase for a position with seven pieces or fewer: win/draw/loss for the side to move, DTZ and DTM, and every legal move with its result; more pieces return a plain message.                                                                                    |
 
 Game state includes a text board, so an agent can play without extra round trips:
 
@@ -1664,6 +1671,7 @@ Guest games still use the per-game seat token returned by create/join.
 | `POST /api/engine/install`                        | Retry the automatic Stockfish install                                                                                                                                                                                                                                                                                                                |
 | `POST /api/analysis`                              | Stream position analysis for the analysis board `{ fen, depth?, multipv? }` as NDJSON `{ analysis }` snapshots, one per depth step (up to depth 50, three MultiPV lines by default, at most five); closing the request stops the search; `503` without an engine                                                                                     |
 | `GET /api/explorer?fen=…&source=…`                | Game explorer statistics for a position: `masters` from the Lichess masters database and `local` from saved finished games; `source=local` skips the remote lookup; a master failure still answers `200` with `masters: null` and an `error` text                                                                                                    |
+| `GET /api/tablebase?fen=…`                        | Endgame tablebase probe for positions with seven pieces or fewer: `{ tablebase }` carries the category, DTZ, DTM, and every legal move; more pieces answer `200` with `tablebase: null` and `reason: "more-than-seven-pieces"`                                                                                                                       |
 | `GET /api/openings`                               | Opening-book status: phase, position count, data provenance                                                                                                                                                                                                                                                                                          |
 | `GET /api/openings/book`                          | Position index as text (`ETag`/`304` aware); `503` until downloaded                                                                                                                                                                                                                                                                                  |
 | `GET /api/openings/catalog`                       | Named opening lines as text (`ETag`/`304` aware); `503` until built                                                                                                                                                                                                                                                                                  |

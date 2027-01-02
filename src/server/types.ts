@@ -5,6 +5,7 @@ import type { CourseRoutes } from '../courses/store.js';
 import type { BotInstallStatus } from '../bots/seat.js';
 import type { BoardRoutes } from '../boards/service.js';
 import type { ExplorerRoutes } from '../explorer/service.js';
+import type { TablebaseRoutes } from '../tablebase/service.js';
 import type { PlatformRoutes } from '../profiles/platforms.js';
 import type { ProfileRoutes } from '../profiles/store.js';
 import type { WebReaderRoutes } from '../research/reader.js';
@@ -124,6 +125,8 @@ export interface AppOptions {
   readonly coach?: CoachRoutes | null;
   /** Game explorer statistics; defaults to the Lichess masters explorer. */
   readonly explorer?: ExplorerRoutes | null;
+  /** Endgame tablebase probe; defaults to the Lichess Syzygy tablebase. */
+  readonly tablebase?: TablebaseRoutes | null;
 }
 
 /**
@@ -151,6 +154,7 @@ export interface ServerContext {
   /** Coach chat and the agent loop are always enabled. */
   readonly coach: CoachRoutes;
   readonly explorer: ExplorerRoutes;
+  readonly tablebase: TablebaseRoutes;
 }
 
 /** Engine status used when engine review is not configured. */

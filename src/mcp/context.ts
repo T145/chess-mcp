@@ -5,6 +5,7 @@ import type { ProfileRoutes } from '../profiles/store.js';
 import type { WebReaderRoutes } from '../research/reader.js';
 import type { ReviewRoutes } from '../review/service.js';
 import type { GameStore } from '../store.js';
+import type { TablebaseRoutes } from '../tablebase/service.js';
 
 /** Collaborators shared by every game-server tool registrar. */
 export interface McpContext {
@@ -18,4 +19,6 @@ export interface McpContext {
   readonly research: Readonly<WebReaderRoutes> | null;
   /** LLM coaching for live games; null disables the coach tools. */
   readonly coach: Readonly<CoachRoutes> | null;
+  /** Endgame tablebase probe; null when the server was started without it. */
+  readonly tablebase: Readonly<TablebaseRoutes> | null;
 }

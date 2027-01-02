@@ -8,6 +8,7 @@ import type { ProfileRoutes } from './profiles/store.js';
 import type { WebReaderRoutes } from './research/reader.js';
 import type { ReviewRoutes } from './review/service.js';
 import type { GameStore } from './store.js';
+import type { TablebaseRoutes } from './tablebase/service.js';
 
 interface StdioMcpOptions {
   readonly store: Readonly<GameStore>;
@@ -19,6 +20,8 @@ interface StdioMcpOptions {
   readonly research?: Readonly<WebReaderRoutes> | null;
   /** Live-game coaching behind the coach tools; omitted when unavailable. */
   readonly coach?: Readonly<CoachRoutes> | null;
+  /** Endgame tablebase behind probe_tablebase; omitted when unavailable. */
+  readonly tablebase?: Readonly<TablebaseRoutes> | null;
   /** Out-of-band transport errors (reporting only; never written to the stream). */
   readonly onError?: (error: Readonly<Error>) => void;
   /** Override the transport; defaults to the process's stdin/stdout. Used by tests. */
@@ -47,7 +50,8 @@ export function serveStdioMcp(options: Readonly<StdioMcpOptions>): StdioMcpHandl
         null,
         options.bots ?? null,
         options.research ?? null,
-        options.coach ?? null
+        options.coach ?? null,
+        options.tablebase ?? null
       ),
     {
       ...(options.transport ? { transport: options.transport } : {}),

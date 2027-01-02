@@ -9,6 +9,7 @@ import { ProgressStore } from '../courses/progress.js';
 import { CourseStore } from '../courses/store.js';
 import { UserError } from '../errors.js';
 import { ExplorerService } from '../explorer/service.js';
+import { TablebaseService } from '../tablebase/service.js';
 import { createMcpServer } from '../mcp.js';
 import { PlatformService } from '../profiles/platforms.js';
 import { ProfileStore } from '../profiles/store.js';
@@ -21,6 +22,7 @@ import { registerExplorerRoutes } from './routes/explorer.js';
 import { registerGameRoutes } from './routes/games.js';
 import { registerPuzzleRoutes } from './routes/puzzles.js';
 import { registerSystemRoutes } from './routes/system.js';
+import { registerTablebaseRoutes } from './routes/tablebase.js';
 import type { AppOptions, ServerContext } from './types.js';
 
 // Re-exported so callers keep importing the public types from the app module.
@@ -55,6 +57,7 @@ export function createApp(store: Readonly<GameStore>, options: AppOptions = {}):
   const profiles = options.profiles ?? new ProfileStore();
   const platforms = options.platforms ?? new PlatformService({ profiles, store });
   const coach = options.coach ?? new CoachService({ store });
+  const tablebase = options.tablebase ?? new TablebaseService();
   const mcpHandler = createMcpHandler(() =>
     createMcpServer(
       store,
@@ -63,7 +66,8 @@ export function createApp(store: Readonly<GameStore>, options: AppOptions = {}):
       platforms,
       options.bots ?? null,
       options.research ?? null,
-      coach
+      coach,
+      tablebase
     )
   );
   const nodeHandler = toNodeHandler(mcpHandler);
@@ -104,12 +108,14 @@ export function createApp(store: Readonly<GameStore>, options: AppOptions = {}):
     engine: options.engine ?? null,
     bots: options.bots ?? null,
     coach,
-    explorer: options.explorer ?? new ExplorerService()
+    explorer: options.explorer ?? new ExplorerService(),
+    tablebase
   };
 
   registerSystemRoutes(app, ctx);
   registerAnalysisRoutes(app, ctx);
   registerExplorerRoutes(app, ctx);
+  registerTablebaseRoutes(app, ctx);
   registerAuthRoutes(app, ctx);
   registerGameRoutes(app, ctx);
   registerCoachRoutes(app, ctx);

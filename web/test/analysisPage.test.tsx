@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AnalysisRequest, PositionAnalysis } from '../../src/shared/analysis';
 import type { ExplorerResponse } from '../../src/shared/explorer';
 import { normalizeFen, type OpeningBook } from '../../src/shared/openings';
+import type { TablebaseResponse } from '../../src/shared/tablebase';
 import type { EngineStatus } from '../../src/shared/protocol';
 import {
   START_FEN,
@@ -42,6 +43,7 @@ const mocks = vi.hoisted(() => ({
     >(),
   installEngine: vi.fn<() => Promise<{ engine: EngineStatus }>>(),
   getExplorer: vi.fn<() => Promise<ExplorerResponse>>(),
+  getTablebase: vi.fn<() => Promise<TablebaseResponse>>(),
   mergeEngine: vi.fn<(engine: EngineStatus) => void>()
 }));
 
@@ -54,7 +56,8 @@ vi.mock('../src/lib/api', () => ({
   api: {
     analyzePosition: mocks.analyzePosition,
     installEngine: mocks.installEngine,
-    getExplorer: mocks.getExplorer
+    getExplorer: mocks.getExplorer,
+    getTablebase: mocks.getTablebase
   }
 }));
 
@@ -157,6 +160,7 @@ beforeEach(() => {
     },
     error: null
   });
+  mocks.getTablebase.mockResolvedValue({ tablebase: null });
 });
 
 /** The latest stream request asked for this position with `multipv` lines. */

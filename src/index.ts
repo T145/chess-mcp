@@ -25,6 +25,7 @@ import { findBotPreset } from './shared/bots.js';
 import { serveStdioMcp } from './stdio.js';
 import { resolveDataDir } from './storage.js';
 import { GameStore } from './store.js';
+import { TablebaseService } from './tablebase/service.js';
 import { BoardAssetService } from './boards/service.js';
 import { PieceThemeAssetService } from './pieceThemes/service.js';
 import { runStartupTasks, type StartupTask } from './startup.js';
@@ -295,8 +296,10 @@ async function main(): Promise<void> {
       }
     : null;
   const explorer = new ExplorerService();
+  const tablebase = new TablebaseService();
   const { app, mcpHandler, courseMcpHandler } = createApp(store, {
     explorer,
+    tablebase,
     review,
     pieceThemes,
     boards,
@@ -331,6 +334,7 @@ async function main(): Promise<void> {
         bots: botStatus,
         research,
         coach,
+        tablebase,
         onError: (error) => {
           console.error('MCP stdio error:', error);
         }

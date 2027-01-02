@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type {
   PuzzleAttemptResult,
+  PuzzleHint,
   PuzzleRatingResponse,
   PuzzleStats,
   PuzzleStatsResponse,
@@ -51,6 +52,7 @@ const mocks = vi.hoisted(() => {
     getPuzzles: vi.fn<() => Promise<{ puzzles: PuzzleStatus }>>(),
     nextPuzzle: vi.fn<() => Promise<{ puzzle: PuzzleView | null }>>(),
     attemptPuzzle: vi.fn<() => Promise<PuzzleAttemptResult>>(),
+    puzzleHint: vi.fn<() => Promise<{ hint: PuzzleHint }>>(),
     getPuzzleRating: vi.fn<() => Promise<PuzzleRatingResponse>>(),
     getPuzzleStats: vi.fn<() => Promise<PuzzleStatsResponse>>(),
     adoptPuzzleStats: vi.fn<(stats: PuzzleStats) => Promise<PuzzleStatsResponse>>(),
@@ -98,7 +100,8 @@ function attemptResult(stats: PuzzleStats | null): PuzzleAttemptResult {
     lastMove: null,
     message: 'Solved!',
     rating: null,
-    stats
+    stats,
+    hinted: false
   };
 }
 
@@ -111,6 +114,14 @@ beforeEach(() => {
   mocks.api.getPuzzleStats.mockResolvedValue({ stats: null });
   mocks.api.adoptPuzzleStats.mockResolvedValue({ stats: null });
   mocks.api.attemptPuzzle.mockResolvedValue(attemptResult(null));
+  mocks.api.puzzleHint.mockResolvedValue({
+    hint: {
+      step: 0,
+      level: 1,
+      text: 'Move the rook on a1. Look for a checkmate in one.',
+      from: 'a1'
+    }
+  });
   mocks.api.resetPuzzleStats.mockResolvedValue({
     stats: { solved: 0, attempted: 0, streak: 0, bestStreak: 0 }
   });
@@ -214,5 +225,17 @@ describe('puzzle counters', { tags: ['component'] }, () => {
     });
     expect(storedStats()).toEqual({ solved: 0, attempted: 0, streak: 0, bestStreak: 0 });
     expect(mocks.api.resetPuzzleStats).not.toHaveBeenCalled();
+  });
+
+  it('asks the server for a hint and shows the penalty note', async () => {
+    render(<PuzzlesPage account={ACCOUNT} />);
+    await screen.findByTestId('board');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Hint' }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Move the rook on a1/u)).toBeTruthy();
+    });
+    expect(mocks.api.puzzleHint).toHaveBeenCalledWith('p1', 0);
   });
 });

@@ -23,6 +23,10 @@ export interface PuzzleProgressStoreLike {
   step(solver: Readonly<PuzzleSolver>, puzzleId: string): number;
   /** Raise the frontier after a correct move. Never lowers it. */
   advance(solver: Readonly<PuzzleSolver>, puzzleId: string, step: number): void;
+  /** Count one hint used on the attempt and return the running total. */
+  recordHint(solver: Readonly<PuzzleSolver>, puzzleId: string): number;
+  /** Hints used on this solver's attempt so far. */
+  hints(solver: Readonly<PuzzleSolver>, puzzleId: string): number;
   close(): void;
 }
 
@@ -32,10 +36,12 @@ const ANONYMOUS_TTL_MS = 6 * 60 * 60 * 1_000;
 
 interface ProgressRow {
   step: number;
+  hints: number;
 }
 
 interface AnonymousProgress {
   step: number;
+  hints: number;
   at: number;
 }
 
@@ -75,7 +81,7 @@ export class PuzzleProgressStore implements PuzzleProgressStoreLike {
     if (target === 0) return;
 
     if (!solver.profileId) {
-      this.rememberAnonymous(solver.clientKey, puzzleId, target);
+      this.rememberAnonymous(solver.clientKey, puzzleId, { step: target });
       return;
     }
     this.db
@@ -89,15 +95,57 @@ export class PuzzleProgressStore implements PuzzleProgressStoreLike {
       .run(solver.profileId, puzzleId, target, Date.now());
   }
 
+  recordHint(solver: Readonly<PuzzleSolver>, puzzleId: string): number {
+    if (!solver.profileId) {
+      const key = anonymousKey(solver.clientKey, puzzleId);
+      const prior = this.anonymous.get(key);
+      const hints = (prior?.hints ?? 0) + 1;
+      this.anonymous.set(key, { step: prior?.step ?? 0, hints, at: Date.now() });
+      if (this.anonymous.size > ANONYMOUS_LIMIT) this.pruneAnonymous();
+      return hints;
+    }
+    const row = this.db
+      .prepare<[string, string, number], { hints: number }>(
+        `INSERT INTO puzzle_progress (profile_id, puzzle_id, step, hints, updated_at)
+         VALUES (?, ?, 0, 1, ?)
+         ON CONFLICT(profile_id, puzzle_id) DO UPDATE SET
+           hints = puzzle_progress.hints + 1,
+           updated_at = excluded.updated_at
+         RETURNING hints`
+      )
+      .get(solver.profileId, puzzleId, Date.now());
+    return row?.hints ?? 1;
+  }
+
+  hints(solver: Readonly<PuzzleSolver>, puzzleId: string): number {
+    if (!solver.profileId) {
+      return this.anonymous.get(anonymousKey(solver.clientKey, puzzleId))?.hints ?? 0;
+    }
+    const row = this.db
+      .prepare<[string, string], ProgressRow>(
+        'SELECT step, hints FROM puzzle_progress WHERE profile_id = ? AND puzzle_id = ?'
+      )
+      .get(solver.profileId, puzzleId);
+    return row?.hints ?? 0;
+  }
+
   close(): void {
     this.anonymous.clear();
     if (this.db.open) this.db.close();
   }
 
-  private rememberAnonymous(clientKey: string, puzzleId: string, step: number): void {
+  private rememberAnonymous(
+    clientKey: string,
+    puzzleId: string,
+    patch: Readonly<{ step?: number }>
+  ): void {
     const key = anonymousKey(clientKey, puzzleId);
-    const prior = this.anonymous.get(key)?.step ?? 0;
-    this.anonymous.set(key, { step: Math.max(prior, step), at: Date.now() });
+    const prior = this.anonymous.get(key);
+    this.anonymous.set(key, {
+      step: Math.max(prior?.step ?? 0, patch.step ?? 0),
+      hints: prior?.hints ?? 0,
+      at: Date.now()
+    });
     if (this.anonymous.size > ANONYMOUS_LIMIT) this.pruneAnonymous();
   }
 

@@ -2,6 +2,7 @@ import { UserError } from '../errors.js';
 import type { FetchLike } from '../shared/fetch.js';
 import type {
   PuzzleAttemptResult,
+  PuzzleHint,
   PuzzleOutcome,
   PuzzleProgress,
   PuzzleQuery,
@@ -12,7 +13,13 @@ import type {
   PuzzleStatus,
   PuzzleView
 } from '../shared/puzzles.js';
-import { attemptPuzzle, puzzleView, type PuzzleAttemptOutcome, type StoredPuzzle } from './core.js';
+import {
+  attemptPuzzle,
+  hintFor,
+  puzzleView,
+  type PuzzleAttemptOutcome,
+  type StoredPuzzle
+} from './core.js';
 import { importLichessPuzzles } from './import.js';
 import { PuzzleInstaller, type PuzzleInstallerOptions } from './install.js';
 import {
@@ -256,16 +263,53 @@ export class PuzzleService {
       if (result.correct) this.progressStore.advance(solver, puzzle.id, result.step);
     }
 
-    if (!solver.profileId) return { ...result, rating: null, stats: null };
+    const hinted = this.hintsUsed(solver, puzzle.id) > 0;
+    if (!solver.profileId) return { ...result, rating: null, stats: null, hinted };
     return {
       ...result,
-      rating: this.applyRating(solver.profileId, puzzle, result),
+      rating: this.applyRating(solver.profileId, puzzle, result, hinted),
       stats: this.applyStats(solver.profileId, {
         step,
         correct: result.correct,
         solved: result.solved
-      })
+      }),
+      hinted
     };
+  }
+
+  /**
+   * A progressive hint for the solver move at `step`. Like an attempt, the step
+   * must be within the verified frontier, and asking for a hint is recorded for
+   * the solver so the rating penalty cannot be dodged by refreshing the page.
+   */
+  hint(id: string, step: number, profileId?: string | null, clientKey?: string | null): PuzzleHint {
+    const puzzle = this.storage.get(id);
+    if (!puzzle) throw new UserError(`Puzzle not found: ${id}.`);
+    const solver: PuzzleSolver = { profileId: profileId ?? null, clientKey: clientKey ?? '' };
+    if (this.progressStore) {
+      const frontier = this.progressStore.step(solver, puzzle.id);
+      if (step > frontier) {
+        throw new UserError(
+          `Play the solution in order: this puzzle only accepts step ${frontier}.`
+        );
+      }
+    }
+
+    const used = this.hintsUsed(solver, puzzle.id);
+    let hint: PuzzleHint;
+    try {
+      hint = hintFor(puzzle, step, used + 1);
+    } catch (error) {
+      if (error instanceof RangeError) throw new UserError(error.message);
+      throw error;
+    }
+    this.progressStore?.recordHint(solver, puzzle.id);
+    return hint;
+  }
+
+  /** Hints recorded for this solver on the puzzle; 0 when tracking is off. */
+  private hintsUsed(solver: Readonly<PuzzleSolver>, puzzleId: string): number {
+    return this.progressStore?.hints(solver, puzzleId) ?? 0;
   }
 
   dispose(): void {
@@ -291,29 +335,33 @@ export class PuzzleService {
    * account; the ledger in the rating store enforces that, so retries, repeat
    * solves, and solves after a miss return null here. A miss scores the verified
    * fraction of solver moves completed (the frontier the move checker enforced),
-   * and the clamp for failed attempts lives in `updateRating`. Rating failures
-   * are logged and swallowed: a rating hiccup must never break move checking.
+   * and the clamp for failed attempts lives in `updateRating`. A hint halves the
+   * score, so a hinted solve never gains rating. Rating failures are logged and
+   * swallowed: a rating hiccup must never break move checking.
    */
   private applyRating(
     profileId: string,
     puzzle: Readonly<StoredPuzzle>,
-    result: PuzzleAttemptOutcome
+    result: PuzzleAttemptOutcome,
+    hinted: boolean
   ): PuzzleRatingUpdate | null {
     if (!this.ratingStore) return null;
+    const penalty = hinted ? 0.5 : 1;
     let score: number | null = null;
     if (result.correct) {
-      score = result.solved ? 1 : null;
+      score = result.solved ? penalty : null;
     } else {
       // `step` counts the solver moves accepted before the wrong move.
       const total = solverMoveCount(puzzle.moves);
-      score = total > 0 ? result.step / total : 0;
+      score = total > 0 ? (result.step / total) * penalty : 0;
     }
     if (score === null) return null;
     try {
       return this.ratingStore.record(profileId, {
         puzzleId: puzzle.id,
         puzzleRating: puzzle.rating,
-        score
+        score,
+        hinted
       });
     } catch (error) {
       this.log(

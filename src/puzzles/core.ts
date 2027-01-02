@@ -1,10 +1,42 @@
 import { Chess } from 'chess.js';
 
 import type { Color } from '../shared/protocol.js';
-import type { PuzzleAttemptResult, PuzzleMove, PuzzleView } from '../shared/puzzles.js';
+import type { PuzzleAttemptResult, PuzzleHint, PuzzleMove, PuzzleView } from '../shared/puzzles.js';
 
 /** The outcome of a move check, before the caller attaches rating and counters. */
-export type PuzzleAttemptOutcome = Omit<PuzzleAttemptResult, 'rating' | 'stats'>;
+export type PuzzleAttemptOutcome = Omit<PuzzleAttemptResult, 'rating' | 'stats' | 'hinted'>;
+
+/** Hints stop naming the destination after this level; asking again repeats it. */
+export const HINT_MAX_LEVEL = 2;
+
+const PIECE_NAMES: Readonly<Record<string, string>> = {
+  p: 'pawn',
+  n: 'knight',
+  b: 'bishop',
+  r: 'rook',
+  q: 'queen',
+  k: 'king'
+};
+
+/** Common Lichess themes in plain words; unknown themes are humanized instead. */
+const THEME_CUES: Readonly<Record<string, string>> = {
+  mateIn1: 'Look for a checkmate in one.',
+  mateIn2: 'Look for a checkmate in two.',
+  mateIn3: 'Look for a checkmate in three.',
+  fork: 'Look for a fork.',
+  pin: 'Look for a pin.',
+  skewer: 'Look for a skewer.',
+  discoveredAttack: 'Look for a discovered attack.',
+  doubleCheck: 'Look for a double check.',
+  sacrifice: 'Look for a sacrifice.',
+  backRankMate: 'Look for a back-rank mate.',
+  smotheredMate: 'Look for a smothered mate.',
+  promotion: 'Look for a promotion.'
+};
+
+function themeCue(theme: string): string {
+  return THEME_CUES[theme] ?? `Look for a ${theme.replaceAll(/([A-Z])/gu, ' $1').toLowerCase()}.`;
+}
 
 const UCI_MOVE = /^([a-h][1-8])([a-h][1-8])([qrbn])?$/u;
 
@@ -232,5 +264,58 @@ export function attemptPuzzle(
     fen: chess.fen(),
     lastMove: puzzleMove(lastMove),
     message: solved ? 'Solved!' : null
+  };
+}
+
+/**
+ * A progressive hint for the solver move at `step`. Level 1 names the piece to
+ * move and hints at the puzzle's theme; level 2 also names the destination
+ * square. The position is rebuilt from `fen` and the verified solution prefix,
+ * so the hint can only ever describe the move the solver is actually at.
+ */
+export function hintFor(puzzle: Readonly<StoredPuzzle>, step: number, level: number): PuzzleHint {
+  const moves = puzzle.moves.split(' ').filter((entry) => entry.length > 0);
+  if (!Number.isInteger(step) || step < 0 || step * 2 >= moves.length) {
+    throw new RangeError(`No solution move at step ${step}.`);
+  }
+
+  const chess = new Chess(puzzle.fen);
+  for (let index = 0; index < step * 2; index += 1) {
+    const prior = moves[index];
+    if (!prior) throw new Error('The puzzle solution is truncated.');
+    chess.move(uciToMove(prior));
+  }
+  const expected = moves[step * 2];
+  if (!expected) throw new Error('The puzzle solution is truncated.');
+
+  const move = uciToMove(expected);
+  const piece =
+    chess
+      .board()
+      .flat()
+      .find((entry) => entry?.square === move.from) ?? null;
+  const pieceName = piece ? (PIECE_NAMES[piece.type] ?? 'piece') : 'piece';
+  const theme = splitTags(puzzle.themes)[0];
+  const cue = theme ? themeCue(theme) : '';
+  const clamped = Number.isFinite(level)
+    ? Math.min(HINT_MAX_LEVEL, Math.max(1, Math.trunc(level)))
+    : 1;
+
+  if (clamped >= 2) {
+    return {
+      step,
+      level: HINT_MAX_LEVEL,
+      text: `Move the ${pieceName} from ${move.from} to ${move.to}.`,
+      from: move.from,
+      to: move.to,
+      ...(theme ? { theme } : {})
+    };
+  }
+  return {
+    step,
+    level: 1,
+    text: `Move the ${pieceName} on ${move.from}.${cue ? ` ${cue}` : ''}`,
+    from: move.from,
+    ...(theme ? { theme } : {})
   };
 }

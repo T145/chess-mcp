@@ -418,7 +418,7 @@ describe('ProfileStore accounts', { tags: ['integration'] }, () => {
       expect(tables).toContain('puzzle_attempts');
       expect(tables).toContain('puzzle_progress');
       expect(tables).toContain('puzzle_stats');
-      expect(db.pragma('user_version', { simple: true })).toBe(9);
+      expect(db.pragma('user_version', { simple: true })).toBe(10);
     } finally {
       db?.close();
       rmSync(dir, { recursive: true, force: true });
@@ -454,7 +454,7 @@ describe('ProfileStore accounts', { tags: ['integration'] }, () => {
         .all()
         .map((column) => column.name);
       expect(columns).toContain('image_url');
-      expect(db.pragma('user_version', { simple: true })).toBe(9);
+      expect(db.pragma('user_version', { simple: true })).toBe(10);
     } finally {
       db?.close();
       rmSync(dir, { recursive: true, force: true });
@@ -507,7 +507,7 @@ describe('ProfileStore accounts', { tags: ['integration'] }, () => {
       // The binary outcome is the best available fraction for the old rows.
       const row = db.prepare<[], { score: number }>('SELECT score FROM puzzle_attempts').get();
       expect(row?.score).toBe(1);
-      expect(db.pragma('user_version', { simple: true })).toBe(9);
+      expect(db.pragma('user_version', { simple: true })).toBe(10);
     } finally {
       db?.close();
 
@@ -644,7 +644,7 @@ describe('ProfileStore accounts', { tags: ['integration'] }, () => {
         .prepare<[], { piece_theme_id: string }>('SELECT piece_theme_id FROM account_preferences')
         .get();
       expect(row?.piece_theme_id).toBe('kiwen-suwi');
-      expect(db.pragma('user_version', { simple: true })).toBe(9);
+      expect(db.pragma('user_version', { simple: true })).toBe(10);
     } finally {
       db?.close();
       rmSync(dir, { recursive: true, force: true });

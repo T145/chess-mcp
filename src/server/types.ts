@@ -11,6 +11,7 @@ import type { OpeningLine } from '../shared/openings.js';
 import type { EngineStatus, OpeningStatus } from '../shared/protocol.js';
 import type {
   PuzzleAttemptResult,
+  PuzzleHint,
   PuzzleQuery,
   PuzzleRating,
   PuzzleStats,
@@ -57,6 +58,12 @@ export interface PuzzleRoutes {
     profileId?: string | null,
     clientKey?: string | null
   ): PuzzleAttemptResult;
+  /**
+   * A progressive hint for the solver move at `step`, recorded for the caller
+   * so the rating penalty applies. Optional for older fakes; the route answers
+   * 503 when it is absent.
+   */
+  hint?(id: string, step: number, profileId?: string | null, clientKey?: string | null): PuzzleHint;
   /**
    * The account's puzzle rating. Optional so older fakes keep working; routes
    * answer `{ rating: null }` when it is absent or the rating is disabled.

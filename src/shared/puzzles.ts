@@ -134,8 +134,11 @@ export interface PuzzleRatingUpdate extends PuzzleRating {
   /**
    * Fraction of the puzzle completed (1 = clean solve). A missed puzzle
    * scores however far the solver got, so partial progress softens the loss.
+   * A hinted attempt halves this score.
    */
   readonly score: number;
+  /** True when a hint was used before the attempt settled. */
+  readonly hinted: boolean;
 }
 
 export interface PuzzleAttemptRequest {
@@ -146,6 +149,29 @@ export interface PuzzleAttemptRequest {
    * order: the server only checks the position it has seen this solver reach.
    */
   readonly step: number;
+}
+
+/** A progressive nudge for the solver move at `step`. */
+export interface PuzzleHint {
+  readonly step: number;
+  /** 1 names the piece to move and hints at the theme; 2 also names the destination. */
+  readonly level: number;
+  readonly text: string;
+  /** Square holding the piece to move, for highlighting. */
+  readonly from?: string;
+  /** Destination square, revealed from level 2 on. */
+  readonly to?: string;
+  /** The puzzle's primary theme, a cue for what to look for. */
+  readonly theme?: string;
+}
+
+export interface PuzzleHintRequest {
+  /** Zero-based index of the solver move the hint is for. */
+  readonly step: number;
+}
+
+export interface PuzzleHintResponse {
+  readonly hint: PuzzleHint;
 }
 
 export interface PuzzleAttemptResult {
@@ -168,6 +194,8 @@ export interface PuzzleAttemptResult {
    * browser then folds the move into its own `localStorage` counters).
    */
   readonly stats: PuzzleStats | null;
+  /** True when a hint was used on this attempt, which halved its rating score. */
+  readonly hinted: boolean;
 }
 
 /** Response for `GET /api/puzzles/rating`: null when signed out. */

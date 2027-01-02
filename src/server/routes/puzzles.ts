@@ -1,7 +1,11 @@
 import type { Express } from 'express';
 
-import type { PuzzleRatingResponse, PuzzleStatsResponse } from '../../shared/puzzles.js';
-import { parseBody, puzzleAttemptSchema, puzzleStatsSchema } from '../schemas.js';
+import type {
+  PuzzleHintResponse,
+  PuzzleRatingResponse,
+  PuzzleStatsResponse
+} from '../../shared/puzzles.js';
+import { parseBody, puzzleAttemptSchema, puzzleHintSchema, puzzleStatsSchema } from '../schemas.js';
 import { requireSession, sessionProfile } from '../session.js';
 import { unavailablePuzzlesStatus, type ServerContext } from '../types.js';
 
@@ -93,6 +97,22 @@ export function registerPuzzleRoutes(app: Express, ctx: Readonly<ServerContext>)
       profile?.id ?? null
     );
     res.json({ puzzle });
+  });
+
+  app.post('/api/puzzles/:id/hint', (req, res) => {
+    if (!puzzles?.hint) {
+      res.status(503).json({ error: 'Puzzle hints are not enabled on this server.' });
+      return;
+    }
+    const body = parseBody(puzzleHintSchema, req.body);
+    // Hints are tracked per account or per client address, exactly like moves,
+    // so the rating penalty follows the solver rather than the browser tab.
+    const profile = sessionProfile(ctx.profiles, req);
+    const clientKey = req.ip ?? req.socket.remoteAddress ?? 'unknown';
+    const response: PuzzleHintResponse = {
+      hint: puzzles.hint(req.params.id, body.step, profile?.id ?? null, clientKey)
+    };
+    res.json(response);
   });
 
   app.post('/api/puzzles/:id/attempt', (req, res) => {

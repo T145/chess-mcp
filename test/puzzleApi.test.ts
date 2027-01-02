@@ -42,7 +42,8 @@ function fakeRoutes(overrides: Partial<PuzzleRoutes> = {}): {
       lastMove: null,
       message: null,
       rating: null,
-      stats: null
+      stats: null,
+      hinted: false
     }),
     ...overrides
   };
@@ -88,6 +89,51 @@ describe('puzzle API', { tags: ['integration'] }, () => {
       const install = await fetch(`${server.base}/api/puzzles/install`, { method: 'POST' });
       expect(install.status).toBe(202);
       expect(fake.retries()).toBe(1);
+    } finally {
+      await server.close();
+    }
+  });
+
+  it('serves progressive hints and validates their step', async () => {
+    let seen: { id: string; step: number; profileId?: string | null } | null = null;
+    const fake = fakeRoutes({
+      hint: (id, step, profileId) => {
+        seen = { id, step, profileId: profileId ?? null };
+        return { step, level: 1, text: 'Move the rook on a1.', from: 'a1' };
+      }
+    });
+    const server = await startServer({ puzzles: fake.routes });
+    try {
+      const response = await post<{ hint: { level: number; text: string; from: string } }>(
+        server.base,
+        '/api/puzzles/p1/hint',
+        { step: 0 }
+      );
+      expect(response.status).toBe(200);
+      expect(response.body.hint).toEqual({
+        step: 0,
+        level: 1,
+        text: 'Move the rook on a1.',
+        from: 'a1'
+      });
+      expect(seen).toEqual({ id: 'p1', step: 0, profileId: null });
+
+      const invalid = await post<{ error: string }>(server.base, '/api/puzzles/p1/hint', {
+        step: -1
+      });
+      expect(invalid.status).toBe(400);
+    } finally {
+      await server.close();
+    }
+  });
+
+  it('reports 503 for hints when the service does not offer them', async () => {
+    const server = await startServer();
+    try {
+      const response = await post<{ error: string }>(server.base, '/api/puzzles/p1/hint', {
+        step: 0
+      });
+      expect(response.status).toBe(503);
     } finally {
       await server.close();
     }

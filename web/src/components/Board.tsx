@@ -24,6 +24,8 @@ interface BoardProps {
   readonly position?: string;
   /** Review/course mode: highlight this move instead of the game's last move. */
   readonly lastMove?: MoveRecord | null;
+  /** Puzzle hint mode: tint one square, e.g. the piece that should move. */
+  readonly highlightSquare?: string | null;
   /** Review mode: arrows for the engine's choice, forks, and enabled moves. */
   readonly arrows?: readonly BoardArrow[];
   /** Preview mode: veils the board while walking an engine variation. */
@@ -63,6 +65,7 @@ export function Board({
   onIllegalMove,
   position,
   lastMove: lastMoveOverride,
+  highlightSquare = null,
   arrows = NO_ARROWS,
   previewMode = false,
   moveQuality = null
@@ -139,6 +142,13 @@ export function Board({
       styles[lastMove.to] = { background: highlight ?? 'rgba(255, 213, 79, 0.36)' };
     }
 
+    if (highlightSquare) {
+      styles[highlightSquare] = {
+        ...styles[highlightSquare],
+        background: 'rgba(127, 166, 80, 0.4)'
+      };
+    }
+
     if (selected) {
       styles[selected] = {
         ...styles[selected],
@@ -167,7 +177,7 @@ export function Board({
     }
 
     return styles;
-  }, [chess, destinationMoves, lastMove, moveQuality, selected]);
+  }, [chess, destinationMoves, highlightSquare, lastMove, moveQuality, selected]);
 
   const needsPromotion = (from: string, to: string): boolean => {
     if (!isSquare(from) || !isSquare(to)) return false;

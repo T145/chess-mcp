@@ -1154,6 +1154,19 @@ yet and falling back to repeats once the pool is spent. The Puzzles page shows
 an `ELO` chip with the latest gain/loss and an `Auto (your rating)` filter for
 signed-in players.
 
+### Puzzle hints
+
+`POST /api/puzzles/:id/hint` with `{ step }` returns a progressive hint for the
+solver move at that step: level 1 names the piece to move and gives a cue from
+the puzzle's primary theme, and level 2 also names the destination square.
+Steps follow the same verified frontier as attempts, so a hint can only describe
+the position the solver has legitimately reached. Every hint is recorded for the
+solver (per account, or per client address when signed out) and a hinted attempt
+halves its rating score — a clean solve scores 0.5, and a miss scores half the
+completed fraction — so a hinted solve never gains rating. Counters and streaks
+still count the solve. The Puzzles page has a **Hint** button that shows the hint
+and highlights the piece (or the move arrow at level 2).
+
 ### Puzzle counters
 
 The Solved / Attempted / Streak / Best counters belong to the signed-in account:
@@ -1166,8 +1179,9 @@ keeping it, so stale local counters are not re-adopted — and the page clears i
 local mirror. Signed-out play keeps the `localStorage` counters.
 
 Ratings live in `puzzle_ratings`, the once-per-puzzle ledger in `puzzle_attempts`,
-the verified frontiers in `puzzle_progress`, and the counters in `puzzle_stats`
-(schema v9). All four cascade with the account and survive puzzle re-imports. The
+the verified frontiers and hint counts in `puzzle_progress`, and the counters in
+`puzzle_stats` (schema v10). All four cascade with the account and survive puzzle
+re-imports. The
 app assumes one server process per data directory: a second process would race
 the ledger, and the loser's rating update is logged and skipped rather than
 double-counted.
@@ -1579,6 +1593,7 @@ Guest games still use the per-game seat token returned by create/join.
 | `POST /api/puzzles/stats/reset`                   | Zero the signed-in account's counters                                                                                                                                                                                                                                                                                                                |
 | `POST /api/puzzles/install`                       | Retry the Lichess puzzle download/import                                                                                                                                                                                                                                                                                                             |
 | `GET /api/puzzles/next?rating=…&theme=…`          | Random puzzle near a rating and/or carrying a theme; signed-in callers default to their band and prefer unrated puzzles                                                                                                                                                                                                                              |
+| `POST /api/puzzles/:id/hint`                      | Progressive hint for the solver move at `{ step }` within the verified frontier; recorded for the rating penalty                                                                                                                                                                                                                                     |
 | `POST /api/puzzles/:id/attempt`                   | Check a UCI solution move `{ move, step }` in order; rates the settled attempt and updates the counters for signed-in callers                                                                                                                                                                                                                        |
 | `GET /api/games/:id/review`                       | Review state, loading a saved review if present                                                                                                                                                                                                                                                                                                      |
 | `POST /api/games/:id/review`                      | Start (or reuse) a review; `400` while the game is running                                                                                                                                                                                                                                                                                           |

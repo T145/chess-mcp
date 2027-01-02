@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 import type { MoveInput, MoveRecord } from '../../../src/shared/protocol';
 import type {
+  PuzzleHint,
   PuzzleMove,
   PuzzleOutcome,
   PuzzleRating,
@@ -104,6 +105,7 @@ export function PuzzlesPage({ account }: Readonly<{ account: StoredAccount | nul
   const [lastMove, setLastMove] = useState<PuzzleMove | null>(null);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<Feedback>({ kind: null, text: '' });
+  const [hint, setHint] = useState<PuzzleHint | null>(null);
   const [error, setError] = useState<string | null>(null);
   // null until the player picks a band: signed-in accounts default to 'auto',
   // which asks the server to target their own puzzle rating.
@@ -220,6 +222,7 @@ export function PuzzlesPage({ account }: Readonly<{ account: StoredAccount | nul
       setStep(0);
       setLastMove(next?.lastMove ?? null);
       setFeedback({ kind: null, text: '' });
+      setHint(null);
       setLoaded(true);
     } catch (failure) {
       setError(errorMessage(failure));
@@ -268,21 +271,40 @@ export function PuzzlesPage({ account }: Readonly<{ account: StoredAccount | nul
         // server accepts later moves but they can no longer move the rating.
         const rated = result.rating !== null;
         setAttemptOver(rated);
+        const hintNote = result.hinted && result.rating ? ' Hint used: half rating credit.' : '';
         setFeedback({
           kind: 'wrong',
-          text: rated
-            ? `${result.message ?? 'That is not the move.'} This attempt was rated — start a new puzzle.`
-            : (result.message ?? 'Not the move. Try again.')
+          text: `${
+            rated
+              ? `${result.message ?? 'That is not the move.'} This attempt was rated — start a new puzzle.`
+              : (result.message ?? 'Not the move. Try again.')
+          }${hintNote}`
         });
         return;
       }
 
       setStep(result.step);
+      setHint(null);
       if (result.solved) setAttemptOver(true);
+      const hintNote = result.hinted && result.rating ? ' Hint used: half rating credit.' : '';
       setFeedback({
         kind: result.solved ? 'solved' : 'correct',
-        text: result.message ?? (result.solved ? 'Solved!' : 'Correct — keep going.')
+        text: `${result.message ?? (result.solved ? 'Solved!' : 'Correct — keep going.')}${hintNote}`
       });
+    } catch (failure) {
+      setFeedback({ kind: 'wrong', text: errorMessage(failure) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const requestHint = async (): Promise<void> => {
+    if (!puzzle || busy || attemptOver) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const { hint: next } = await api.puzzleHint(puzzle.id, step);
+      setHint(next);
     } catch (failure) {
       setFeedback({ kind: 'wrong', text: errorMessage(failure) });
     } finally {
@@ -329,6 +351,7 @@ export function PuzzlesPage({ account }: Readonly<{ account: StoredAccount | nul
             busy={busy}
             canMove={!busy && !attemptOver}
             lastMove={toMoveRecord(lastMove, puzzle?.solverColor ?? 'white')}
+            hint={hint}
             onMove={(move) => {
               void handleMove(move);
             }}
@@ -386,6 +409,13 @@ export function PuzzlesPage({ account }: Readonly<{ account: StoredAccount | nul
                 </p>
               )}
 
+              {hint && (
+                <p className="mt-3 rounded-lg border border-line bg-panel-2 px-3 py-2 text-sm text-ink">
+                  <span className="font-semibold">Hint: </span>
+                  {hint.text}
+                </p>
+              )}
+
               {error && <p className="mt-3 text-sm text-danger">{error}</p>}
 
               <div className="mt-4 grid gap-3 sm:grid-cols-2">
@@ -439,6 +469,17 @@ export function PuzzlesPage({ account }: Readonly<{ account: StoredAccount | nul
                 >
                   {attemptOver ? 'Next puzzle' : 'New puzzle'}
                 </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled={busy || attemptOver || !puzzle}
+                  onClick={() => {
+                    void requestHint();
+                  }}
+                  title="Hints halve this attempt's rating credit"
+                >
+                  Hint
+                </button>
                 {puzzle?.gameUrl && (
                   <a
                     className="btn btn-secondary"
@@ -470,8 +511,8 @@ export function PuzzlesPage({ account }: Readonly<{ account: StoredAccount | nul
 
             <p className="text-[11px] leading-5 text-muted">
               {account
-                ? 'Signed in: each puzzle moves your ELO at most once — a clean solve gains, and the first miss ends the attempt, costing less the further you got.'
-                : 'Sign in to keep your puzzle rating and counters across visits and browsers.'}
+                ? 'Signed in: each puzzle moves your ELO at most once — a clean solve gains, and the first miss ends the attempt, costing less the further you got. A hint halves the rating credit.'
+                : 'Sign in to keep your puzzle rating and counters across visits and browsers. Hints halve the rating credit on signed-in attempts.'}
             </p>
 
             <p className="text-[11px] leading-5 text-muted">
@@ -496,6 +537,7 @@ function PuzzleBoard({
   busy,
   canMove,
   lastMove,
+  hint,
   onMove
 }: Readonly<{
   puzzle: PuzzleView | null;
@@ -503,9 +545,13 @@ function PuzzleBoard({
   busy: boolean;
   canMove: boolean;
   lastMove: MoveRecord | null;
+  hint: PuzzleHint | null;
   onMove: (move: Readonly<MoveInput>) => void;
 }>) {
   const { ref: boardSlotRef, size: boardSize } = useFitSquare();
+  const hintSquare = hint && !hint.to ? (hint.from ?? null) : null;
+  const hintArrows =
+    hint?.from && hint.to ? [{ from: hint.from, to: hint.to, tone: 'enabled' as const }] : [];
 
   return (
     <section className="flex min-h-0 min-w-0 items-center justify-center">
@@ -518,6 +564,8 @@ function PuzzleBoard({
               canMove={canMove}
               onMove={onMove}
               lastMove={lastMove}
+              highlightSquare={hintSquare}
+              arrows={hintArrows}
             />
           ) : (
             <div className="panel flex aspect-square items-center justify-center p-6 text-center text-sm text-muted">

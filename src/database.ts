@@ -7,7 +7,7 @@ export type SqliteDatabase = Database.Database;
 
 export const DATABASE_FILE = 'chess-mcp.db';
 
-const SCHEMA_VERSION = 9;
+const SCHEMA_VERSION = 10;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS accounts (
@@ -135,6 +135,7 @@ CREATE TABLE IF NOT EXISTS puzzle_progress (
   profile_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
   puzzle_id  TEXT NOT NULL,
   step       INTEGER NOT NULL,
+  hints      INTEGER NOT NULL DEFAULT 0,
   updated_at INTEGER NOT NULL,
   PRIMARY KEY (profile_id, puzzle_id)
 );
@@ -212,6 +213,14 @@ function addMissingColumns(db: Readonly<SqliteDatabase>): void {
     // The partial-credit release backfilled the fraction from the binary outcome.
     db.exec('ALTER TABLE puzzle_attempts ADD COLUMN score REAL NOT NULL DEFAULT 0');
     db.exec('UPDATE puzzle_attempts SET score = solved');
+  }
+
+  const progressColumns = db
+    .prepare<[], { name: string }>('PRAGMA table_info(puzzle_progress)')
+    .all()
+    .map((column) => column.name);
+  if (progressColumns.length > 0 && !progressColumns.includes('hints')) {
+    db.exec('ALTER TABLE puzzle_progress ADD COLUMN hints INTEGER NOT NULL DEFAULT 0');
   }
 
   // Board themes and drop backdrops arrived after the first preference column.

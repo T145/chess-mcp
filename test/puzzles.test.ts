@@ -10,6 +10,7 @@ import { describe, expect, it } from 'vitest';
 import type { FetchLike } from '../src/shared/fetch.js';
 import {
   attemptPuzzle,
+  hintFor,
   parseLichessCsvLine,
   puzzleView,
   type StoredPuzzle
@@ -42,6 +43,40 @@ describe('Lichess puzzle rows', { tags: ['integration'] }, () => {
 
   it('exposes the setup move for board highlighting', () => {
     expect(puzzleView(samplePuzzle()).lastMove).toEqual({ from: 'e8', to: 'd7' });
+  });
+});
+
+describe('puzzle hints', { tags: ['integration'] }, () => {
+  it('gives a piece hint first, then the destination square', () => {
+    const puzzle = samplePuzzle();
+    const first = hintFor(puzzle, 0, 1);
+    expect(first.level).toBe(1);
+    expect(first.from).toBe('a2');
+    expect(first.to).toBeUndefined();
+    expect(first.text).toContain('bishop');
+    expect(first.text).toContain('a2');
+    expect(first.text).toContain('mate');
+    expect(first.theme).toBe('mate');
+
+    const second = hintFor(puzzle, 0, 2);
+    expect(second.level).toBe(2);
+    expect(second.from).toBe('a2');
+    expect(second.to).toBe('e6');
+    expect(second.text).toBe('Move the bishop from a2 to e6.');
+  });
+
+  it('rebuilds the position at a later step and clamps the level', () => {
+    const puzzle = samplePuzzle();
+    const later = hintFor(puzzle, 1, 5);
+    expect(later.step).toBe(1);
+    expect(later.level).toBe(2);
+    expect(later.from).toBe('f7');
+    expect(later.to).toBe('f8');
+    expect(hintFor(puzzle, 1, 0).level).toBe(1);
+  });
+
+  it('refuses a step past the solution', () => {
+    expect(() => hintFor(samplePuzzle(), 2, 1)).toThrow(RangeError);
   });
 });
 

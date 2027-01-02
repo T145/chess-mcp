@@ -27,7 +27,7 @@ import {
   type UpdatePreferencesRequest,
   type UpdateProfileRequest
 } from '../shared/protocol.js';
-import type { PuzzleAttemptRequest, PuzzleStats } from '../shared/puzzles.js';
+import type { PuzzleAttemptRequest, PuzzleHintRequest, PuzzleStats } from '../shared/puzzles.js';
 
 const botSeatSchema = z.object({
   presetId: z.string().min(1).max(40),
@@ -174,6 +174,11 @@ export const puzzleAttemptSchema = z.object({
   move: z.string().regex(/^[a-h][1-8][a-h][1-8][qrbn]?$/u, 'Expected a UCI move'),
   step: z.number().int().min(0).max(40)
 }) satisfies z.ZodType<PuzzleAttemptRequest>;
+
+/** A hint request names the solver step it is for; the server derives the level. */
+export const puzzleHintSchema = z.object({
+  step: z.number().int().min(0).max(40)
+}) satisfies z.ZodType<PuzzleHintRequest>;
 
 const puzzleCounter = z.number().int().min(0).max(1_000_000);
 

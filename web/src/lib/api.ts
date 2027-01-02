@@ -48,6 +48,7 @@ import type {
 import type {
   PuzzleAttemptRequest,
   PuzzleAttemptResult,
+  PuzzleHintResponse,
   PuzzleQuery,
   PuzzleRatingResponse,
   PuzzleStats,
@@ -412,6 +413,14 @@ export const api = {
     return request(`/api/puzzles/${encodeURIComponent(id)}/attempt`, {
       method: 'POST',
       body: JSON.stringify(body)
+    });
+  },
+
+  /** A progressive hint for the solver move at `step`; recorded for the rating penalty. */
+  puzzleHint(id: string, step: number): Promise<PuzzleHintResponse> {
+    return request(`/api/puzzles/${encodeURIComponent(id)}/hint`, {
+      method: 'POST',
+      body: JSON.stringify({ step })
     });
   },
 

@@ -90,7 +90,8 @@ describe('PuzzleRatingStore', { tags: ['integration'] }, () => {
         before: 1200,
         delta: 20,
         puzzleRating: 1200,
-        score: 1
+        score: 1,
+        hinted: false
       });
 
       // A replay of the same puzzle is ignored.
@@ -171,9 +172,18 @@ function fakePuzzles(accountRating: PuzzleRating | null): {
         message: won ? 'Solved!' : null,
         rating:
           won && profileId
-            ? { rating: 1468, games: 13, before: 1456, delta: 12, puzzleRating: 800, score: 1 }
+            ? {
+                rating: 1468,
+                games: 13,
+                before: 1456,
+                delta: 12,
+                puzzleRating: 800,
+                score: 1,
+                hinted: false
+              }
             : null,
-        stats: null
+        stats: null,
+        hinted: false
       };
     },
     rating: () => accountRating
@@ -264,6 +274,85 @@ describe('PuzzleService rating', { tags: ['integration'] }, () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it('halves the rating score when a hint was used', () => {
+    const dir = tempDir();
+    const storage = new PuzzleStorage(dir);
+    const profiles = new ProfileStore({ dataDir: dir });
+    const easy: StoredPuzzle = { ...samplePuzzle(), id: 'eq1000', rating: 1000 };
+    storage.insertMany([easy]);
+    const service = new PuzzleService({ dataDir: dir, storage, enabled: true, log: () => {} });
+    try {
+      const clean = profiles.signup({ username: 'frank', password: 'correct horse' });
+      const hinted = profiles.signup({ username: 'grace', password: 'correct horse' });
+      const miss = profiles.signup({ username: 'heidi', password: 'correct horse' });
+
+      const cleanFirst = service.attempt('eq1000', 'a2e6', 0, clean.profile.id);
+      expect(cleanFirst.hinted).toBe(false);
+      const cleanWin = service.attempt('eq1000', 'f7f8', 1, clean.profile.id);
+      expect(cleanWin.rating?.score).toBe(1);
+      expect(cleanWin.rating?.hinted).toBe(false);
+      expect(cleanWin.rating?.delta).toBe(10);
+
+      const firstHint = service.hint('eq1000', 0, hinted.profile.id);
+      expect(firstHint.level).toBe(1);
+      const secondHint = service.hint('eq1000', 0, hinted.profile.id);
+      expect(secondHint.level).toBe(2);
+      expect(service.hint('eq1000', 0, hinted.profile.id).level).toBe(2);
+
+      const hintedFirst = service.attempt('eq1000', 'a2e6', 0, hinted.profile.id);
+      expect(hintedFirst.hinted).toBe(true);
+      const hintedWin = service.attempt('eq1000', 'f7f8', 1, hinted.profile.id);
+      expect(hintedWin.hinted).toBe(true);
+      expect(hintedWin.rating?.hinted).toBe(true);
+      expect(hintedWin.rating?.score).toBe(0.5);
+      // At equal-ish ratings the half score turns a gain into a small loss.
+      expect(hintedWin.rating?.delta).toBe(-10);
+      expect(hintedWin.rating?.delta).toBeLessThan(cleanWin.rating?.delta ?? 0);
+
+      // A hinted miss keeps the partial-credit fraction, halved as well.
+      service.hint('eq1000', 0, miss.profile.id);
+      expect(service.attempt('eq1000', 'a2e6', 0, miss.profile.id).rating).toBeNull();
+      const hintedMiss = service.attempt('eq1000', 'h2h4', 1, miss.profile.id);
+      expect(hintedMiss.rating?.hinted).toBe(true);
+      expect(hintedMiss.rating?.score).toBe(0.25);
+      expect(hintedMiss.rating?.delta).toBe(-20);
+    } finally {
+      service.dispose();
+      profiles.dispose();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('PuzzleService hints', { tags: ['integration'] }, () => {
+  it('requires the verified frontier and scopes hints per solver', () => {
+    const dir = tempDir();
+    const storage = new PuzzleStorage(dir);
+    const profiles = new ProfileStore({ dataDir: dir });
+    storage.insertMany([samplePuzzle()]);
+    const service = new PuzzleService({ dataDir: dir, storage, enabled: true, log: () => {} });
+    try {
+      const alice = profiles.signup({ username: 'ivan', password: 'correct horse' });
+      const aliceId = alice.profile.id;
+      expect(() => service.hint('00sHx', 1, aliceId)).toThrow(/in order/u);
+
+      const first = service.hint('00sHx', 0, aliceId);
+      expect(first.from).toBe('a2');
+      expect(service.hint('00sHx', 0, null, 'client-a').from).toBe('a2');
+
+      // The hint was recorded for the account, not for other solvers.
+      expect(service.attempt('00sHx', 'a2e6', 0, aliceId).hinted).toBe(true);
+      expect(service.attempt('00sHx', 'a2e6', 0, null, 'client-b').hinted).toBe(false);
+      expect(service.attempt('00sHx', 'a2e6', 0, null, 'client-a').hinted).toBe(true);
+
+      expect(() => service.hint('missing', 0, aliceId)).toThrow(/not found/u);
+    } finally {
+      service.dispose();
+      profiles.dispose();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });
 
 describe('PuzzleProgressStore', { tags: ['integration'] }, () => {
@@ -289,6 +378,26 @@ describe('PuzzleProgressStore', { tags: ['integration'] }, () => {
       store.advance({ profileId: null, clientKey: 'client-a' }, 'p1', 2);
       expect(store.step({ profileId: null, clientKey: 'client-a' }, 'p1')).toBe(2);
       expect(store.step({ profileId: null, clientKey: 'client-b' }, 'p1')).toBe(0);
+
+      // Hints are counted per solver and survive a reopen.
+      expect(store.hints(solver, 'p1')).toBe(0);
+      expect(store.recordHint(solver, 'p1')).toBe(1);
+      expect(store.recordHint(solver, 'p1')).toBe(2);
+      expect(store.hints(solver, 'p1')).toBe(2);
+      expect(store.hints({ profileId: 'someone-else', clientKey: '' }, 'p1')).toBe(0);
+      expect(store.recordHint({ profileId: null, clientKey: 'client-a' }, 'p1')).toBe(1);
+      expect(store.hints({ profileId: null, clientKey: 'client-a' }, 'p1')).toBe(1);
+      expect(store.hints({ profileId: null, clientKey: 'client-b' }, 'p1')).toBe(0);
+      // A hint recorded before any move still creates the frontier row at 0.
+      expect(store.step(solver, 'p2')).toBe(0);
+      store.recordHint(solver, 'p2');
+      expect(store.step(solver, 'p2')).toBe(0);
+      expect(store.hints(solver, 'p2')).toBe(1);
+      store.close();
+
+      store = new PuzzleProgressStore(dir);
+      expect(store.hints(solver, 'p1')).toBe(2);
+      expect(store.hints(solver, 'p2')).toBe(1);
       store.close();
 
       const db = openDatabase(dir);

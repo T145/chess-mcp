@@ -11,6 +11,8 @@ interface PuzzleRatingRecordInput {
    * totalSteps` for a miss. Clamped to [0, 1].
    */
   readonly score: number;
+  /** True when a hint was used; recorded so the update carries the penalty flag. */
+  readonly hinted?: boolean;
 }
 
 /** Minimal surface the service needs (easy to fake in tests). */
@@ -114,7 +116,8 @@ export class PuzzleRatingStore implements PuzzleRatingStoreLike {
         before: exchange.before,
         delta: exchange.delta,
         puzzleRating: Math.round(input.puzzleRating),
-        score
+        score,
+        hinted: input.hinted === true
       };
     })();
   }

@@ -1163,6 +1163,33 @@ five minutes (the page's **Refresh** button passes `refresh=1`). The analytics
 are pure functions in `src/profiles/overviewAnalytics.ts`, and the MCP tool
 `player_overview` renders the same summary for an agent holding a profile token.
 
+## Training plan
+
+The **Training** page (`/training`) turns the player overview and local
+training data into a personalized plan. It uses the same sign-in and linked
+Chess.com or Lichess account gate as the player overview (`GET
+/api/training-plan` answers `401` signed out, `400` without a link, and `503`
+when disabled). The plan is built from the linked account's recent games and
+ratings (the overview), the player's puzzle rating and counters from the local
+puzzle trainer, and the move labels and accuracy of completed local game
+reviews for games where the account holds a seat. Live games and unreviewed
+games are ignored, and no review is started.
+
+The pure planner in `src/training/plan.ts` chooses focus areas from the
+numbers: review blunders and misses, or a puzzle rating more than 150 points
+below the strongest game rating, call for **Tactics & blunder reduction**; a
+narrow or low-scoring main opening calls for **Opening repertoire**; a
+20-point win-rate gap between colours calls for **Colour balance**; a
+150-point gap between time-control ratings calls for **Time-control focus**;
+long, draw-heavy games call for **Endgame technique**. When fewer than two
+areas qualify it adds **Consistency & game review**, falling back to **Chess
+fundamentals** for a brand-new account. The three highest-priority areas are
+kept, spread across Monday to Friday with a Saturday review day and a Sunday
+rest day, and paired with milestones. Every activity links to an in-app page
+(`/puzzles`, `/analysis`, `/classroom`, `/learn`, `/`). The page switches
+between linked platforms, has a refresh button that bypasses the overview
+cache, and is also exposed as the `training_plan` MCP tool.
+
 ## Puzzles
 
 The **Puzzles** page (`/puzzles`) trains tactics against a local sample of the
@@ -1656,6 +1683,7 @@ courses are not games. A connecting client has both before its first tool call.
 | `list_platform_games`     | List recent finished games on the linked account (not the games stored here), with platform ids, combatants, ratings, and results.                                                                                                                                                          |
 | `import_platform_games`   | Import recent finished Chess.com or Lichess games into the local store, where they can be reviewed like local games.                                                                                                                                                                        |
 | `player_overview`         | Summarize a linked Chess.com or Lichess account: ratings, recent results, form, openings, average game length, and the style profile that describes how the player plays. Requires a profile token and a linked account.                                                                    |
+| `training_plan`           | Build a personalized training plan from the linked account's recent games, completed game reviews, and puzzle stats: focus areas, a weekly schedule, and milestones. Requires a profile token and a linked account.                                                                         |
 | `create_game`             | Start a game: claim white, black, or no seat (`as="none"` hotseat), with optional `time_control` presets, `fen` for a custom starting position, `bot`/`bot_rating` to play a bot (LLM vs bot), and session `profile_token`. Returns the game id and, when you hold a seat, your seat token. |
 | `join_game`               | Take an open seat in a game that already exists; use `create_game` to start one. Returns the game state and a seat token.                                                                                                                                                                   |
 | `list_games`              | List every game stored on this server, live and finished, with players, turn, status, and last move — the finished ones are what `review_game` takes.                                                                                                                                       |
@@ -1707,6 +1735,7 @@ Guest games still use the per-game seat token returned by create/join.
 | `GET /api/games`                                  | Public game list                                                                                                                                                                                                                                                                                                                                     |
 | `GET /api/auth/session`                           | Current signed-in profile, or `{ profile: null }`                                                                                                                                                                                                                                                                                                    |
 | `GET /api/overview`                               | Player overview for the signed-in account's linked Chess.com or Lichess account (`?platform=chesscom\|lichess&refresh=1`); `401` signed out, `400` when no account is linked                                                                                                                                                                         |
+| `GET /api/training-plan`                          | Personalized training plan for the signed-in account's linked Chess.com or Lichess account (`?platform=chesscom\|lichess&refresh=1`); `401` signed out, `400` when no account is linked                                                                                                                                                              |
 | `POST /api/auth/signup`                           | Create an account `{ username, password, name? }`; sets the session cookie                                                                                                                                                                                                                                                                           |
 | `POST /api/auth/signin`                           | Sign in `{ username, password }`; sets the session cookie                                                                                                                                                                                                                                                                                            |
 | `POST /api/auth/signout`                          | Delete the session and clear the cookie                                                                                                                                                                                                                                                                                                              |

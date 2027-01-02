@@ -5,6 +5,7 @@ import { UserError } from '../../errors.js';
 import { formatGameLine } from '../../format.js';
 import type { OverviewColorRecord, OverviewRating, PlayerOverview } from '../../shared/overview.js';
 import { CHESS_PLATFORMS, PLATFORM_LABELS } from '../../shared/platforms.js';
+import type { TrainingPlan } from '../../shared/training.js';
 import type { McpContext } from '../context.js';
 import { requireProfile } from '../gameHelpers.js';
 import { textResult } from '../result.js';
@@ -52,6 +53,32 @@ function overviewText(overview: Readonly<PlayerOverview>): string {
           .map((termination) => `${termination.label} (${termination.count})`)
           .join(', ')}`
   ];
+  return lines.join('\n');
+}
+
+/** Plain-text summary of a training plan for an MCP client. */
+function trainingText(plan: Readonly<TrainingPlan>): string {
+  const lines = [
+    `Training plan for @${plan.username} on ${PLATFORM_LABELS[plan.platform]}`,
+    plan.summary,
+    '',
+    `Focus areas (${plan.focusAreas.length}):`
+  ];
+  for (const focus of plan.focusAreas) {
+    lines.push(`- ${focus.title} [${focus.priority}]: ${focus.reason}`);
+    for (const item of focus.activities) {
+      const link = item.href === undefined ? '' : ` (${item.href})`;
+      lines.push(`  · ${item.title}${link}: ${item.description}`);
+    }
+  }
+  lines.push('', 'Weekly plan:');
+  for (const day of plan.weeklyPlan) {
+    lines.push(`- ${day.day} (${day.minutes} min) — ${day.focus}: ${day.activity}`);
+  }
+  lines.push('', 'Milestones:');
+  for (const milestone of plan.milestones) {
+    lines.push(`- ${milestone.title} (target: ${milestone.target})`);
+  }
   return lines.join('\n');
 }
 
@@ -362,6 +389,38 @@ export function registerProfileTools(server: McpServer, ctx: Readonly<McpContext
       const profile = requireProfile(profiles, profile_token);
       const overview = await ctx.overview.overview(profile.id, platform ?? null);
       return textResult(overviewText(overview));
+    }
+  );
+
+  server.registerTool(
+    'training_plan',
+    {
+      title: 'Build a personalized training plan',
+      description:
+        'Build a personalized training plan for a profile with a linked Chess.com or Lichess account: ' +
+        'focus areas with activities and links, a weekly schedule, and milestones. Uses the account’s ' +
+        'recent platform games, completed local game reviews, and puzzle stats.',
+      inputSchema: z.object({
+        profile_token: PROFILE_TOKEN,
+        platform: PLATFORM_INPUT.optional().describe(
+          'Optional linked platform: chesscom or lichess.'
+        ),
+        refresh: z
+          .boolean()
+          .optional()
+          .describe('Bypass the overview cache and rebuild from fresh data.')
+      }),
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true }
+    },
+    async ({ profile_token, platform, refresh }) => {
+      if (!ctx.training) throw new UserError('Training plans are not enabled on this server.');
+      const profile = requireProfile(profiles, profile_token);
+      const plan = await ctx.training.plan(
+        profile.id,
+        platform ?? null,
+        refresh === undefined ? {} : { refresh }
+      );
+      return textResult(trainingText(plan));
     }
   );
 }

@@ -1,8 +1,6 @@
 import type { Express } from 'express';
 
-import { UserError } from '../../errors.js';
-import { isChessPlatform } from '../../shared/platforms.js';
-import type { ChessPlatform } from '../../shared/protocol.js';
+import { platformQuery } from '../query.js';
 import { requireSession } from '../session.js';
 import type { ServerContext } from '../types.js';
 
@@ -15,20 +13,13 @@ export function registerOverviewRoutes(app: Express, ctx: Readonly<ServerContext
       return;
     }
     const profile = requireSession(ctx.profiles, req);
-
-    const rawPlatform = typeof req.query.platform === 'string' ? req.query.platform : '';
-    let platform: ChessPlatform | null = null;
-    if (rawPlatform.length > 0) {
-      if (!isChessPlatform(rawPlatform)) {
-        throw new UserError(`Unknown platform "${rawPlatform}". Use chesscom or lichess.`);
-      }
-      platform = rawPlatform;
-    }
-    const refresh = req.query.refresh === '1' || req.query.refresh === 'true';
+    const query = platformQuery(req);
 
     void (async () => {
       try {
-        const value = await overview.overview(profile.id, platform, { refresh });
+        const value = await overview.overview(profile.id, query.platform, {
+          refresh: query.refresh
+        });
         res.json({ overview: value });
       } catch (error) {
         next(error);

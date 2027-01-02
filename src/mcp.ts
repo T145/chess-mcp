@@ -17,6 +17,7 @@ import { registerResearchTools } from './research/mcp/tools/researchTools.js';
 import type { ReviewRoutes } from './review/service.js';
 import type { GameStore } from './store.js';
 import type { TablebaseRoutes } from './tablebase/service.js';
+import type { TrainingPlanRoutes } from './training/service.js';
 import { VERSION } from './version.js';
 
 /**
@@ -25,8 +26,8 @@ import { VERSION } from './version.js';
  * `bots` is the installer probe used by create_game to seat a bot; null when
  * the server runs with --no-bots. `research` adds the read_url tool; null when
  * the server was started without a web reader. `coach` adds the live-coaching
- * tools, `tablebase` adds probe_tablebase, and `overview` adds player_overview;
- * null disables them.
+ * tools, `tablebase` adds probe_tablebase, `overview` adds player_overview, and
+ * `training` adds training_plan; null disables them.
  */
 export function createMcpServer(
   store: Readonly<GameStore>,
@@ -37,7 +38,8 @@ export function createMcpServer(
   research: Readonly<WebReaderRoutes> | null = null,
   coach: Readonly<CoachRoutes> | null = null,
   tablebase: Readonly<TablebaseRoutes> | null = null,
-  overview: Readonly<PlayerOverviewRoutes> | null = null
+  overview: Readonly<PlayerOverviewRoutes> | null = null,
+  training: Readonly<TrainingPlanRoutes> | null = null
 ): McpServer {
   const server = new McpServer(
     {
@@ -56,7 +58,8 @@ export function createMcpServer(
     research,
     coach,
     tablebase,
-    overview
+    overview,
+    training
   };
   registerProfileTools(server, ctx);
   registerGameTools(server, ctx);

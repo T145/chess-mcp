@@ -149,4 +149,18 @@ describe('the app shell', { tags: ['component'] }, () => {
     expect(screen.getByRole('heading', { name: 'Sign in to see your overview' })).toBeTruthy();
     expect(window.location.pathname).toBe('/overview');
   });
+
+  it('opens the Training plan page from the sidebar', async () => {
+    window.history.replaceState(null, '', '/');
+    render(<App />);
+    await screen.findByRole('heading', { name: 'No games yet' });
+
+    fireEvent.click(screen.getByRole('link', { name: 'Training' }));
+
+    expect(await screen.findByRole('heading', { name: 'Training plan' })).toBeTruthy();
+    expect(
+      screen.getByRole('heading', { name: 'Sign in to build your training plan' })
+    ).toBeTruthy();
+    expect(window.location.pathname).toBe('/training');
+  });
 });

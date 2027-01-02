@@ -10,6 +10,7 @@ import type { WebReaderRoutes } from './research/reader.js';
 import type { ReviewRoutes } from './review/service.js';
 import type { GameStore } from './store.js';
 import type { TablebaseRoutes } from './tablebase/service.js';
+import type { TrainingPlanRoutes } from './training/service.js';
 
 interface StdioMcpOptions {
   readonly store: Readonly<GameStore>;
@@ -17,6 +18,8 @@ interface StdioMcpOptions {
   readonly profiles?: Readonly<ProfileRoutes> | null;
   /** Player overview for linked platform accounts; null when disabled. */
   readonly overview?: Readonly<PlayerOverviewRoutes> | null;
+  /** Personalized training plan; null when disabled. */
+  readonly training?: Readonly<TrainingPlanRoutes> | null;
   /** Bot installer probe for create_game's bot option; null with --no-bots. */
   readonly bots?: Readonly<BotInstallStatus> | null;
   /** Web research behind read_url; omitted in tests that have no reader. */
@@ -55,7 +58,8 @@ export function serveStdioMcp(options: Readonly<StdioMcpOptions>): StdioMcpHandl
         options.research ?? null,
         options.coach ?? null,
         options.tablebase ?? null,
-        options.overview ?? null
+        options.overview ?? null,
+        options.training ?? null
       ),
     {
       ...(options.transport ? { transport: options.transport } : {}),

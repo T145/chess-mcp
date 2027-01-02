@@ -16,6 +16,7 @@ import { PlatformService } from '../profiles/platforms.js';
 import { PlayerOverviewService } from '../profiles/overview.js';
 import { ProfileStore } from '../profiles/store.js';
 import type { GameStore } from '../store.js';
+import { TrainingPlanService } from '../training/service.js';
 import { registerAnalysisRoutes } from './routes/analysis.js';
 import { registerAnalysisLibraryRoutes } from './routes/analysisLibrary.js';
 import { registerAuthRoutes } from './routes/auth.js';
@@ -27,6 +28,7 @@ import { registerOverviewRoutes } from './routes/overview.js';
 import { registerPuzzleRoutes } from './routes/puzzles.js';
 import { registerSystemRoutes } from './routes/system.js';
 import { registerTablebaseRoutes } from './routes/tablebase.js';
+import { registerTrainingRoutes } from './routes/training.js';
 import type { AppOptions, ServerContext } from './types.js';
 
 // Re-exported so callers keep importing the public types from the app module.
@@ -66,6 +68,18 @@ export function createApp(store: Readonly<GameStore>, options: AppOptions = {}):
     options.overview === undefined
       ? new PlayerOverviewService({ profiles, platforms })
       : options.overview;
+  const training =
+    options.training === undefined
+      ? overview === null
+        ? null
+        : new TrainingPlanService({
+            overview,
+            profiles,
+            review: options.review ?? null,
+            puzzles: options.puzzles ?? null,
+            store
+          })
+      : options.training;
   const mcpHandler = createMcpHandler(() =>
     createMcpServer(
       store,
@@ -76,7 +90,8 @@ export function createApp(store: Readonly<GameStore>, options: AppOptions = {}):
       options.research ?? null,
       coach,
       tablebase,
-      overview
+      overview,
+      training
     )
   );
   const nodeHandler = toNodeHandler(mcpHandler);
@@ -108,6 +123,7 @@ export function createApp(store: Readonly<GameStore>, options: AppOptions = {}):
     profiles,
     platforms,
     overview,
+    training,
     review: options.review ?? null,
     pieceThemes: options.pieceThemes ?? null,
     boards: options.boards ?? null,
@@ -134,6 +150,7 @@ export function createApp(store: Readonly<GameStore>, options: AppOptions = {}):
   registerCourseRoutes(app, ctx);
   registerOverviewRoutes(app, ctx);
   registerPuzzleRoutes(app, ctx);
+  registerTrainingRoutes(app, ctx);
 
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'Not found' });

@@ -22,6 +22,7 @@ import type { TablebaseResponse } from '../../../src/shared/tablebase';
 import { isRecord } from '../../../src/shared/guards';
 import type { PieceThemeCatalogResponse } from '../../../src/shared/pieceThemes';
 import type { OverviewResponse } from '../../../src/shared/overview';
+import type { TrainingPlanResponse } from '../../../src/shared/training';
 import type {
   CourseProgressResponse,
   CourseResponse,
@@ -311,6 +312,20 @@ export const api = {
     if (refresh) params.set('refresh', '1');
     const query = params.toString();
     return request(`/api/overview${query.length > 0 ? `?${query}` : ''}`, { cache: 'no-store' });
+  },
+
+  /**
+   * The signed-in account's personalized training plan from a linked platform
+   * account (the first link when `platform` is omitted).
+   */
+  getTrainingPlan(platform?: ChessPlatform, refresh = false): Promise<TrainingPlanResponse> {
+    const params = new URLSearchParams();
+    if (platform !== undefined) params.set('platform', platform);
+    if (refresh) params.set('refresh', '1');
+    const query = params.toString();
+    return request(`/api/training-plan${query.length > 0 ? `?${query}` : ''}`, {
+      cache: 'no-store'
+    });
   },
 
   swapSeats(id: string, token?: string): Promise<SwapSeatsResponse> {

@@ -29,6 +29,7 @@ import { serveStdioMcp } from './stdio.js';
 import { resolveDataDir } from './storage.js';
 import { GameStore } from './store.js';
 import { TablebaseService } from './tablebase/service.js';
+import { TrainingPlanService } from './training/service.js';
 import { BoardAssetService } from './boards/service.js';
 import { PieceThemeAssetService } from './pieceThemes/service.js';
 import { runStartupTasks, type StartupTask } from './startup.js';
@@ -258,6 +259,13 @@ async function main(): Promise<void> {
     maia,
     log
   });
+  const training = new TrainingPlanService({
+    overview,
+    profiles,
+    review,
+    puzzles,
+    store
+  });
   const bots = options.bots
     ? new BotDriver({
         store,
@@ -317,6 +325,7 @@ async function main(): Promise<void> {
     profiles,
     platforms,
     overview,
+    training,
     engine,
     bots: botStatus,
     research,
@@ -341,6 +350,7 @@ async function main(): Promise<void> {
         review,
         profiles,
         overview,
+        training,
         bots: botStatus,
         research,
         coach,

@@ -41,6 +41,9 @@ const LearnPage = lazyPage(() =>
 const OverviewPage = lazyPage(() =>
   import('./components/OverviewPage').then((module) => ({ default: module.OverviewPage }))
 );
+const TrainingPage = lazyPage(() =>
+  import('./components/TrainingPage').then((module) => ({ default: module.TrainingPage }))
+);
 const NewGameDialog = lazyPage(() =>
   import('./components/NewGameDialog').then((module) => ({ default: module.NewGameDialog }))
 );
@@ -111,6 +114,7 @@ export function App() {
   const classroom = pathname === '/classroom';
   const learnPage = pathname === '/learn';
   const overviewPage = pathname === '/overview';
+  const trainingPage = pathname === '/training';
   const themesPage = pathname === '/themes';
   const puzzlesPage = pathname === '/puzzles';
   const analysisPage = pathname === '/analysis';
@@ -234,6 +238,13 @@ export function App() {
               <LearnPage />
             ) : overviewPage ? (
               <OverviewPage
+                account={account}
+                onOpenAccount={() => {
+                  setAccountOpen(true);
+                }}
+              />
+            ) : trainingPage ? (
+              <TrainingPage
                 account={account}
                 onOpenAccount={() => {
                   setAccountOpen(true);

@@ -12,6 +12,7 @@ import type { PlayerOverviewRoutes } from '../profiles/overview.js';
 import type { ProfileRoutes } from '../profiles/store.js';
 import type { WebReaderRoutes } from '../research/reader.js';
 import type { ReviewRoutes } from '../review/service.js';
+import type { TrainingPlanRoutes } from '../training/service.js';
 import type { OpeningLine } from '../shared/openings.js';
 import type { EngineStatus, OpeningStatus } from '../shared/protocol.js';
 import type {
@@ -119,6 +120,8 @@ export interface AppOptions {
   readonly platforms?: PlatformRoutes | null;
   /** Player overview; defaults to the public overview service, null disables it. */
   readonly overview?: PlayerOverviewRoutes | null;
+  /** Personalized training plan; defaults to the planner over the other services, null disables it. */
+  readonly training?: TrainingPlanRoutes | null;
   /** Engine used by the course endpoint's read-only analyze_position tool. */
   readonly engine?: PositionEngine | null;
   /** Answers whether a bot preset's engine is installed on this machine. */
@@ -148,6 +151,8 @@ export interface ServerContext {
   readonly platforms: PlatformRoutes;
   /** Player overview for linked platform accounts; null when disabled. */
   readonly overview: PlayerOverviewRoutes | null;
+  /** Personalized training plan; null when disabled. */
+  readonly training: TrainingPlanRoutes | null;
   readonly review: ReviewRoutes | null;
   readonly pieceThemes: PieceThemeRoutes | null;
   readonly boards: BoardRoutes | null;

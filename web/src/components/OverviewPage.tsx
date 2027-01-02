@@ -10,6 +10,8 @@ import type { StoredAccount } from '../lib/account';
 import { api } from '../lib/api';
 import { errorMessage } from '../lib/errors';
 import { platformLabel, platformProfileUrl } from '../lib/platforms';
+import { Link } from '../lib/router';
+import { AccountGate } from './AccountGate';
 import { ProfileAvatar } from './ProfileAvatar';
 
 interface OverviewPageProps {
@@ -48,28 +50,6 @@ function formatDate(millis: number): string {
     month: 'short',
     day: 'numeric'
   });
-}
-
-function GatePanel({
-  title,
-  children,
-  actionLabel,
-  onAction
-}: Readonly<{
-  title: string;
-  children: string;
-  actionLabel: string;
-  onAction: () => void;
-}>) {
-  return (
-    <div className="panel p-6">
-      <h2 className="text-lg font-semibold text-ink">{title}</h2>
-      <p className="mt-2 max-w-2xl text-sm leading-6 text-muted">{children}</p>
-      <button type="button" className="btn btn-primary mt-4" onClick={onAction}>
-        {actionLabel}
-      </button>
-    </div>
-  );
 }
 
 function ColorRecord({ label, record }: Readonly<{ label: string; record: OverviewColorRecord }>) {
@@ -265,49 +245,14 @@ interface OverviewResultState {
 }
 
 interface OverviewBodyProps {
-  readonly signedIn: boolean;
-  readonly linkedCount: number;
   readonly loading: boolean;
   readonly error: string | null;
   readonly overview: PlayerOverview | null;
-  readonly onOpenAccount: () => void;
   readonly onRetry: () => void;
 }
 
-/** The body's states, kept as early returns so the gate logic reads top-down. */
-function OverviewBody({
-  signedIn,
-  linkedCount,
-  loading,
-  error,
-  overview,
-  onOpenAccount,
-  onRetry
-}: OverviewBodyProps) {
-  if (!signedIn) {
-    return (
-      <GatePanel
-        title="Sign in to see your overview"
-        actionLabel="Sign in"
-        onAction={onOpenAccount}
-      >
-        Your player overview is built from a linked Chess.com or Lichess account. Sign in or create
-        a local account from the sidebar, then link a platform account.
-      </GatePanel>
-    );
-  }
-  if (linkedCount === 0) {
-    return (
-      <GatePanel
-        title="Link a Chess.com or Lichess account"
-        actionLabel="Open account"
-        onAction={onOpenAccount}
-      >
-        Link a Chess.com or Lichess account in your profile to see your player overview. Games you
-        have played on the platform are read from its public API; nothing is posted there.
-      </GatePanel>
-    );
-  }
+/** The loading, error, and loaded states once the account gates pass. */
+function OverviewBody({ loading, error, overview, onRetry }: OverviewBodyProps) {
   if (loading) {
     return <p className="panel p-6 text-sm text-muted">Reading your linked account…</p>;
   }
@@ -419,6 +364,9 @@ export function OverviewPage({ account, onOpenAccount }: OverviewPageProps) {
                 ))}
               </div>
             )}
+            <Link to="/training" className="btn btn-ghost py-1.5 text-xs">
+              Training plan
+            </Link>
             <button
               type="button"
               className="btn btn-secondary py-1.5 text-xs"
@@ -433,15 +381,9 @@ export function OverviewPage({ account, onOpenAccount }: OverviewPageProps) {
         )}
       </header>
 
-      <OverviewBody
-        signedIn={account !== null}
-        linkedCount={links.length}
-        loading={loading}
-        error={error}
-        overview={overview}
-        onOpenAccount={onOpenAccount}
-        onRetry={retry}
-      />
+      <AccountGate purpose="overview" account={account} onOpenAccount={onOpenAccount}>
+        <OverviewBody loading={loading} error={error} overview={overview} onRetry={retry} />
+      </AccountGate>
     </div>
   );
 }

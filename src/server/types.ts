@@ -17,6 +17,7 @@ import type { OpeningLine } from '../shared/openings.js';
 import type { EngineStatus, OpeningStatus } from '../shared/protocol.js';
 import type {
   ChessComPuzzleResponse,
+  DailyPuzzleCalendarDay,
   PuzzleAttemptResult,
   PuzzleHint,
   PuzzleHistoryEntry,
@@ -57,10 +58,16 @@ export interface PuzzleRoutes {
    */
   next(query?: Readonly<PuzzleQuery>, skipAttemptedBy?: string | null): PuzzleView | null;
   /**
-   * Chess.com's daily puzzle, stored locally so attempts can be checked.
-   * Optional for older fakes; the route answers 503 when it is absent.
+   * Chess.com's daily puzzle for a date (default today), stored locally so
+   * attempts can be checked. Optional for older fakes; the route answers 503
+   * when it is absent.
    */
-  daily?(options?: Readonly<{ refresh?: boolean }>): Promise<ChessComPuzzleResponse>;
+  daily?(options?: Readonly<{ refresh?: boolean; date?: string }>): Promise<ChessComPuzzleResponse>;
+  /**
+   * Stored Chess.com daily puzzles with the signed-in account's completion
+   * marks. Optional for older fakes; the route answers `{ days: [] }`.
+   */
+  dailyCalendar?(profileId?: string | null): readonly DailyPuzzleCalendarDay[];
   /** A random past Chess.com puzzle, fetched and stored on every call. */
   random?(): Promise<ChessComPuzzleResponse>;
   /**

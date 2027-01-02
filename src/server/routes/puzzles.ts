@@ -1,6 +1,7 @@
 import type { Express } from 'express';
 
 import type {
+  DailyPuzzleCalendarResponse,
   PuzzleHintResponse,
   PuzzleHistoryResponse,
   PuzzleRatingResponse,
@@ -123,6 +124,14 @@ export function registerPuzzleRoutes(app: Express, ctx: Readonly<ServerContext>)
     res.json({ puzzle });
   });
 
+  app.get('/api/puzzles/daily/calendar', (req, res) => {
+    const profile = sessionProfile(ctx.profiles, req);
+    const body: DailyPuzzleCalendarResponse = {
+      days: puzzles?.dailyCalendar?.(profile?.id ?? null) ?? []
+    };
+    res.json(body);
+  });
+
   app.get('/api/puzzles/daily', (req, res, next) => {
     const daily = puzzles?.daily?.bind(puzzles);
     if (!daily) {
@@ -130,9 +139,15 @@ export function registerPuzzleRoutes(app: Express, ctx: Readonly<ServerContext>)
       return;
     }
     const refresh = req.query.refresh === '1' || req.query.refresh === 'true';
+    const date = typeof req.query.date === 'string' ? req.query.date : undefined;
     void (async () => {
       try {
-        res.json(await daily(refresh ? { refresh: true } : {}));
+        res.json(
+          await daily({
+            ...(refresh ? { refresh: true } : {}),
+            ...(date === undefined ? {} : { date })
+          })
+        );
       } catch (error) {
         next(error);
       }

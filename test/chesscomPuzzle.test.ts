@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   chessComDailyId,
-  chessComRandomId,
+  isUtcDate,
   parseChessComPuzzle,
   utcDate
 } from '../src/puzzles/chesscom.js';
@@ -51,23 +51,23 @@ describe('Chess.com puzzle payloads', { tags: ['integration'] }, () => {
     expect(second.solved).toBe(true);
   });
 
-  it('derives a stable random id from the publish date and page', () => {
+  it('keys a random past puzzle by its own UTC date, like the daily puzzle', () => {
     const first = parseChessComPuzzle(CHESSCOM_RANDOM, 'random');
     const second = parseChessComPuzzle({ ...CHESSCOM_RANDOM }, 'random');
 
-    expect(first.stored.id).toMatch(/^chesscom-random-2013-07-08-[0-9a-f]{8}$/u);
+    expect(first.stored.id).toBe('chesscom-daily-2013-07-08');
     expect(second.stored.id).toBe(first.stored.id);
     expect(first.stored.moves).toBe('d6h6 h7g8 f5e7');
     expect(first.stored.title).toBe('The Right Pieces At The Right Time');
     expect(first.meta.publishTime).toBe(1_373_266_800_000);
-    expect(chessComRandomId(1_373_266_800_000, CHESSCOM_RANDOM.url, CHESSCOM_RANDOM.pgn)).toBe(
-      first.stored.id
-    );
   });
 
   it('names daily ids by UTC date', () => {
     expect(utcDate(1_798_790_400_000)).toBe('2027-01-01');
     expect(chessComDailyId(1_798_790_400_000)).toBe('chesscom-daily-2027-01-01');
+    expect(isUtcDate('2027-01-01')).toBe(true);
+    expect(isUtcDate('2027-02-30')).toBe(false);
+    expect(isUtcDate('today')).toBe(false);
   });
 
   it('rejects unreadable or unsupported payloads', () => {

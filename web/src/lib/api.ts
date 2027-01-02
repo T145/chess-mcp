@@ -64,6 +64,7 @@ import type {
 } from '../../../src/shared/protocol';
 import type {
   ChessComPuzzleResponse,
+  DailyPuzzleCalendarResponse,
   PuzzleAttemptRequest,
   PuzzleAttemptResult,
   PuzzleHintResponse,
@@ -562,9 +563,23 @@ export const api = {
     return request(`/api/puzzles/next${search.length > 0 ? `?${search}` : ''}`);
   },
 
-  /** Chess.com's daily puzzle, stored locally so attempts can be checked. */
-  getDailyPuzzle(refresh = false): Promise<ChessComPuzzleResponse> {
-    return request(`/api/puzzles/daily${refresh ? '?refresh=1' : ''}`);
+  /**
+   * Chess.com's daily puzzle for a date (default today), stored locally so
+   * attempts can be checked. `refresh` re-fetches today's puzzle.
+   */
+  getDailyPuzzle(
+    options: Readonly<{ date?: string; refresh?: boolean }> = {}
+  ): Promise<ChessComPuzzleResponse> {
+    const params = new URLSearchParams();
+    if (options.date) params.set('date', options.date);
+    if (options.refresh) params.set('refresh', '1');
+    const query = params.toString();
+    return request(`/api/puzzles/daily${query.length > 0 ? `?${query}` : ''}`);
+  },
+
+  /** Stored Chess.com daily puzzles with the signed-in account's check marks. */
+  getDailyCalendar(): Promise<DailyPuzzleCalendarResponse> {
+    return request('/api/puzzles/daily/calendar', { cache: 'no-store' });
   },
 
   /** A random past Chess.com puzzle, fetched and stored on every call. */

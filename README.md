@@ -1223,8 +1223,10 @@ attempt and rates the puzzle, while a signed-out solver may simply retry. The
 page filters by rating (±200) and Lichess theme, tracks solved/attempted/streak
 counters (per account when signed in, `localStorage` when signed out), and links
 each puzzle to its source game. Because the sample is stored in SQLite, solving
-works offline after the one-time import. On demand, the page can also pull
-Chess.com's daily and random puzzles (see below).
+works offline after the one-time import. Chess.com's daily and random puzzles are
+stored alongside it and join the same training pool (see below). In the sidebar,
+selecting **Puzzles** reveals a submenu with **Practice** (`/puzzles`) and
+**Daily Puzzle** (`/puzzles/daily`).
 
 ### Puzzle ELO
 
@@ -1270,15 +1272,39 @@ and highlights the piece (or the move arrow at level 2).
 random past puzzle from `/pub/puzzle/random`. Each response carries the stored
 puzzle plus its Chess.com metadata (`title`, `url`, `publishTime`, `imageUrl`).
 The puzzle is upserted into the local index under source `chesscom` so the
-ordinary attempt endpoint checks its moves; daily puzzles are keyed
-`chesscom-daily-YYYY-MM-DD` by publish date, and random puzzles get a stable id
-from the publish date and a digest of their page or PGN. Today's stored daily
-puzzle answers without a network call unless `?refresh=1` is passed. Chess.com
-publishes no rating for these puzzles, so they are stored unrated (internal
-rating 0, exposed as `rating: null`), never selected by `/api/puzzles/next`, and
-never move a signed-in account's rating; counters, streaks, hints, and attempts
-still work. The Puzzles page has **Daily puzzle** and **Random puzzle** buttons
-and shows the puzzle's title as a link to its Chess.com page.
+ordinary attempt endpoint checks its moves. Chess.com has one daily puzzle per
+UTC date, so every Chess.com row is keyed `chesscom-daily-YYYY-MM-DD` by publish
+date: a random past puzzle is that day's daily puzzle, and its id matches the
+daily entry for the same date. Today's stored daily puzzle answers without a
+network call unless `?refresh=1` is passed; `?date=YYYY-MM-DD` serves a date's
+stored puzzle (or rejects with a clear message when that day is not stored,
+because Chess.com's public API only publishes today's puzzle and a random past
+one). Chess.com publishes no rating for these puzzles, so they are stored
+unrated (internal rating 0, exposed as `rating: null`) and never move a signed-in
+account's rating; counters, streaks, hints, and attempts still work.
+
+Chess.com puzzles are part of the total training pool: `PuzzleStorage.next`
+treats unrated rows as wildcards in every rating band and skips puzzles the
+account already solved in `puzzle_history`, so `/api/puzzles/next` can serve
+them alongside Lichess puzzles. Theme filters still require the puzzle to carry
+that theme, and the pool only serves once the Lichess index is ready.
+
+### Daily Puzzle page
+
+The **Daily Puzzle** page (`/puzzles/daily`) shows today's Chess.com daily puzzle
+(or a stored day picked from the calendar, or a random past puzzle fetched with
+**Random past puzzle**, which also adds its day to the archive and pool). Solving
+the puzzle reveals a month calendar of the stored Chess.com daily archive:
+playable days are clickable, completed days carry a check mark, and month arrows
+move between months. The calendar is seeded from the puzzles stored locally, so
+previous days are available once they have been fetched or opened on this
+machine.
+
+`GET /api/puzzles/daily/calendar` returns `{ days: [{ date, title, completed }] }`
+for every stored Chess.com daily puzzle, oldest first. Signed-in accounts record
+each solved daily in `puzzle_daily_done`, which backs the check marks and is
+kept apart from attempt history (clearing history keeps the marks); signed-out
+play keeps completion dates in the browser's `localStorage`.
 
 ### Puzzle metadata
 
@@ -1321,7 +1347,10 @@ returns the newest attempts first (`{ history: [] }` while signed out or when
 history is off) and `DELETE /api/puzzles/history` clears the account's history.
 Signed-out play keeps the same entries in the browser's `localStorage`. The
 Puzzles page shows the latest attempts under the counters with a Clear history
-button and refreshes them after each settled attempt.
+button and refreshes them after each settled attempt. Solved Chess.com daily
+puzzles are additionally marked in `puzzle_daily_done` for the daily calendar's
+check marks; that table cascades with the account and is unaffected by clearing
+history.
 
 ## Game review
 
@@ -1776,8 +1805,9 @@ Guest games still use the per-game seat token returned by create/join.
 | `POST /api/puzzles/stats/reset`                   | Zero the signed-in account's counters                                                                                                                                                                                                                                                                                                                |
 | `POST /api/puzzles/install`                       | Retry the Lichess puzzle download/import                                                                                                                                                                                                                                                                                                             |
 | `GET /api/puzzles/next?rating=…&theme=…`          | Random puzzle near a rating and/or carrying a theme; signed-in callers default to their band and prefer unrated puzzles                                                                                                                                                                                                                              |
-| `GET /api/puzzles/daily`                          | Chess.com's daily puzzle (stored locally, unrated, with its title/url/publish time/image); `?refresh=1` re-fetches today's copy                                                                                                                                                                                                                      |
-| `GET /api/puzzles/random`                         | A random past Chess.com puzzle, fetched and stored on every call                                                                                                                                                                                                                                                                                     |
+| `GET /api/puzzles/daily`                          | Chess.com's daily puzzle for today or `?date=YYYY-MM-DD` when stored (unrated, with its title/url/publish time/image); `?refresh=1` re-fetches today's copy                                                                                                                                                                                          |
+| `GET /api/puzzles/daily/calendar`                 | Stored Chess.com daily puzzles oldest first: `{ days: [{ date, title, completed }] }`, with `completed` from the signed-in account's marks                                                                                                                                                                                                           |
+| `GET /api/puzzles/random`                         | A random past Chess.com puzzle, fetched and stored under its date (it also joins the puzzle pool and daily archive)                                                                                                                                                                                                                                  |
 | `POST /api/puzzles/:id/hint`                      | Progressive hint for the solver move at `{ step }` within the verified frontier; recorded for the rating penalty                                                                                                                                                                                                                                     |
 | `GET /api/puzzles/history?limit=…`                | The signed-in account's recent settled attempts newest first: puzzle, themes, solved/missed, score, steps, hints, rating delta, time (`{ history: [] }` when signed out)                                                                                                                                                                             |
 | `DELETE /api/puzzles/history`                     | Clear the signed-in account's attempt history                                                                                                                                                                                                                                                                                                        |

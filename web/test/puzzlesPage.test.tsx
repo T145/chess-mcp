@@ -79,7 +79,7 @@ const mocks = vi.hoisted(() => {
     nextPuzzle: vi.fn<() => Promise<{ puzzle: PuzzleView | null }>>(),
     attemptPuzzle: vi.fn<() => Promise<PuzzleAttemptResult>>(),
     puzzleHint: vi.fn<() => Promise<{ hint: PuzzleHint }>>(),
-    getDailyPuzzle: vi.fn<() => Promise<ChessComPuzzleResponse>>(),
+    getDailyPuzzle: vi.fn<(options?: unknown) => Promise<ChessComPuzzleResponse>>(),
     getRandomPuzzle: vi.fn<() => Promise<ChessComPuzzleResponse>>(),
     getPuzzleRating: vi.fn<() => Promise<PuzzleRatingResponse>>(),
     getPuzzleStats: vi.fn<() => Promise<PuzzleStatsResponse>>(),
@@ -159,7 +159,7 @@ beforeEach(() => {
   mocks.api.getDailyPuzzle.mockResolvedValue(CHESSCOM_DAILY);
   mocks.api.getRandomPuzzle.mockResolvedValue({
     ...CHESSCOM_DAILY,
-    puzzle: { ...CHESSCOM_DAILY.puzzle, id: 'chesscom-random-2013-07-08-abc' },
+    puzzle: { ...CHESSCOM_DAILY.puzzle, id: 'chesscom-daily-2013-07-08' },
     meta: { ...CHESSCOM_DAILY.meta, title: 'The Right Pieces At The Right Time' }
   });
   mocks.api.resetPuzzleStats.mockResolvedValue({
@@ -281,16 +281,32 @@ describe('puzzle counters', { tags: ['component'] }, () => {
     expect(mocks.api.puzzleHint).toHaveBeenCalledWith('p1', 0);
   });
 
-  it('loads the Chess.com daily puzzle with its title and no rating chip', async () => {
+  it('links to the Daily Puzzle page instead of loading it inline', async () => {
     render(<PuzzlesPage account={null} />);
     await screen.findByTestId('board');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Daily puzzle' }));
+    const link = screen.getByRole('link', { name: 'Daily puzzle' });
+    expect(link.getAttribute('href')).toBe('/puzzles/daily');
+    expect(mocks.api.getDailyPuzzle).not.toHaveBeenCalled();
+  });
+
+  it('shows a Chess.com puzzle served from the pool with its title and source link', async () => {
+    mocks.api.nextPuzzle.mockResolvedValue({
+      puzzle: {
+        ...PUZZLE,
+        id: 'chesscom-daily-2027-01-01',
+        rating: null,
+        source: 'chesscom',
+        title: 'The New You',
+        sourceUrl: 'https://www.chess.com/daily/2027-01-01'
+      }
+    });
+    render(<PuzzlesPage account={null} />);
 
     const link = await screen.findByRole('link', { name: 'The New You' });
     expect(link.getAttribute('href')).toBe('https://www.chess.com/daily/2027-01-01');
+    expect(screen.getByText('Chess.com puzzle')).toBeTruthy();
     expect(screen.queryByText('800 rated')).toBeNull();
-    expect(mocks.api.getDailyPuzzle).toHaveBeenCalledTimes(1);
 
     fireEvent.click(screen.getByTestId('board'));
     await waitFor(() => {

@@ -88,6 +88,20 @@ export interface ChessComPuzzleResponse {
   readonly meta: ChessComPuzzleMeta;
 }
 
+/** One day in the local Chess.com daily-puzzle archive. */
+export interface DailyPuzzleCalendarDay {
+  /** UTC date, e.g. "2027-01-01". */
+  readonly date: string;
+  readonly title: string | null;
+  /** True when the signed-in account solved this day's puzzle. */
+  readonly completed: boolean;
+}
+
+/** Response for `GET /api/puzzles/daily/calendar`. */
+export interface DailyPuzzleCalendarResponse {
+  readonly days: readonly DailyPuzzleCalendarDay[];
+}
+
 export interface PuzzleQuery {
   /** Target rating; the server searches a ±200 window. */
   readonly rating?: number;

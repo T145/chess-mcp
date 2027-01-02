@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 
-import type { MoveInput, MoveRecord } from '../../../src/shared/protocol';
+import type { MoveInput } from '../../../src/shared/protocol';
 import type {
   ChessComPuzzleMeta,
   PuzzleHint,
@@ -19,8 +19,9 @@ import { api } from '../lib/api';
 import type { StoredAccount } from '../lib/account';
 import { errorMessage } from '../lib/errors';
 import { prependPuzzleHistory, readPuzzleHistory, writePuzzleHistory } from '../lib/puzzleHistory';
-import { useFitSquare } from '../lib/useFitSquare';
-import { Board } from './Board';
+import { moveToUci, toMoveRecord } from '../lib/puzzleMoves';
+import { Link } from '../lib/router';
+import { PuzzleBoard } from './PuzzleBoard';
 import { PuzzleHistoryPanel } from './PuzzleHistoryPanel';
 
 type FeedbackKind = 'correct' | 'wrong' | 'solved' | null;
@@ -30,9 +31,8 @@ interface Feedback {
   readonly text: string;
 }
 
-/** Where a Chess.com puzzle came from, so its title and page stay visible. */
+/** Metadata of a Chess.com puzzle fetched on demand, so its title stays visible. */
 interface PuzzleOrigin {
-  readonly kind: 'daily' | 'random';
   readonly meta: ChessComPuzzleMeta;
 }
 
@@ -40,8 +40,8 @@ interface PuzzleOrigin {
 function puzzleBadge(puzzle: PuzzleView | null, origin: PuzzleOrigin | null): string {
   if (!puzzle) return 'Puzzles ready';
   if (puzzle.rating !== null) return `${puzzle.rating} rated`;
-  if (origin === null) return 'Unrated puzzle';
-  return origin.kind === 'daily' ? 'Daily puzzle' : 'Random puzzle';
+  if (origin !== null) return 'Random puzzle';
+  return puzzle.source === 'chesscom' ? 'Chess.com puzzle' : 'Unrated puzzle';
 }
 
 const STATS_KEY = 'chess-mcp:puzzle-stats';
@@ -94,18 +94,6 @@ function writeStats(stats: Readonly<PuzzleStats>): void {
   } catch {
     // The in-memory counters still work for this tab.
   }
-}
-
-function moveToUci(move: Readonly<MoveInput>): string {
-  if (typeof move === 'string') return move;
-  return `${move.from}${move.to}${move.promotion ?? ''}`;
-}
-
-function toMoveRecord(
-  move: Readonly<PuzzleMove> | null,
-  color: 'white' | 'black'
-): MoveRecord | null {
-  return move ? { san: '', from: move.from, to: move.to, color } : null;
 }
 
 function formatBytes(bytes: number): string {
@@ -277,15 +265,15 @@ export function PuzzlesPage({ account }: Readonly<{ account: StoredAccount | nul
     }
   }, [rating, theme]);
 
-  const loadChessCom = async (kind: 'daily' | 'random'): Promise<void> => {
+  const loadRandomPuzzle = async (): Promise<void> => {
     setBusy(true);
     setError(null);
     setLastDelta(null);
     setAttemptOver(false);
     try {
-      const response = kind === 'daily' ? await api.getDailyPuzzle() : await api.getRandomPuzzle();
+      const response = await api.getRandomPuzzle();
       setPuzzle(response.puzzle);
-      setOrigin({ kind, meta: response.meta });
+      setOrigin({ meta: response.meta });
       setFen(response.puzzle.fen);
       setStep(0);
       setLastMove(response.puzzle.lastMove);
@@ -452,6 +440,10 @@ export function PuzzlesPage({ account }: Readonly<{ account: StoredAccount | nul
     }
   };
 
+  const puzzleTitle =
+    origin && origin.meta.title.length > 0 ? origin.meta.title : (puzzle?.title ?? null);
+  const puzzleTitleUrl = origin?.meta.url ?? puzzle?.sourceUrl ?? null;
+
   const clearHistory = async (): Promise<void> => {
     setError(null);
     if (accountId === null) {
@@ -489,19 +481,19 @@ export function PuzzlesPage({ account }: Readonly<{ account: StoredAccount | nul
             <div className="panel p-4">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="chip chip-llm">{puzzleBadge(puzzle, origin)}</span>
-                {origin && origin.meta.title.length > 0 && (
-                  <span className="chip" title={origin.meta.title}>
-                    {origin.meta.url ? (
+                {puzzleTitle !== null && (
+                  <span className="chip" title={puzzleTitle}>
+                    {puzzleTitleUrl === null ? (
+                      puzzleTitle
+                    ) : (
                       <a
-                        href={origin.meta.url}
+                        href={puzzleTitleUrl}
                         target="_blank"
                         rel="noreferrer"
                         className="underline"
                       >
-                        {origin.meta.title}
+                        {puzzleTitle}
                       </a>
-                    ) : (
-                      origin.meta.title
                     )}
                   </span>
                 )}
@@ -640,22 +632,15 @@ export function PuzzlesPage({ account }: Readonly<{ account: StoredAccount | nul
                 >
                   Hint
                 </button>
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  disabled={busy}
-                  onClick={() => {
-                    void loadChessCom('daily');
-                  }}
-                >
+                <Link to="/puzzles/daily" className="btn btn-secondary">
                   Daily puzzle
-                </button>
+                </Link>
                 <button
                   type="button"
                   className="btn btn-secondary"
                   disabled={busy}
                   onClick={() => {
-                    void loadChessCom('random');
+                    void loadRandomPuzzle();
                   }}
                 >
                   Random puzzle
@@ -715,53 +700,6 @@ export function PuzzlesPage({ account }: Readonly<{ account: StoredAccount | nul
         </div>
       )}
     </div>
-  );
-}
-
-function PuzzleBoard({
-  puzzle,
-  fen,
-  busy,
-  canMove,
-  lastMove,
-  hint,
-  onMove
-}: Readonly<{
-  puzzle: PuzzleView | null;
-  fen: string | null;
-  busy: boolean;
-  canMove: boolean;
-  lastMove: MoveRecord | null;
-  hint: PuzzleHint | null;
-  onMove: (move: Readonly<MoveInput>) => void;
-}>) {
-  const { ref: boardSlotRef, size: boardSize } = useFitSquare();
-  const hintSquare = hint && !hint.to ? (hint.from ?? null) : null;
-  const hintArrows =
-    hint?.from && hint.to ? [{ from: hint.from, to: hint.to, tone: 'enabled' as const }] : [];
-
-  return (
-    <section className="flex min-h-0 min-w-0 items-center justify-center">
-      <div ref={boardSlotRef} className="flex h-full w-full items-center justify-center">
-        <div className="w-full" style={boardSize > 0 ? { width: boardSize } : undefined}>
-          {fen && puzzle ? (
-            <Board
-              position={fen}
-              orientation={puzzle.solverColor}
-              canMove={canMove}
-              onMove={onMove}
-              lastMove={lastMove}
-              highlightSquare={hintSquare}
-              arrows={hintArrows}
-            />
-          ) : (
-            <div className="panel flex aspect-square items-center justify-center p-6 text-center text-sm text-muted">
-              {busy ? 'Loading a puzzle…' : 'No puzzle matches those filters.'}
-            </div>
-          )}
-        </div>
-      </div>
-    </section>
   );
 }
 

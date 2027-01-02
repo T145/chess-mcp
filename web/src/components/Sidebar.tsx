@@ -114,6 +114,8 @@ export function Sidebar({
   const trainingActive = pathname.startsWith('/training');
   const themesActive = pathname === '/themes';
   const puzzlesActive = pathname.startsWith('/puzzles');
+  const dailyPuzzleActive = pathname === '/puzzles/daily';
+  const practiceActive = pathname === '/puzzles';
 
   return (
     <>
@@ -291,6 +293,37 @@ export function Sidebar({
           >
             <PuzzleIcon className="h-4 w-4" />
           </SidebarLink>
+          {puzzlesActive && !compact && (
+            <div
+              className="ml-4 space-y-0.5 border-l border-line/70 pl-2"
+              aria-label="Puzzle sections"
+            >
+              <Link
+                to="/puzzles"
+                onClick={closeAll}
+                aria-current={practiceActive ? 'page' : undefined}
+                className={`flex items-center rounded-lg px-2 py-1.5 text-xs font-medium transition-colors ${
+                  practiceActive
+                    ? 'bg-accent/15 text-ink'
+                    : 'text-muted hover:bg-white/5 hover:text-ink'
+                }`}
+              >
+                Practice
+              </Link>
+              <Link
+                to="/puzzles/daily"
+                onClick={closeAll}
+                aria-current={dailyPuzzleActive ? 'page' : undefined}
+                className={`flex items-center rounded-lg px-2 py-1.5 text-xs font-medium transition-colors ${
+                  dailyPuzzleActive
+                    ? 'bg-accent/15 text-ink'
+                    : 'text-muted hover:bg-white/5 hover:text-ink'
+                }`}
+              >
+                Daily Puzzle
+              </Link>
+            </div>
+          )}
         </nav>
 
         <div className="shrink-0 space-y-2 border-t border-line/80 p-2">

@@ -32,6 +32,9 @@ const ThemesPage = lazyPage(() =>
 const PuzzlesPage = lazyPage(() =>
   import('./components/PuzzlesPage').then((module) => ({ default: module.PuzzlesPage }))
 );
+const DailyPuzzlePage = lazyPage(() =>
+  import('./components/DailyPuzzlePage').then((module) => ({ default: module.DailyPuzzlePage }))
+);
 const AnalysisPage = lazyPage(() =>
   import('./components/AnalysisPage').then((module) => ({ default: module.AnalysisPage }))
 );
@@ -117,8 +120,9 @@ export function App() {
   const trainingPage = pathname === '/training';
   const themesPage = pathname === '/themes';
   const puzzlesPage = pathname === '/puzzles';
+  const dailyPuzzlePage = pathname === '/puzzles/daily';
   const analysisPage = pathname === '/analysis';
-  const fixedPage = puzzlesPage || analysisPage || courseId !== null;
+  const fixedPage = puzzlesPage || dailyPuzzlePage || analysisPage || courseId !== null;
   const inGame = gameId !== null || courseId !== null || analysisPage;
 
   useEffect(() => {
@@ -252,6 +256,8 @@ export function App() {
               />
             ) : themesPage ? (
               <ThemesPage />
+            ) : dailyPuzzlePage ? (
+              <DailyPuzzlePage />
             ) : puzzlesPage ? (
               <PuzzlesPage account={account} />
             ) : analysisPage ? (
@@ -270,7 +276,7 @@ export function App() {
           </Suspense>
         </main>
 
-        {!gameId && !courseId && !puzzlesPage && !analysisPage && (
+        {!gameId && !courseId && !puzzlesPage && !dailyPuzzlePage && !analysisPage && (
           <footer className="border-t border-line/70 py-4">
             <div className="mx-auto flex max-w-7xl flex-col gap-1 px-4 text-[11px] text-muted sm:flex-row sm:items-center sm:justify-between sm:px-6">
               <span>

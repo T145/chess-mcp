@@ -167,35 +167,32 @@ describe('PuzzleStorage', { tags: ['integration'] }, () => {
       expect(storage.next({ theme: 'fork' })?.id).toBe('fork-1');
       // No puzzle matches both filters, so the search falls back to any puzzle.
       expect(storage.next({ rating: 900, theme: 'mateIn2' })).not.toBeNull();
-
-      // Unrated source puzzles (rating 0, e.g. Chess.com) never come from next().
-      const unrated: StoredPuzzle = {
-        ...fork,
-        id: 'chesscom-daily-2027-01-01',
-        rating: 0,
-        source: 'chesscom'
-      };
-      storage.insertMany([unrated]);
-      for (let index = 0; index < 20; index += 1) {
-        expect(storage.next({ rating: 900 })?.id).not.toBe(unrated.id);
-        expect(storage.next()?.id).not.toBe(unrated.id);
-      }
-      expect(storage.get(unrated.id)?.rating).toBe(0);
     } finally {
       storage.close();
       rmSync(dir, { recursive: true, force: true });
     }
   });
 
-  it('serves only rated puzzles from next()', () => {
+  it('mixes unrated Chess.com puzzles into the pool and lists daily dates', () => {
     const dir = mkdtempSync(path.join(os.tmpdir(), 'chess-mcp-puzzles-'));
     const storage = new PuzzleStorage(dir);
     try {
-      storage.insertMany([
-        { ...samplePuzzle(), id: 'unrated-only', rating: 0, source: 'chesscom' }
-      ]);
-      expect(storage.next()).toBeNull();
-      expect(storage.next({ rating: 1200, theme: 'mateIn2' })).toBeNull();
+      const daily: StoredPuzzle = {
+        ...samplePuzzle(),
+        id: 'chesscom-daily-2027-01-01',
+        rating: 0,
+        source: 'chesscom',
+        title: 'The New You'
+      };
+      storage.insertMany([daily]);
+
+      // Rating windows treat unrated rows as wildcards, so they stay in the pool.
+      expect(storage.next({ rating: 900 })?.id).toBe(daily.id);
+      expect(storage.next()?.id).toBe(daily.id);
+      // A theme filter still needs the puzzle to carry that theme.
+      expect(storage.next({ theme: 'fork' })).toBeNull();
+      expect(storage.next({ theme: 'mateIn2' })?.id).toBe(daily.id);
+      expect(storage.listChessComDates()).toEqual([{ date: '2027-01-01', title: 'The New You' }]);
     } finally {
       storage.close();
       rmSync(dir, { recursive: true, force: true });

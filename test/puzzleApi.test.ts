@@ -155,8 +155,8 @@ describe('puzzle API', { tags: ['integration'] }, () => {
     }
   });
 
-  it('serves the Chess.com daily and random puzzles', async () => {
-    const calls: (Readonly<{ refresh?: boolean }> | undefined)[] = [];
+  it('serves the Chess.com daily and random puzzles, including past dates', async () => {
+    const calls: (Readonly<{ refresh?: boolean; date?: string }> | undefined)[] = [];
     const response: ChessComPuzzleResponse = {
       puzzle: { ...PUZZLE, id: 'chesscom-daily-2027-01-01', rating: null, source: 'chesscom' },
       meta: {
@@ -174,7 +174,7 @@ describe('puzzle API', { tags: ['integration'] }, () => {
       random: () =>
         Promise.resolve({
           ...response,
-          puzzle: { ...response.puzzle, id: 'chesscom-random-2013-07-08-abc' }
+          puzzle: { ...response.puzzle, id: 'chesscom-daily-2013-07-08' }
         })
     });
     const server = await startServer({ puzzles: fake.routes });
@@ -183,15 +183,53 @@ describe('puzzle API', { tags: ['integration'] }, () => {
       expect(daily.status).toBe(200);
       expect(await daily.json()).toEqual(response);
 
+      const dated = await fetch(`${server.base}/api/puzzles/daily?date=2026-12-31`);
+      expect(dated.status).toBe(200);
+
       const refreshed = await fetch(`${server.base}/api/puzzles/daily?refresh=1`);
       expect(refreshed.status).toBe(200);
-      expect(calls).toEqual([{}, { refresh: true }]);
+      expect(calls).toEqual([{}, { date: '2026-12-31' }, { refresh: true }]);
 
       const random = await fetch(`${server.base}/api/puzzles/random`);
       expect(random.status).toBe(200);
       expect(((await random.json()) as ChessComPuzzleResponse).puzzle.id).toBe(
-        'chesscom-random-2013-07-08-abc'
+        'chesscom-daily-2013-07-08'
       );
+    } finally {
+      await server.close();
+    }
+  });
+
+  it('serves the daily puzzle calendar with the signed-in account completion marks', async () => {
+    const seenProfiles: (string | null | undefined)[] = [];
+    const fake = fakeRoutes({
+      dailyCalendar: (profileId) => {
+        seenProfiles.push(profileId);
+        return [{ date: '2027-01-01', title: 'The New You', completed: profileId !== null }];
+      }
+    });
+    const server = await startServer({ puzzles: fake.routes });
+    try {
+      const anonymous = await fetch(`${server.base}/api/puzzles/daily/calendar`);
+      expect(anonymous.status).toBe(200);
+      expect(await anonymous.json()).toEqual({
+        days: [{ date: '2027-01-01', title: 'The New You', completed: false }]
+      });
+
+      const signup = await fetch(`${server.base}/api/auth/signup`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: 'calendar', password: 'correct horse' })
+      });
+      const cookie = sessionCookie(signup);
+      const signedIn = await fetch(`${server.base}/api/puzzles/daily/calendar`, {
+        headers: { Cookie: cookie }
+      });
+      expect(await signedIn.json()).toEqual({
+        days: [{ date: '2027-01-01', title: 'The New You', completed: true }]
+      });
+      expect(seenProfiles[0]).toBeNull();
+      expect(seenProfiles[1]).toEqual(expect.any(String));
     } finally {
       await server.close();
     }

@@ -175,10 +175,12 @@ export class PuzzleStorage {
       if (tried.has(key)) continue;
       tried.add(key);
 
-      const clauses: string[] = ['rating > 0'];
+      const clauses: string[] = [];
       const params: (string | number)[] = [];
       if (level.rating && rating !== undefined) {
-        clauses.push('rating BETWEEN ? AND ?');
+        // Unrated source puzzles (Chess.com, rating 0) are wildcards in every
+        // band, so the daily and random puzzles sit in the total training pool.
+        clauses.push('(rating = 0 OR rating BETWEEN ? AND ?)');
         params.push(Math.max(0, rating - 200), rating + 200);
       }
       if (theme) {
@@ -188,6 +190,10 @@ export class PuzzleStorage {
       if (level.skip) {
         clauses.push(
           'NOT EXISTS (SELECT 1 FROM puzzle_attempts a WHERE a.profile_id = ? AND a.puzzle_id = puzzles.id)'
+        );
+        params.push(skipAttemptedBy ?? '');
+        clauses.push(
+          'NOT EXISTS (SELECT 1 FROM puzzle_history h WHERE h.profile_id = ? AND h.puzzle_id = puzzles.id AND h.solved = 1)'
         );
         params.push(skipAttemptedBy ?? '');
       }
@@ -202,6 +208,21 @@ export class PuzzleStorage {
     }
 
     return null;
+  }
+
+  /** Stored Chess.com daily puzzles, keyed by UTC date, oldest first. */
+  listChessComDates(): Array<{ date: string; title: string | null }> {
+    const rows = this.db
+      .prepare<[], { id: string; title: string | null }>(
+        "SELECT id, title FROM puzzles WHERE source = 'chesscom' AND id LIKE 'chesscom-daily-%' ORDER BY id"
+      )
+      .all();
+    const dates: Array<{ date: string; title: string | null }> = [];
+    for (const row of rows) {
+      const date = row.id.slice('chesscom-daily-'.length);
+      if (/^\d{4}-\d{2}-\d{2}$/u.test(date)) dates.push({ date, title: row.title });
+    }
+    return dates;
   }
 
   clearSource(source: string): void {

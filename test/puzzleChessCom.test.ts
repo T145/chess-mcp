@@ -180,7 +180,7 @@ describe('Chess.com puzzles', { tags: ['integration'] }, () => {
         'https://api.chess.com/pub/puzzle/random',
         'https://api.chess.com/pub/puzzle/random'
       ]);
-      expect(first.puzzle.id).toMatch(/^chesscom-random-2013-07-08-[0-9a-f]{8}$/u);
+      expect(first.puzzle.id).toBe('chesscom-daily-2013-07-08');
       expect(second.puzzle.id).toBe(first.puzzle.id);
       expect(first.puzzle.rating).toBeNull();
       expect(first.meta.title).toBe('The Right Pieces At The Right Time');

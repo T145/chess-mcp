@@ -4,8 +4,6 @@
  * presentation metadata (title, page, publish time, image) that Lichess rows do
  * not have. Chess.com does not rate its puzzles, so they are stored unrated.
  */
-import { createHash } from 'node:crypto';
-
 import { Chess } from 'chess.js';
 
 import { UserError } from '../errors.js';
@@ -33,13 +31,12 @@ export function chessComDailyId(publishedAt: number): string {
   return `chesscom-daily-${utcDate(publishedAt)}`;
 }
 
-/** Stable id of a random puzzle: publish date plus a digest of its page/pgn. */
-export function chessComRandomId(publishedAt: number, url: string | null, pgn: string): string {
-  const digest = createHash('sha256')
-    .update(url ?? pgn)
-    .digest('hex')
-    .slice(0, 8);
-  return `chesscom-random-${utcDate(publishedAt)}-${digest}`;
+/** True when `value` is a real calendar date written as YYYY-MM-DD. */
+export function isUtcDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/u.test(value)) return false;
+  const [year, month, day] = value.split('-').map(Number);
+  const parsed = new Date(Date.UTC(year ?? 0, (month ?? 1) - 1, day ?? 1));
+  return parsed.toISOString().slice(0, 10) === value;
 }
 
 /** The metadata half of a stored Chess.com puzzle, for API responses. */
@@ -133,8 +130,9 @@ export function parseChessComPuzzle(
   const url = httpUrl(value.url);
   const imageUrl = httpUrl(value.image);
   const title = typeof value.title === 'string' ? value.title.trim() : '';
-  const id =
-    kind === 'daily' ? chessComDailyId(publishedAt) : chessComRandomId(publishedAt, url, pgn);
+  // Chess.com has one daily puzzle per UTC date; a random past puzzle is the
+  // daily puzzle of its own date, so both share the date-keyed id.
+  const id = chessComDailyId(publishedAt);
   const stored: StoredPuzzle = {
     id,
     fen: normalizedFen,

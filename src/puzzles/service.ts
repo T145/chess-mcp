@@ -3,6 +3,7 @@ import type { FetchLike, FetchResponse } from '../shared/fetch.js';
 import { httpFetch } from '../shared/http.js';
 import type {
   ChessComPuzzleResponse,
+  DailyPuzzleCalendarDay,
   PuzzleAttemptResult,
   PuzzleHint,
   PuzzleHistoryEntry,
@@ -22,7 +23,9 @@ import {
   CHESSCOM_RANDOM_URL,
   chessComDailyId,
   chessComMeta,
+  isUtcDate,
   parseChessComPuzzle,
+  utcDate,
   type ChessComPuzzleKind
 } from './chesscom.js';
 import {
@@ -34,6 +37,7 @@ import {
   type StoredPuzzle
 } from './core.js';
 import { importLichessPuzzles } from './import.js';
+import { PuzzleDailyDoneStore, type PuzzleDailyDoneStoreLike } from './dailyDone.js';
 import { PuzzleHistoryStore, type PuzzleHistoryStoreLike } from './history.js';
 import { PuzzleInstaller, type PuzzleInstallerOptions } from './install.js';
 import {
@@ -60,6 +64,7 @@ interface PuzzleStorageLike {
   next(query?: Readonly<PuzzleQuery>, skipAttemptedBy?: string | null): StoredPuzzle | null;
   get(id: string): StoredPuzzle | null;
   insertMany(puzzles: readonly StoredPuzzle[]): void;
+  listChessComDates(): Array<{ date: string; title: string | null }>;
   clearSource(source: string): void;
   close(): void;
 }
@@ -95,6 +100,12 @@ interface PuzzleServiceOptions {
    * disable history, or omit to use SQLite under `dataDir`.
    */
   readonly history?: PuzzleHistoryStoreLike | null;
+  /**
+   * Completed Chess.com daily puzzles per account, backing the daily calendar's
+   * check marks. Pass a store to inject one (tests), null to disable them, or
+   * omit to use SQLite under `dataDir`.
+   */
+  readonly dailyDone?: PuzzleDailyDoneStoreLike | null;
   readonly log?: (message: string) => void;
 }
 
@@ -110,6 +121,7 @@ export class PuzzleService {
   private readonly progressStore: PuzzleProgressStoreLike | null;
   private readonly statsStore: PuzzleStatsStoreLike | null;
   private readonly historyStore: PuzzleHistoryStoreLike | null;
+  private readonly dailyDoneStore: PuzzleDailyDoneStoreLike | null;
   private readonly fetchImpl: FetchLike;
   private readonly now: () => number;
   private readonly enabled: boolean;
@@ -155,6 +167,10 @@ export class PuzzleService {
       options.history === undefined
         ? new PuzzleHistoryStore({ dataDir: options.dataDir })
         : options.history;
+    this.dailyDoneStore =
+      options.dailyDone === undefined
+        ? new PuzzleDailyDoneStore({ dataDir: options.dataDir })
+        : options.dailyDone;
 
     const release = this.installer.release;
     this.source = {
@@ -234,15 +250,48 @@ export class PuzzleService {
   /**
    * Chess.com's daily puzzle, stored locally so the attempt endpoint can check
    * it. Today's stored copy answers without a network call unless `refresh` is
-   * set; a puzzle from another day is fetched and upserted.
+   * set; a past date must already be stored, because Chess.com's public API
+   * only publishes today's daily puzzle and a random past one.
    */
-  daily(options: Readonly<{ refresh?: boolean }> = {}): Promise<ChessComPuzzleResponse> {
+  async daily(
+    options: Readonly<{ refresh?: boolean; date?: string }> = {}
+  ): Promise<ChessComPuzzleResponse> {
+    const today = utcDate(this.now());
+    const date = options.date?.trim() ?? today;
+    if (!isUtcDate(date)) {
+      throw new UserError(`"${date}" is not a calendar date. Use YYYY-MM-DD.`);
+    }
+    if (date > today) {
+      throw new UserError(`The daily puzzle for ${date} has not been published yet.`);
+    }
+    if (date !== today) {
+      const storedPast = this.storage.get(chessComDailyId(Date.parse(`${date}T00:00:00Z`)));
+      if (storedPast) {
+        return { puzzle: puzzleView(storedPast), meta: chessComMeta(storedPast) };
+      }
+      throw new UserError(
+        `No daily puzzle is stored for ${date}. Chess.com publishes today's puzzle and a random ` +
+          'past puzzle; a past daily joins the archive once this server has fetched it.'
+      );
+    }
     if (!options.refresh) {
       const stored = this.storage.get(chessComDailyId(this.now()));
-      if (stored)
-        return Promise.resolve({ puzzle: puzzleView(stored), meta: chessComMeta(stored) });
+      if (stored) return { puzzle: puzzleView(stored), meta: chessComMeta(stored) };
     }
-    return this.fetchChessCom(CHESSCOM_DAILY_URL, 'daily');
+    const fetched = await this.fetchChessCom(CHESSCOM_DAILY_URL, 'daily');
+    return fetched;
+  }
+
+  /** Stored Chess.com daily puzzles, with this account's completion marks. */
+  dailyCalendar(profileId?: string | null): DailyPuzzleCalendarDay[] {
+    const completed = new Set(
+      profileId && this.dailyDoneStore ? this.dailyDoneStore.days(profileId) : []
+    );
+    return this.storage.listChessComDates().map(({ date, title }) => ({
+      date,
+      title,
+      completed: completed.has(date)
+    }));
   }
 
   /** A random past Chess.com puzzle, fetched and stored on every call. */
@@ -377,6 +426,7 @@ export class PuzzleService {
         hintsUsed,
         rating?.delta ?? null
       );
+      if (result.correct && result.solved) this.markDailyDone(primary.profileId, puzzle);
       response = { ...result, rating, stats, hinted };
     } else {
       response = { ...result, rating: null, stats: null, hinted };
@@ -472,6 +522,7 @@ export class PuzzleService {
     this.progressStore?.close();
     this.statsStore?.close();
     this.historyStore?.close();
+    this.dailyDoneStore?.close();
   }
 
   /**
@@ -582,6 +633,20 @@ export class PuzzleService {
     } catch (error) {
       this.log(
         `Puzzles: history write for ${profileId} failed: ${error instanceof Error ? error.message : String(error)}`
+      );
+    }
+  }
+
+  /** Record a solved Chess.com daily for the account's calendar check mark. */
+  private markDailyDone(profileId: string, puzzle: Readonly<StoredPuzzle>): void {
+    if (!this.dailyDoneStore || puzzle.source !== 'chesscom') return;
+    if (!puzzle.id.startsWith('chesscom-daily-')) return;
+    const day = puzzle.id.slice('chesscom-daily-'.length);
+    try {
+      this.dailyDoneStore.mark(profileId, day);
+    } catch (error) {
+      this.log(
+        `Puzzles: daily completion for ${profileId} failed: ${error instanceof Error ? error.message : String(error)}`
       );
     }
   }

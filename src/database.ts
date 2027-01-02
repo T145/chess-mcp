@@ -7,7 +7,7 @@ export type SqliteDatabase = Database.Database;
 
 export const DATABASE_FILE = 'chess-mcp.db';
 
-const SCHEMA_VERSION = 11;
+const SCHEMA_VERSION = 12;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS accounts (
@@ -176,6 +176,15 @@ CREATE TABLE IF NOT EXISTS puzzle_history (
 );
 CREATE INDEX IF NOT EXISTS puzzle_history_profile_idx
   ON puzzle_history(profile_id, created_at DESC);
+
+-- Days whose Chess.com daily puzzle the account solved. Kept beside history so
+-- clearing attempt history does not erase the daily calendar's check marks.
+CREATE TABLE IF NOT EXISTS puzzle_daily_done (
+  profile_id   TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  day          TEXT NOT NULL,
+  completed_at INTEGER NOT NULL,
+  PRIMARY KEY (profile_id, day)
+);
 
 -- A coach attached to a game: its personality profile and when it joined. The
 -- config is a JSON document; rows cascade when the game is deleted.

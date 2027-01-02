@@ -1,3 +1,4 @@
+import type { AnalysisLibraryRoutes } from '../analysis/library.js';
 import type { PositionEngine } from '../courses/analysis.js';
 import type { CoachRoutes } from '../coach/service.js';
 import type { ProgressRoutes } from '../courses/progress.js';
@@ -127,6 +128,8 @@ export interface AppOptions {
   readonly explorer?: ExplorerRoutes | null;
   /** Endgame tablebase probe; defaults to the Lichess Syzygy tablebase. */
   readonly tablebase?: TablebaseRoutes | null;
+  /** Saved analysis library; defaults to an in-memory library. */
+  readonly analyses?: AnalysisLibraryRoutes | null;
 }
 
 /**
@@ -155,6 +158,7 @@ export interface ServerContext {
   readonly coach: CoachRoutes;
   readonly explorer: ExplorerRoutes;
   readonly tablebase: TablebaseRoutes;
+  readonly analyses: AnalysisLibraryRoutes;
 }
 
 /** Engine status used when engine review is not configured. */

@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
 
-import { AnalysisIcon, BoardIcon, FlipIcon, SearchIcon } from '../Icons';
+import { AnalysisIcon, BoardIcon, BookIcon, FlipIcon, SearchIcon } from '../Icons';
 
-export type AnalysisTabId = 'analysis' | 'games' | 'explore';
+export type AnalysisTabId = 'analysis' | 'games' | 'explore' | 'library';
 
 interface TabDefinition {
   readonly id: AnalysisTabId;
@@ -13,7 +13,8 @@ interface TabDefinition {
 const TABS: readonly TabDefinition[] = [
   { id: 'analysis', label: 'Analysis', icon: <AnalysisIcon className="h-4 w-4" /> },
   { id: 'games', label: 'Games', icon: <BoardIcon className="h-4 w-4" /> },
-  { id: 'explore', label: 'Explore', icon: <SearchIcon className="h-4 w-4" /> }
+  { id: 'explore', label: 'Explore', icon: <SearchIcon className="h-4 w-4" /> },
+  { id: 'library', label: 'Library', icon: <BookIcon className="h-4 w-4" /> }
 ];
 
 interface AnalysisPanelHeaderProps {

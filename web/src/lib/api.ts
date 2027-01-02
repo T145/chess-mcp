@@ -8,6 +8,12 @@ import type {
   CoachMessageRequest,
   CoachResponse
 } from '../../../src/shared/coach';
+import type {
+  CreateAnalysisRequest,
+  SavedAnalysisListResponse,
+  SavedAnalysisResponse,
+  UpdateAnalysisRequest
+} from '../../../src/shared/analysisLibrary';
 import type { BoardCatalogResponse } from '../../../src/shared/boardTypes';
 import type { ExplorerResponse } from '../../../src/shared/explorer';
 import type { TablebaseResponse } from '../../../src/shared/tablebase';
@@ -404,6 +410,32 @@ export const api = {
     const params = new URLSearchParams({ fen });
     if (source !== undefined) params.set('source', source);
     return request(`/api/explorer?${params.toString()}`, { cache: 'no-store' });
+  },
+
+  /** Saved analysis lines, most recently updated first. */
+  listAnalyses(): Promise<SavedAnalysisListResponse> {
+    return request('/api/analyses', { cache: 'no-store' });
+  },
+
+  /** Save the current analysis line; the server canonicalises its moves. */
+  createAnalysis(body: Readonly<CreateAnalysisRequest>): Promise<SavedAnalysisResponse> {
+    return request('/api/analyses', { method: 'POST', body: JSON.stringify(body) });
+  },
+
+  /** Rename (or otherwise update) a saved analysis. */
+  updateAnalysis(
+    id: string,
+    body: Readonly<UpdateAnalysisRequest>
+  ): Promise<SavedAnalysisResponse> {
+    return request(`/api/analyses/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(body)
+    });
+  },
+
+  /** Delete a saved analysis. */
+  deleteAnalysis(id: string): Promise<{ ok: true }> {
+    return request(`/api/analyses/${encodeURIComponent(id)}`, { method: 'DELETE' });
   },
 
   /** Endgame tablebase probe for a position with seven pieces or fewer. */

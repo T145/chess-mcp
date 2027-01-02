@@ -194,6 +194,17 @@ CREATE TABLE IF NOT EXISTS coach_messages (
   created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS coach_messages_game_idx ON coach_messages(game_id, created_at);
+
+-- Analysis lines saved from the analysis board. The moves column is a JSON
+-- array of { uci, san } objects replayed from the start_fen position.
+CREATE TABLE IF NOT EXISTS saved_analyses (
+  id         TEXT PRIMARY KEY,
+  name       TEXT NOT NULL,
+  start_fen  TEXT NOT NULL,
+  moves      TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
 `;
 
 /**

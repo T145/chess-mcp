@@ -3,6 +3,7 @@ import * as z from 'zod/v4';
 import { UserError } from '../errors.js';
 import type { AnalysisRequest } from '../shared/analysis.js';
 import type { AttachCoachRequest, CoachMessageRequest } from '../shared/coach.js';
+import type { CreateAnalysisRequest, UpdateAnalysisRequest } from '../shared/analysisLibrary.js';
 import type {
   CourseMoveInput,
   CreateCourseRequest,
@@ -216,6 +217,20 @@ export const coachTokenSchema = z.object({
   token: z.string().min(1).optional()
 });
 
+const savedAnalysisMoveSchema = z.object({
+  uci: z.string().regex(/^[a-h][1-8][a-h][1-8][qrbn]?$/u, 'Expected a UCI move')
+});
+
+/** Save an analysis line; the server replays it to canonicalise UCI and SAN. */
+export const createAnalysisSchema = z.object({
+  name: z.string().max(80).optional(),
+  startFen: z.string().min(1).max(200),
+  moves: z.array(savedAnalysisMoveSchema).max(500)
+}) satisfies z.ZodType<CreateAnalysisRequest>;
+
+export const updateAnalysisSchema = z.object({
+  name: z.string().min(1).max(80).optional()
+}) satisfies z.ZodType<UpdateAnalysisRequest>;
 /** Parse a request body, turning a schema failure into a 400 `UserError`. */
 export function parseBody<T>(schema: z.ZodType<T>, body: unknown): T {
   const result = schema.safeParse(body ?? {});

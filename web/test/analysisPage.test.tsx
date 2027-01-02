@@ -2,6 +2,13 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AnalysisRequest, PositionAnalysis } from '../../src/shared/analysis';
+import type {
+  CreateAnalysisRequest,
+  SavedAnalysis,
+  SavedAnalysisListResponse,
+  SavedAnalysisResponse,
+  UpdateAnalysisRequest
+} from '../../src/shared/analysisLibrary';
 import type { ExplorerResponse } from '../../src/shared/explorer';
 import { normalizeFen, type OpeningBook } from '../../src/shared/openings';
 import type { TablebaseResponse } from '../../src/shared/tablebase';
@@ -44,6 +51,12 @@ const mocks = vi.hoisted(() => ({
   installEngine: vi.fn<() => Promise<{ engine: EngineStatus }>>(),
   getExplorer: vi.fn<() => Promise<ExplorerResponse>>(),
   getTablebase: vi.fn<() => Promise<TablebaseResponse>>(),
+  listAnalyses: vi.fn<() => Promise<SavedAnalysisListResponse>>(),
+  createAnalysis: vi.fn<(body: CreateAnalysisRequest) => Promise<SavedAnalysisResponse>>(),
+  updateAnalysis:
+    vi.fn<(id: string, body: UpdateAnalysisRequest) => Promise<SavedAnalysisResponse>>(),
+  deleteAnalysis: vi.fn<(id: string) => Promise<{ ok: true }>>(),
+  downloadText: vi.fn<(filename: string, text: string, mime: string) => void>(),
   mergeEngine: vi.fn<(engine: EngineStatus) => void>()
 }));
 
@@ -57,8 +70,16 @@ vi.mock('../src/lib/api', () => ({
     analyzePosition: mocks.analyzePosition,
     installEngine: mocks.installEngine,
     getExplorer: mocks.getExplorer,
-    getTablebase: mocks.getTablebase
+    getTablebase: mocks.getTablebase,
+    listAnalyses: mocks.listAnalyses,
+    createAnalysis: mocks.createAnalysis,
+    updateAnalysis: mocks.updateAnalysis,
+    deleteAnalysis: mocks.deleteAnalysis
   }
+}));
+
+vi.mock('../src/lib/download', () => ({
+  downloadText: mocks.downloadText
 }));
 
 vi.mock('../src/lib/openings', () => ({
@@ -161,6 +182,36 @@ beforeEach(() => {
     error: null
   });
   mocks.getTablebase.mockResolvedValue({ tablebase: null });
+  mocks.listAnalyses.mockResolvedValue({ analyses: [] });
+  const sans: Readonly<Record<string, string>> = { e2e4: 'e4', e7e5: 'e5' };
+  mocks.createAnalysis.mockImplementation((body) =>
+    Promise.resolve({
+      analysis: {
+        id: 'abc12345',
+        name: body.name ?? 'Analysis 2027-01-01',
+        startFen: body.startFen,
+        moves: body.moves.map((move) => ({
+          uci: move.uci,
+          san: sans[move.uci] ?? move.uci
+        })),
+        createdAt: 1,
+        updatedAt: 1
+      }
+    })
+  );
+  mocks.updateAnalysis.mockImplementation((id, body) =>
+    Promise.resolve({
+      analysis: {
+        id,
+        name: body.name ?? 'Analysis',
+        startFen: START_FEN,
+        moves: [],
+        createdAt: 1,
+        updatedAt: 1
+      }
+    })
+  );
+  mocks.deleteAnalysis.mockResolvedValue({ ok: true });
 });
 
 /** The latest stream request asked for this position with `multipv` lines. */
@@ -499,5 +550,101 @@ describe('the analysis board', { tags: ['component'] }, () => {
 
     expect(screen.getByText(/not a valid FEN/u)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Set' })).toHaveProperty('disabled', true);
+  });
+
+  it('saves the current line to the library', async () => {
+    render(<AnalysisPage />);
+    await screen.findByText(/d4 is best/u);
+    fireEvent.click(screen.getByTestId('board'));
+    await screen.findByText(/e4 is excellent/u);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    const nameInput = screen.getByRole('textbox', { name: 'Analysis name' });
+    expect(nameInput).toHaveProperty('value', `Analysis ${new Date().toISOString().slice(0, 10)}`);
+    fireEvent.change(nameInput, { target: { value: 'My line' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save line' }));
+
+    await waitFor(() => {
+      expect(mocks.createAnalysis).toHaveBeenCalledWith({
+        name: 'My line',
+        startFen: START_FEN,
+        moves: [{ uci: 'e2e4' }]
+      });
+    });
+    expect(await screen.findByText('Saved "My line".')).toBeTruthy();
+    expect(screen.queryByRole('textbox', { name: 'Analysis name' })).toBeNull();
+  });
+
+  it('shows a save error from the server', async () => {
+    mocks.createAnalysis.mockRejectedValueOnce(
+      new Error('An analysis can hold at most 500 moves.')
+    );
+    render(<AnalysisPage />);
+    await screen.findByText(/d4 is best/u);
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save line' }));
+
+    expect(await screen.findByText('An analysis can hold at most 500 moves.')).toBeTruthy();
+  });
+
+  it('downloads the current line as PGN and JSON', async () => {
+    render(<AnalysisPage />);
+    await screen.findByText(/d4 is best/u);
+    fireEvent.click(screen.getByTestId('board'));
+    await screen.findByText(/e4 is excellent/u);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Download PGN' }));
+    expect(mocks.downloadText).toHaveBeenCalledWith(
+      'analysis.pgn',
+      expect.stringContaining('1. e4 *'),
+      'application/x-chess-pgn'
+    );
+    const pgn = mocks.downloadText.mock.calls[0]?.[1] ?? '';
+    expect(pgn).toContain('[Event "Analysis"]');
+    expect(pgn).not.toContain('[SetUp');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Download JSON' }));
+    expect(mocks.downloadText).toHaveBeenLastCalledWith(
+      'analysis.json',
+      expect.any(String),
+      'application/json'
+    );
+    const json = JSON.parse(mocks.downloadText.mock.calls[1]?.[1] ?? '{}') as {
+      startFen: string;
+      moves: readonly { readonly uci: string; readonly san: string }[];
+    };
+    expect(json).toEqual({
+      startFen: START_FEN,
+      moves: [{ uci: 'e2e4', san: 'e4' }]
+    });
+  });
+
+  it('loads a saved analysis from the Library tab', async () => {
+    const saved: SavedAnalysis = {
+      id: 'abc12345',
+      name: 'Opening prep',
+      startFen: START_FEN,
+      moves: [
+        { uci: 'e2e4', san: 'e4' },
+        { uci: 'e7e5', san: 'e5' }
+      ],
+      createdAt: 1,
+      updatedAt: 1
+    };
+    mocks.listAnalyses.mockResolvedValue({ analyses: [saved] });
+    render(<AnalysisPage />);
+    await screen.findByText(/d4 is best/u);
+
+    fireEvent.click(screen.getByRole('button', { name: /Library/u }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Load Opening prep' }));
+
+    expect(await screen.findByRole('button', { name: 'e4' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'e5' })).toBeTruthy();
+    await waitFor(() => {
+      expectLastRequest(AFTER_E4_E5);
+    });
+    expect(screen.getByRole('button', { name: /^Analysis/u }).getAttribute('aria-pressed')).toBe(
+      'true'
+    );
   });
 });

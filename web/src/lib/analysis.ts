@@ -2,6 +2,7 @@ import { Chess, DEFAULT_POSITION } from 'chess.js';
 
 import type { PositionAnalysis } from '../../../src/shared/analysis';
 import { analysisLineCp } from '../../../src/shared/analysis';
+import { analysisMovetext, type SavedAnalysisMove } from '../../../src/shared/analysisLibrary';
 import { MATE_CP } from '../../../src/shared/eval';
 import { isStandardStart } from '../../../src/shared/openings';
 import type { Color, MoveInput, MoveRecord } from '../../../src/shared/protocol';
@@ -107,16 +108,30 @@ export function positionFen(
   return history[Math.min(ply, history.length) - 1]?.fen ?? startFen;
 }
 
-/** Movetext from chess.js output, dropping its placeholder headers. */
-function movetextOf(pgn: string): string {
-  const bodyStart = pgn.indexOf('\n\n');
-  if (bodyStart !== -1) return pgn.slice(bodyStart + 2).trim();
-  // chess.js omits the blank line when there is no movetext at all.
-  return pgn
-    .split('\n')
-    .filter((line) => !line.startsWith('['))
-    .join('\n')
-    .trim();
+/** The saved-analysis move list for an analysis-board line. */
+export function savedAnalysisMoves(moves: readonly AnalysisMove[]): SavedAnalysisMove[] {
+  return moves.map((move) => ({
+    uci: `${move.from}${move.to}${move.promotion ?? ''}`,
+    san: move.san
+  }));
+}
+
+/** Replay UCI moves from `startFen`; stops at the first move that is not legal. */
+export function replayUciMoves(
+  startFen: string,
+  moves: readonly { readonly uci: string }[]
+): AnalysisMove[] {
+  const history: AnalysisMove[] = [];
+  let fen = startFen;
+  for (const move of moves) {
+    const input = parseUciMove(move.uci);
+    if (input === null) break;
+    const next = playMove(fen, input);
+    if (!next) break;
+    history.push(next);
+    fen = next.fen;
+  }
+  return history;
 }
 
 /**
@@ -124,15 +139,7 @@ function movetextOf(pgn: string): string {
  * starting FEN keeps the SetUp/FEN headers so the PGN replays from that position.
  */
 export function analysisPgn(startFen: string, moves: readonly AnalysisMove[]): string {
-  const chess = new Chess(startFen);
-  for (const move of moves) {
-    try {
-      chess.move(move.san);
-    } catch {
-      break;
-    }
-  }
-  const movetext = movetextOf(chess.pgn());
+  const movetext = analysisMovetext({ startFen, moves: savedAnalysisMoves(moves) });
   if (isStandardStart(startFen)) return movetext;
   return `[SetUp "1"]\n[FEN "${startFen}"]\n\n${movetext}`;
 }

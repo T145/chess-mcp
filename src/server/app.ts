@@ -3,6 +3,7 @@ import { toNodeHandler } from '@modelcontextprotocol/node';
 import { createMcpHandler } from '@modelcontextprotocol/server';
 import type { Express, NextFunction, Request, Response } from 'express';
 
+import { AnalysisLibrary } from '../analysis/library.js';
 import { createCourseMcpServer } from '../courseMcp.js';
 import { CoachService } from '../coach/service.js';
 import { ProgressStore } from '../courses/progress.js';
@@ -15,6 +16,7 @@ import { PlatformService } from '../profiles/platforms.js';
 import { ProfileStore } from '../profiles/store.js';
 import type { GameStore } from '../store.js';
 import { registerAnalysisRoutes } from './routes/analysis.js';
+import { registerAnalysisLibraryRoutes } from './routes/analysisLibrary.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerCoachRoutes } from './routes/coach.js';
 import { registerCourseRoutes } from './routes/courses.js';
@@ -109,11 +111,13 @@ export function createApp(store: Readonly<GameStore>, options: AppOptions = {}):
     bots: options.bots ?? null,
     coach,
     explorer: options.explorer ?? new ExplorerService(),
-    tablebase
+    tablebase,
+    analyses: options.analyses ?? new AnalysisLibrary()
   };
 
   registerSystemRoutes(app, ctx);
   registerAnalysisRoutes(app, ctx);
+  registerAnalysisLibraryRoutes(app, ctx);
   registerExplorerRoutes(app, ctx);
   registerTablebaseRoutes(app, ctx);
   registerAuthRoutes(app, ctx);

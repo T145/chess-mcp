@@ -1,6 +1,13 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type SubmitEvent } from 'react';
 
 import type { PositionAnalysis } from '../../../src/shared/analysis';
+import {
+  analysisFileName,
+  analysisLineJson,
+  analysisPgn as analysisDocumentPgn,
+  type AnalysisLine,
+  type SavedAnalysis
+} from '../../../src/shared/analysisLibrary';
 import {
   bookContinuations,
   bookForMoves,
@@ -18,12 +25,16 @@ import {
   positionEvalCp,
   positionFen,
   replayMoves,
+  replayUciMoves,
+  savedAnalysisMoves,
   type AnalysisMove,
   type BoardPreview,
   type PreviewHandlers,
   type PreviewPoint
 } from '../lib/analysis';
 import { api } from '../lib/api';
+import { downloadText } from '../lib/download';
+import { errorMessage } from '../lib/errors';
 import { reviewMode } from '../lib/boardMode';
 import {
   classificationSentence,
@@ -44,6 +55,7 @@ import { AnalysisPanelHeader, type AnalysisTabId } from './analysis/AnalysisPane
 import { EngineLines } from './analysis/EngineLines';
 import { ExploreTab } from './analysis/ExploreTab';
 import { GamesTab } from './analysis/GamesTab';
+import { LibraryTab } from './analysis/LibraryTab';
 import { MovePreviewCard } from './analysis/MovePreviewCard';
 import { StartPositionForm } from './analysis/StartPositionForm';
 import { CopyButton } from './CopyButton';
@@ -203,6 +215,12 @@ export function AnalysisPage() {
   const [pendingReview, setPendingReview] = useState<PendingReview | null>(null);
   const [preview, setPreview] = useState<PreviewState | null>(null);
   const [lines, setLines] = useState(initialLines);
+  const [libraryRefresh, setLibraryRefresh] = useState(0);
+  const [saveOpen, setSaveOpen] = useState(false);
+  const [saveName, setSaveName] = useState('');
+  const [saveBusy, setSaveBusy] = useState(false);
+  const [saveMessage, setSaveMessage] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const { orientation, flip } = useBoardOrientation('white');
   const { copiedKey, copy } = useCopyToClipboard();
   const { busy: installBusy, error: installError, run } = useAsyncAction();
@@ -332,6 +350,64 @@ export function AnalysisPage() {
   const copyPgn = useCallback((): void => {
     void copy(analysisPgn(startFen, history), COPY_KEY);
   }, [copy, history, startFen]);
+
+  const line = useMemo<AnalysisLine>(
+    () => ({ startFen, moves: savedAnalysisMoves(history) }),
+    [history, startFen]
+  );
+
+  const downloadPgn = useCallback((): void => {
+    downloadText(
+      analysisFileName('analysis', 'pgn'),
+      analysisDocumentPgn(line),
+      'application/x-chess-pgn'
+    );
+  }, [line]);
+
+  const downloadJson = useCallback((): void => {
+    downloadText(analysisFileName('analysis', 'json'), analysisLineJson(line), 'application/json');
+  }, [line]);
+
+  const openSave = useCallback((): void => {
+    setSaveOpen(true);
+    setSaveName(`Analysis ${new Date().toISOString().slice(0, 10)}`);
+    setSaveError(null);
+    setSaveMessage(null);
+  }, []);
+
+  const submitSave = async (event: SubmitEvent<HTMLFormElement>): Promise<void> => {
+    event.preventDefault();
+    if (saveBusy) return;
+    setSaveBusy(true);
+    setSaveError(null);
+    try {
+      const trimmed = saveName.trim();
+      const { analysis: saved } = await api.createAnalysis({
+        ...(trimmed.length > 0 ? { name: trimmed } : {}),
+        startFen,
+        moves: line.moves.map((move) => ({ uci: move.uci }))
+      });
+      setSaveOpen(false);
+      setSaveMessage(`Saved "${saved.name}".`);
+      setLibraryRefresh((current) => current + 1);
+    } catch (failure) {
+      setSaveError(errorMessage(failure));
+    } finally {
+      setSaveBusy(false);
+    }
+  };
+
+  const loadAnalysis = useCallback((saved: Readonly<SavedAnalysis>): void => {
+    const moves = replayUciMoves(saved.startFen, saved.moves);
+    setStartFen(saved.startFen);
+    setHistory(moves);
+    setPly(moves.length);
+    setActiveGameId(null);
+    setClassifications({});
+    setPendingReview(null);
+    setPreview(null);
+    setTab('analysis');
+  }, []);
 
   const installEngine = useCallback((): void => {
     void run(async () => {
@@ -491,6 +567,14 @@ export function AnalysisPage() {
                   >
                     Copy PGN
                   </CopyButton>
+                  <button
+                    type="button"
+                    className="btn btn-ghost flex-1 py-1.5 text-xs"
+                    onClick={openSave}
+                    title="Save this line to the library"
+                  >
+                    Save
+                  </button>
                   {activeGameId !== null && (
                     <Link
                       to={`/game/${activeGameId}`}
@@ -502,10 +586,68 @@ export function AnalysisPage() {
                     </Link>
                   )}
                 </div>
+                <div className="flex gap-1">
+                  <button
+                    type="button"
+                    className="btn btn-ghost flex-1 py-1.5 text-xs"
+                    onClick={downloadPgn}
+                    title="Download this line as PGN"
+                  >
+                    Download PGN
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost flex-1 py-1.5 text-xs"
+                    onClick={downloadJson}
+                    title="Download this line as JSON"
+                  >
+                    Download JSON
+                  </button>
+                </div>
+                {saveOpen && (
+                  <form
+                    className="flex gap-1"
+                    onSubmit={(event) => {
+                      void submitSave(event);
+                    }}
+                  >
+                    <input
+                      className="input min-w-0 flex-1 py-1 text-xs"
+                      aria-label="Analysis name"
+                      value={saveName}
+                      maxLength={80}
+                      onChange={(event) => {
+                        setSaveName(event.target.value);
+                      }}
+                    />
+                    <button
+                      type="submit"
+                      className="btn btn-primary px-2 py-1 text-[10px]"
+                      disabled={saveBusy}
+                    >
+                      {saveBusy ? 'Saving…' : 'Save line'}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-ghost px-2 py-1 text-[10px]"
+                      onClick={() => {
+                        setSaveOpen(false);
+                      }}
+                    >
+                      Cancel
+                    </button>
+                  </form>
+                )}
+                {saveError !== null && <p className="text-[11px] text-danger">{saveError}</p>}
+                {saveMessage !== null && (
+                  <p className="text-[11px] text-accent-strong">{saveMessage}</p>
+                )}
               </div>
             </div>
           ) : tab === 'games' ? (
             <GamesTab games={savedGames} activeId={activeGameId} onAnalyze={analyzeGame} />
+          ) : tab === 'library' ? (
+            <LibraryTab key={libraryRefresh} onLoad={loadAnalysis} />
           ) : (
             <ExploreTab
               fen={fen}

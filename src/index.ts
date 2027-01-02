@@ -4,6 +4,7 @@ import path from 'node:path';
 
 import type { ViteDevServer } from 'vite';
 
+import { AnalysisLibrary } from './analysis/library.js';
 import { CourseStore } from './courses/store.js';
 import { CoachService } from './coach/service.js';
 import { ProgressStore } from './courses/progress.js';
@@ -297,9 +298,11 @@ async function main(): Promise<void> {
     : null;
   const explorer = new ExplorerService();
   const tablebase = new TablebaseService();
+  const analyses = new AnalysisLibrary({ dataDir: options.dataDir });
   const { app, mcpHandler, courseMcpHandler } = createApp(store, {
     explorer,
     tablebase,
+    analyses,
     review,
     pieceThemes,
     boards,
@@ -419,6 +422,7 @@ async function main(): Promise<void> {
       await maia?.dispose();
       await engine.dispose();
       puzzles.dispose();
+      analyses.close();
       courseProgress.dispose();
       courses.dispose();
       coach.dispose();

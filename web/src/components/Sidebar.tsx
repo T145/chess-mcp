@@ -11,6 +11,7 @@ import {
   CloseIcon,
   GraduationCapIcon,
   HomeIcon,
+  LearnIcon,
   PaletteIcon,
   PlusIcon,
   PuzzleIcon,
@@ -106,6 +107,7 @@ export function Sidebar({
   const gamesActive = pathname === '/' || pathname.startsWith('/game/');
   const analysisActive = pathname.startsWith('/analysis');
   const classroomActive = pathname.startsWith('/classroom') || pathname.startsWith('/course/');
+  const learnActive = pathname.startsWith('/learn');
   const themesActive = pathname === '/themes';
   const puzzlesActive = pathname.startsWith('/puzzles');
 
@@ -239,6 +241,15 @@ export function Sidebar({
             onClick={closeAll}
           >
             <GraduationCapIcon className="h-4 w-4" />
+          </SidebarLink>
+          <SidebarLink
+            to="/learn"
+            label="Learn"
+            active={learnActive}
+            compact={compact}
+            onClick={closeAll}
+          >
+            <LearnIcon className="h-4 w-4" />
           </SidebarLink>
           <SidebarLink
             to="/themes"

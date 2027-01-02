@@ -35,6 +35,9 @@ const PuzzlesPage = lazyPage(() =>
 const AnalysisPage = lazyPage(() =>
   import('./components/AnalysisPage').then((module) => ({ default: module.AnalysisPage }))
 );
+const LearnPage = lazyPage(() =>
+  import('./components/LearnPage').then((module) => ({ default: module.LearnPage }))
+);
 const NewGameDialog = lazyPage(() =>
   import('./components/NewGameDialog').then((module) => ({ default: module.NewGameDialog }))
 );
@@ -103,6 +106,7 @@ export function App() {
   // inside, so swiping anywhere on the page can never move the page itself. A
   // game page pins to the viewport from `lg` up, and scrolls on a phone.
   const classroom = pathname === '/classroom';
+  const learnPage = pathname === '/learn';
   const themesPage = pathname === '/themes';
   const puzzlesPage = pathname === '/puzzles';
   const analysisPage = pathname === '/analysis';
@@ -222,6 +226,8 @@ export function App() {
                   setNewCourseOpen(true);
                 }}
               />
+            ) : learnPage ? (
+              <LearnPage />
             ) : themesPage ? (
               <ThemesPage />
             ) : puzzlesPage ? (

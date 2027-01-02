@@ -1123,6 +1123,18 @@ Classroom cards show **Start course**, then **Continue** once the course has any
 completed step or quiz attempt. Deleting a course (the trash icon on the course
 page) removes its progress as well.
 
+## Learn
+
+The **Learn** page (`/learn`) is a reference shelf. Its **Glossary** tab lists
+chess terms alphabetically, grouped by first letter and filterable by category
+(Rules, Pieces & Moves, Tactics, Strategy, Openings, Endgames, Notation,
+Analysis & Ratings, Time Controls). The search box matches a term, its aliases
+(such as "castle" for castling), and its definition, requiring every word of
+the query to appear. Each entry links to related terms, which filters the list
+to the chosen term. The glossary content lives in `src/shared/glossary.ts`, so
+the definitions and search are tested on their own and can be reused by any
+surface.
+
 ## Puzzles
 
 The **Puzzles** page (`/puzzles`) trains tactics against a local sample of the

@@ -178,6 +178,16 @@ export function GraduationCapIcon(props: IconProps) {
   );
 }
 
+/** Lightbulb: the Learn page's reference material. */
+export function LearnIcon(props: IconProps) {
+  return (
+    <svg {...base(props)}>
+      <path d="M9 18h6M10 21h4" />
+      <path d="M12 3a6 6 0 0 0-3.7 10.7c.7.6 1.2 1.4 1.4 2.3h4.6c.2-.9.7-1.7 1.4-2.3A6 6 0 0 0 12 3Z" />
+    </svg>
+  );
+}
+
 export function HistoryIcon(props: IconProps) {
   return (
     <svg {...base(props)}>

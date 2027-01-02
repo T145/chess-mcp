@@ -121,4 +121,16 @@ describe('the app shell', { tags: ['component'] }, () => {
     expect(await screen.findByRole('heading', { name: 'Course not found' })).toBeTruthy();
     expect(boardMocks.setBoardBackgroundInGame).toHaveBeenLastCalledWith(true);
   });
+
+  it('opens the Learn page from the sidebar', async () => {
+    window.history.replaceState(null, '', '/');
+    render(<App />);
+    await screen.findByRole('heading', { name: 'No games yet' });
+
+    fireEvent.click(screen.getByRole('link', { name: 'Learn' }));
+
+    expect(await screen.findByRole('heading', { name: 'Learn' })).toBeTruthy();
+    expect(window.location.pathname).toBe('/learn');
+    expect(screen.getByRole('link', { name: 'Learn' }).getAttribute('aria-current')).toBe('page');
+  });
 });
